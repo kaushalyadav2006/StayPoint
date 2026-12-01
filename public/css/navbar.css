@@ -162,3 +162,25 @@
 
 .theme-toggle { display: inline-flex; align-items: center; gap: .42rem; padding: .5rem .72rem; border: 1px solid #e3dcda; border-radius: 999px; color: #514946; background: #fff; font-size: .73rem; font-weight: 700; white-space: nowrap; transition: .2s ease; }.theme-toggle i { color: #e19b33; }.theme-toggle:hover { color: #ff385c; border-color: #ff9aa9; transform: translateY(-1px); }
 @media (max-width: 992px) { .theme-toggle { margin-left: auto; padding: .55rem .65rem; }.theme-toggle-label { display: none; } }
+
+@media (max-width: 768px) {
+  .site-navbar { min-height: 68px; }
+  .navbar-inner { display: flex; flex-wrap: wrap; align-items: center; }
+  .brand-lockup { flex: 1 1 auto; min-width: 0; }
+  .theme-toggle { order: 2; margin-left: 0; }
+  .navbar-toggler { order: 3; }
+  .search-box { order: 4; flex: 1 0 100%; max-width: none; margin: .55rem 0 0 !important; }
+  #rightMenu { order: 5; position: static; width: 100%; min-width: 0; margin-top: .65rem; padding: .4rem; border: 1px solid #eee7e3; border-radius: 1rem; background: #fff; box-shadow: 0 12px 28px rgba(36,28,27,.1); }
+  #rightMenu .navbar-nav { flex-direction: column; align-items: stretch; gap: .15rem !important; }
+  #rightMenu .nav-link { padding: .72rem .8rem !important; border-radius: .7rem; }
+  #rightMenu .nav-link:hover { background: #fff1ee; }
+}
+
+html.dark-mode #rightMenu { border-color: #493f3d; background: #2a2525; box-shadow: 0 12px 28px rgba(0,0,0,.3); }
+html.dark-mode #rightMenu .nav-link { color: #f1ece9 !important; }
+html.dark-mode #rightMenu .nav-link.login-link { color: #292525 !important; background: #ffd0c4; }
+html.dark-mode #rightMenu a.nav-link.login-link { color: #292525 !important; -webkit-text-fill-color: #292525; background: #ffd0c4; }
+html.dark-mode #rightMenu .nav-link:hover { background: #49313a; }
+html.dark-mode .navbar-toggler { border-color: #5a4d4b; background: #2a2525; }
+html.dark-mode .navbar-toggler-icon { filter: invert(1) grayscale(1) brightness(2); }
+@media (max-width: 768px) { #rightMenu .nav-link.login-link { display: block; margin-top: .25rem; color: #fff !important; background: #292525; text-align: center; }.dark-mode #rightMenu a.nav-link.login-link { color: #292525 !important; -webkit-text-fill-color: #292525; background: #ffd0c4; } }
