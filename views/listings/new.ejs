@@ -33,11 +33,14 @@
     </div> -->
 
     <div class="mb-3"> 
-        <label for="image" class="form-label">Upload Listing Image</label>
+        <label for="image" class="form-label">Upload Listing Photos</label>
         <input type="file"
-        name="listing[image]"
+        name="listing[images]"
+        accept="image/png,image/jpeg,image/jpg"
+        multiple
         class="form-control"
-        placeholder="Enter image URL/Links">
+        required>
+        <div class="form-text">Add up to 8 photos. The first photo will be your cover image.</div>
     </div>
     
     <div class="row ">

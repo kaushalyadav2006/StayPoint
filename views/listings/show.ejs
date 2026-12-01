@@ -7,6 +7,7 @@
 <% const basePrice = Number(listing.price || 0); %>
 <% const gstAmount = Math.round(basePrice * 0.18); %>
 <% const totalPrice = basePrice + gstAmount; %>
+<% const galleryImages = listing.images?.length ? listing.images : (listing.image?.url ? [listing.image] : []); %>
 
 <main class="listing-show-page">
   <div class="show-breadcrumb">
@@ -29,10 +30,17 @@
   <div class="show-layout">
     <article class="listing-detail-card">
       <div class="show-gallery">
-        <img src="<%= listing.image?.url || '/images/placeholder.jpg' %>" class="show-main-image" alt="<%= listing.title %>" />
+        <img id="showMainImage" src="<%= galleryImages[0]?.url || '' %>" class="show-main-image" alt="<%= listing.title %>" />
         <div class="show-image-shade"></div>
         <span class="show-image-badge"><i class="fa-solid fa-heart"></i> Guest favourite</span>
         <button class="show-share-btn" type="button" aria-label="Share this stay" data-title="<%= listing.title %>" onclick="if (navigator.share) navigator.share({title: this.dataset.title, url: window.location.href})"><i class="fa-solid fa-arrow-up-from-bracket"></i></button>
+        <% if (galleryImages.length > 1) { %>
+          <div class="show-thumbnails" aria-label="Listing photos">
+            <% galleryImages.forEach((image, index) => { %>
+              <button type="button" class="show-thumbnail <%= index === 0 ? 'active' : '' %>" data-image-url="<%= image.url %>" data-image-alt="<%= listing.title %> photo <%= index + 1 %>" aria-label="View photo <%= index + 1 %>"><img src="<%= image.url %>" alt=""></button>
+            <% }) %>
+          </div>
+        <% } %>
       </div>
 
       <div class="show-content">
@@ -132,3 +140,4 @@
 </main>
 
 <script src="/js/map.js"></script>
+<script src="/js/listingGallery.js"></script>

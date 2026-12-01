@@ -16,7 +16,7 @@ const upload = multer({ storage }); //destination to save photo like a folder
 router.route("/").get(wrapAsync(listingController.index)).post(
   isloggedIn,
 
-  upload.single("listing[image]"),
+  upload.array("listing[images]", 8),
   validateListing,
   wrapAsync(listingController.createNewListing),
 );
@@ -31,7 +31,7 @@ router
   .put(
     isloggedIn,
     isOwner,
-    upload.single("listing[image]"),
+    upload.array("listing[images]", 8),
     validateListing,
     wrapAsync(listingController.updateListing),
   )

@@ -22,22 +22,28 @@
     </div>
 
     <div class="mb-3">
-        Original Listing Image 
+        Current Listing Photos
         <br>
         <br> 
-                <img
-                    src="<%= originalImageUrl%>"
-                    class="<%= originalImageUrl.includes('/upload') ? '' : 'edit-preview-img' %>"
-                    alt="Original Listing Image"
-                >
+        <div class="edit-image-grid">
+            <% const currentImages = listing.images?.length ? listing.images : (listing.image?.url ? [listing.image] : []); %>
+            <% currentImages.forEach((image, index) => { %>
+                <div class="edit-image-item">
+                    <img src="<%= image.url %>" class="edit-preview-img" alt="Listing photo <%= index + 1 %>">
+                    <% if (index === 0) { %><span>Cover</span><% } %>
+                </div>
+            <% }) %>
+        </div>
     </div>
 
     <div class="mb-3">
-        <label for="image" class="form-label">Upload New Image</label>
+        <label for="image" class="form-label">Add More Photos</label>
         <input type="file"
-        name="listing[image]"
+        name="listing[images]"
+        accept="image/png,image/jpeg,image/jpg"
+        multiple
         class="form-control" >
-        <div class="invalid-feedback">Image URL/links should be valid</div>
+        <div class="form-text">New photos are added to your current gallery. Maximum total: 8 photos.</div>
     </div>
   
     <div class="row">
@@ -99,4 +105,3 @@
 </form>
 </div>
 </div>
-

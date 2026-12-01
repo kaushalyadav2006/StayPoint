@@ -73,12 +73,19 @@ module.exports.createNewListing = async (req, res, next) => {
   const rawLocation = (req.body.listing?.location || "").trim();
   const rawCountry = (req.body.listing?.country || "").trim();
 
-  let url = req.file.path;
-  let filename = req.file.filename;
-  console.log(url, "..", filename);
+  const uploadedImages = (req.files || []).map((file) => ({
+    url: file.path,
+    filename: file.filename,
+  }));
+  if (!uploadedImages.length) {
+    req.flash("error", "Please upload at least one photo for your listing.");
+    return res.redirect("/listings/new");
+  }
+
   const newListing = new Listing(req.body.listing);
   newListing.owner = req.user._id;
-  newListing.image = { url, filename };
+  newListing.images = uploadedImages;
+  newListing.image = uploadedImages[0];
 
   const feature = await geocodeBestMatch({
     location: rawLocation,
@@ -107,8 +114,12 @@ module.exports.editListing = async (req, res) => {
     req.flash("error", "The listing you requested does not exist!");
     return res.redirect("/listings");
   }
-  let originalImageUrl = listing.image.url;
-  originalImageUrl = originalImageUrl.replace("/upload", "/upload/h_300,w_250");
+  const currentImages = listing.images?.length
+    ? listing.images
+    : listing.image?.url
+      ? [listing.image]
+      : [];
+  const originalImageUrl = currentImages[0]?.url || "";
 
   // Fetch distinct categories from the database
   const categories = await Listing.distinct("category");
@@ -150,10 +161,18 @@ module.exports.updateListing = async (req, res) => {
     listing.geometry = feature.geometry;
   }
 
-  if (typeof req.file !== "undefined") {
-    let url = req.file.path;
-    let filename = req.file.filename;
-    listing.image = { url, filename };
+  if (req.files?.length) {
+    const newImages = req.files.map((file) => ({
+      url: file.path,
+      filename: file.filename,
+    }));
+    const existingImages = listing.images?.length
+      ? listing.images
+      : listing.image?.url
+        ? [listing.image]
+        : [];
+    listing.images = [...existingImages, ...newImages].slice(0, 8);
+    listing.image = listing.images[0];
   }
 
   await listing.save();
