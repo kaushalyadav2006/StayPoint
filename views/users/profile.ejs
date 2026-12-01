@@ -1,0 +1,27 @@
+<% layout("/layouts/boilerplate") %>
+
+<main class="profile-page">
+  <section class="profile-hero-card">
+    <div class="profile-hero-glow"></div>
+    <div class="profile-hero-content">
+      <span class="section-kicker"><i class="fa-solid fa-sparkles"></i> Your StayPoint space</span>
+      <h1>Welcome back, <em><%= currUser.username %>.</em></h1>
+      <p>Keep your account details close and your next stay even closer.</p>
+    </div>
+    <div class="profile-hero-avatar"><%= (currUser.username || "S").slice(0, 1).toUpperCase() %></div>
+  </section>
+
+  <div class="profile-layout">
+    <section class="profile-details-card">
+      <div class="profile-card-heading"><div><span class="section-kicker">Account details</span><h2>Your profile</h2></div><span class="profile-card-badge"><i class="fa-solid fa-circle-check"></i> Active member</span></div>
+      <div class="profile-detail-list">
+        <div class="profile-detail-row"><span class="profile-detail-icon"><i class="fa-regular fa-user"></i></span><span><small>Username</small><strong><%= currUser.username %></strong></span></div>
+        <div class="profile-detail-row"><span class="profile-detail-icon"><i class="fa-regular fa-envelope"></i></span><span><small>Email address</small><strong><%= currUser.email %></strong></span></div>
+        <div class="profile-detail-row"><span class="profile-detail-icon"><i class="fa-solid fa-house-chimney-window"></i></span><span><small>Published listings</small><strong><%= listingCount %> <%= listingCount === 1 ? 'place' : 'places' %></strong></span></div>
+      </div>
+      <div class="profile-card-actions"><a href="/listings" class="profile-secondary-btn"><i class="fa-solid fa-compass"></i> Explore stays</a><a href="/listings/new" class="profile-primary-btn">Share your home <i class="fa-solid fa-arrow-right"></i></a></div>
+    </section>
+
+    <aside class="profile-side-card"><span class="profile-side-icon"><i class="fa-solid fa-heart"></i></span><span class="section-kicker">Make yourself at home</span><h3>Your next story is waiting.</h3><p>Discover a quiet cabin, a city escape, or a place that feels like it was made for you.</p><a href="/listings" class="profile-side-link">Find your next stay <i class="fa-solid fa-arrow-right"></i></a></aside>
+  </div>
+</main>

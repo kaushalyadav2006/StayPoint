@@ -114,7 +114,7 @@
 
 <!-- LISTINGS -->
 <% if (!allListings.length) { %>
-  <div class="empty-state"><div class="empty-icon"><i class="fa-solid fa-compass"></i></div><h3>No stays here yet</h3><p>Try another category or search for a different destination.</p><a href="/listings" class="btn hero-primary">View all stays</a></div>
+  <div id="emptyListingState" class="empty-state"><div class="empty-icon"><i class="fa-solid fa-compass"></i></div><h3>No places listed right now</h3><p>We don’t have a stay in this collection yet. Explore all stays or be the first to share a place here.</p><div class="empty-state-actions"><a href="/listings" class="btn hero-primary">View all stays</a><a href="/listings/new" class="empty-host-link">Add a listing <i class="fa-solid fa-arrow-right"></i></a></div></div>
 <% } %>
 
   <div id="listingResults" class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-4 mt-1">

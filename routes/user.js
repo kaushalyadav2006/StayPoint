@@ -3,7 +3,7 @@ const passport = require("passport");
 const router = express.Router();
 const User = require("../models/user");
 const wrapAsyc = require("../utils/wrapAsyc");
-const { saveRedirectUrl } = require("../middleware.js");
+const { saveRedirectUrl, isloggedIn } = require("../middleware.js");
 const userController = require("../controllers/user.js");
 
 router
@@ -24,5 +24,6 @@ router
   );
 
 router.get("/logout", userController.logout);
+router.get("/profile", isloggedIn, wrapAsyc(userController.renderProfile));
 
 module.exports = router;

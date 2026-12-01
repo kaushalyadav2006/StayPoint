@@ -1,4 +1,5 @@
 const User = require("../models/user");
+const Listing = require("../models/listing");
 
 module.exports.renderSignUpform = (req, res) => {
   res.render("users/signup");
@@ -25,8 +26,13 @@ module.exports.signUp =async (req, res, next) => {
     }
   };
 
-  module.exports.renderLoginForm = (req, res) => {
+module.exports.renderLoginForm = (req, res) => {
   res.render("users/login");
+};
+
+module.exports.renderProfile = async (req, res) => {
+  const listingCount = await Listing.countDocuments({ owner: req.user._id });
+  res.render("users/profile", { listingCount });
 };
 
 module.exports.afterLoginMsg =async (req, res) => {

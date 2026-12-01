@@ -47,11 +47,16 @@ const updateListings = async (category = "") => {
   const nextDocument = new DOMParser().parseFromString(html, "text/html");
   const nextHeading = nextDocument.querySelector("#explore");
   const nextResults = nextDocument.querySelector("#listingResults");
+  const nextEmptyState = nextDocument.querySelector("#emptyListingState");
   const currentHeading = document.querySelector("#explore");
   const currentResults = document.querySelector("#listingResults");
+  const currentEmptyState = document.querySelector("#emptyListingState");
 
   if (!nextHeading || !nextResults || !currentHeading || !currentResults) throw new Error("Listing sections missing");
   currentHeading.replaceWith(nextHeading);
+  if (nextEmptyState && currentEmptyState) currentEmptyState.replaceWith(nextEmptyState);
+  if (nextEmptyState && !currentEmptyState) currentResults.before(nextEmptyState);
+  if (!nextEmptyState && currentEmptyState) currentEmptyState.remove();
   currentResults.replaceWith(nextResults);
   history.pushState({}, "", `/listings${query}`);
   document.querySelectorAll(".filter").forEach((item) => item.classList.toggle("active", item.querySelector("p")?.textContent.trim() === category));
