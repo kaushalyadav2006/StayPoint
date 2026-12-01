@@ -1,151 +1,134 @@
 <% layout("/layouts/boilerplate") %>
+
 <script>
-  const mapToken =  "<%= process.env.MAP_TOKEN %>";
+  const mapToken = "<%= process.env.MAP_TOKEN %>";
   const listing = <%- JSON.stringify(listing) %>;
 </script>
-<div class="row mt-3">
-  <div class="col-8 offset-3">
-    <h3><%= listing.title %></h3>
+<% const basePrice = Number(listing.price || 0); %>
+<% const gstAmount = Math.round(basePrice * 0.18); %>
+<% const totalPrice = basePrice + gstAmount; %>
+
+<main class="listing-show-page">
+  <div class="show-breadcrumb">
+    <a href="/listings"><i class="fa-solid fa-arrow-left"></i> Back to stays</a>
+    <span><i class="fa-solid fa-house"></i> Stay details</span>
   </div>
 
-  <div class="card col-6 offset-3 show-card listing-card">
-    <img 
-      src="<%= listing.image.url %>" 
-      class="card-img-top show-img" 
-      alt="listing_image"
-    />
-
-    <div class="card-body">
-      <p class="card-text">Owned by <i><%= listing.owner?.username || "StayPoint host" %></i></p>
-
-      <p class="card-text"><%= listing.description %></p>
-
-      <p class="card-text">
-        &#8377; <%= listing.price.toLocaleString("en-IN") %>
-      </p>
-
-      <p class="card-text"><%= listing.location %></p>
-      <p class="card-text"><%= listing.country %></p>
-    </div>
-  </div>
-
-  <br />
-
-  <% if (currUser && listing.owner && listing.owner._id.equals(currUser._id)) { %>
-    <div class="col-6 offset-3">
-      <div class="btns my-3">
-        <a 
-          href="/listings/<%= listing._id %>/edit" 
-          class="btn btn-dark edit-btn"
-        >
-          Edit
-        </a>
-
-        <form 
-          method="POST" 
-          action="/listings/<%= listing._id %>?_method=DELETE"
-        >
-          <button class="btn btn-dark">Delete</button>
-        </form>
+  <header class="show-heading">
+    <div>
+      <span class="section-kicker">A stay worth remembering</span>
+      <h1><%= listing.title %></h1>
+      <div class="show-meta">
+        <span><i class="fa-solid fa-location-dot"></i> <%= listing.location %>, <%= listing.country %></span>
+        <% if (listing.category) { %><span class="show-category"><%= listing.category %></span><% } %>
       </div>
     </div>
-  <% } %>
+    <div class="show-heading-mark"><i class="fa-solid fa-sparkles"></i><span>Curated by StayPoint</span></div>
+  </header>
 
-  <!-- Review Form -->
-  <div class="col-8 offset-3 mb-3">
-    <% if (currUser) { %>
-      <hr>
-      <h4>Leave a Review</h4>
+  <div class="show-layout">
+    <article class="listing-detail-card">
+      <div class="show-gallery">
+        <img src="<%= listing.image?.url || '/images/placeholder.jpg' %>" class="show-main-image" alt="<%= listing.title %>" />
+        <div class="show-image-shade"></div>
+        <span class="show-image-badge"><i class="fa-solid fa-heart"></i> Guest favourite</span>
+        <button class="show-share-btn" type="button" aria-label="Share this stay" data-title="<%= listing.title %>" onclick="if (navigator.share) navigator.share({title: this.dataset.title, url: window.location.href})"><i class="fa-solid fa-arrow-up-from-bracket"></i></button>
+      </div>
 
-      <form 
-        action="/listings/<%= listing._id %>/reviews" 
-        method="POST" 
-        novalidate 
-        class="needs-validation"
-      >
-        <div class="mb-3 mt-3">
-          <label for="rating" class="form-label">Rating</label>
-
-          <fieldset class="starability-slot">
-            <input type="radio" id="no-rate" class="input-no-rate" name="review[rating]" value="1" checked aria-label="No rating."/>
-
-            <input type="radio" id="first-rate1" name="review[rating]" value="1"/>
-            <label for="first-rate1" title="Terrible">1 star</label>
-
-            <input type="radio" id="first-rate2" name="review[rating]" value="2"/>
-            <label for="first-rate2" title="Not good">2 stars</label>
-
-            <input type="radio" id="first-rate3" name="review[rating]" value="3"/>
-            <label for="first-rate3" title="Average">3 stars</label>
-
-            <input type="radio" id="first-rate4" name="review[rating]" value="4"/>
-            <label for="first-rate4" title="Very good">4 stars</label>
-
-            <input type="radio" id="first-rate5" name="review[rating]" value="5"/>
-            <label for="first-rate5" title="Amazing">5 stars</label>
-          </fieldset>
+      <div class="show-content">
+        <div class="show-owner-row">
+          <div class="owner-avatar"><i class="fa-solid fa-user"></i></div>
+          <div><span>Hosted by</span><strong><%= listing.owner?.username || "StayPoint host" %></strong></div>
         </div>
 
-        <div class="mb-3 mt-3">
-          <label for="comment" class="form-label">Comments</label>
-          <textarea 
-            name="review[comment]" 
-            id="comment" 
-            cols="30" 
-            rows="5" 
-            class="form-control" 
-            required
-          ></textarea>
+        <div class="show-description">
+          <h2>About this stay</h2>
+          <p><%= listing.description %></p>
+        </div>
 
-          <div class="invalid-feedback">
-            Please add some comments for review
+        <div class="show-highlights">
+          <div><i class="fa-solid fa-location-dot"></i><span><strong>Great location</strong><small>Explore the surrounding area</small></span></div>
+          <div><i class="fa-solid fa-shield-heart"></i><span><strong>StayPoint quality</strong><small>A stay selected for you</small></span></div>
+          <div><i class="fa-solid fa-map"></i><span><strong>Local experience</strong><small>Find your next memory here</small></span></div>
+        </div>
+
+        <% if (currUser && listing.owner && listing.owner._id.equals(currUser._id)) { %>
+          <div class="show-owner-actions">
+            <span><i class="fa-solid fa-sliders"></i> Manage your listing</span>
+            <div class="show-action-buttons">
+              <a href="/listings/<%= listing._id %>/edit" class="show-edit-btn"><i class="fa-solid fa-pen"></i> Edit</a>
+              <form method="POST" action="/listings/<%= listing._id %>?_method=DELETE"><button class="show-delete-btn" type="submit"><i class="fa-solid fa-trash-can"></i> Delete</button></form>
+            </div>
           </div>
+        <% } %>
+      </div>
+    </article>
+
+    <aside class="show-side-panel">
+      <div class="price-panel">
+        <div class="price-panel-top"><span>StayPoint price</span><i class="fa-solid fa-tag"></i></div>
+        <div class="show-price"><span>&#8377;</span><strong><%= totalPrice.toLocaleString("en-IN") %></strong><small> total / night</small></div>
+        <div class="tax-breakdown">
+          <div><span>Base price</span><strong>&#8377; <%= basePrice.toLocaleString("en-IN") %></strong></div>
+          <div><span>GST <small>(18%)</small></span><strong>&#8377; <%= gstAmount.toLocaleString("en-IN") %></strong></div>
+          <div class="tax-total"><span>Total after taxes</span><strong>&#8377; <%= totalPrice.toLocaleString("en-IN") %></strong></div>
         </div>
+        <p class="price-tax-note"><i class="fa-solid fa-circle-check"></i> GST is included in the displayed total</p>
+        <a href="#reviews" class="show-primary-btn">Read guest reviews <i class="fa-solid fa-arrow-down"></i></a>
+        <div class="price-panel-note"><i class="fa-solid fa-lock"></i> Your stay details are always secure with us.</div>
+      </div>
 
-        <button class="btn btn-outline-dark">Submit</button>
-      </form>
-
-      <hr />
-    <% } %>
-
-    <!-- All Reviews -->
-     <%if(listing.reviews.length > 0){%>
-    <div class="row">
-       <p><b>All Reviews</b></p>
-      <% for (let review of listing.reviews) { %>
-        <div class="card col-5  ms-3 mb-3">
-          <div class="card-body">
-            <h5 class="card-title">@<%= review.author?.username || "former member" %></h5>
-
-            <p 
-              class="starability-result card-text" 
-              data-rating="<%= review.rating %>"
-            ></p>
-
-            <p class="card-text"><%= review.comment %></p>
-          </div>
-
-          <% if (currUser && review.author && String(review.author._id) === String(currUser._id)) { %>
-            <form 
-              class="mb-3" 
-              method="POST" 
-              action="/listings/<%= listing._id %>/reviews/<%= review._id %>?_method=DELETE"
-            >
-              <button class="btn btn-sm btn-dark mt-3">Delete</button>
-            </form>
-          <% } %>
-        </div>
-      <% } %>
-    </div>
-   <%}%>
+      <div class="quick-facts">
+        <div><i class="fa-solid fa-earth-americas"></i><span><small>Country</small><strong><%= listing.country %></strong></span></div>
+        <div><i class="fa-solid fa-compass"></i><span><small>Category</small><strong><%= listing.category || "Stay" %></strong></span></div>
+      </div>
+    </aside>
   </div>
 
-   <div class="col-6 offset-3 mb-3">
-      <h3>Where You'll be</h3>
-      <hr>
-      <div id="map"></div>
+  <section class="reviews-section" id="reviews">
+    <div class="section-heading-row">
+      <div><span class="section-kicker">Guestbook</span><h2>What guests are saying</h2></div>
+      <span class="review-count"><i class="fa-solid fa-star"></i> <%= listing.reviews.length %> reviews</span>
     </div>
-</div>
 
+    <% if (currUser) { %>
+      <form action="/listings/<%= listing._id %>/reviews" method="POST" novalidate class="review-composer needs-validation">
+        <div class="review-composer-heading"><div class="review-avatar"><i class="fa-solid fa-pen"></i></div><div><strong>Share your experience</strong><span>Your review helps future travellers.</span></div></div>
+        <fieldset class="starability-slot">
+          <input type="radio" id="no-rate" class="input-no-rate" name="review[rating]" value="1" checked aria-label="No rating."/>
+          <input type="radio" id="first-rate1" name="review[rating]" value="1"/><label for="first-rate1" title="Terrible">1 star</label>
+          <input type="radio" id="first-rate2" name="review[rating]" value="2"/><label for="first-rate2" title="Not good">2 stars</label>
+          <input type="radio" id="first-rate3" name="review[rating]" value="3"/><label for="first-rate3" title="Average">3 stars</label>
+          <input type="radio" id="first-rate4" name="review[rating]" value="4"/><label for="first-rate4" title="Very good">4 stars</label>
+          <input type="radio" id="first-rate5" name="review[rating]" value="5"/><label for="first-rate5" title="Amazing">5 stars</label>
+        </fieldset>
+        <textarea name="review[comment]" id="comment" rows="3" placeholder="What made this stay memorable?" required></textarea>
+        <div class="review-composer-bottom"><div class="invalid-feedback">Please add some comments for your review.</div><button class="review-submit-btn" type="submit">Post review <i class="fa-solid fa-arrow-right"></i></button></div>
+      </form>
+    <% } %>
+
+    <% if (listing.reviews.length > 0) { %>
+      <div class="reviews-grid">
+        <% for (let review of listing.reviews) { %>
+          <article class="review-card">
+            <div class="review-card-top"><div class="review-avatar"><i class="fa-solid fa-user"></i></div><div><strong>@<%= review.author?.username || "former member" %></strong><span>StayPoint guest</span></div><i class="fa-solid fa-quote-right review-quote"></i></div>
+            <p class="starability-result" data-rating="<%= review.rating %>"></p>
+            <p class="review-comment"><%= review.comment %></p>
+            <% if (currUser && review.author && String(review.author._id) === String(currUser._id)) { %>
+              <form method="POST" action="/listings/<%= listing._id %>/reviews/<%= review._id %>?_method=DELETE"><button class="review-delete-btn" type="submit"><i class="fa-solid fa-trash-can"></i> Delete review</button></form>
+            <% } %>
+          </article>
+        <% } %>
+      </div>
+    <% } else { %>
+      <div class="reviews-empty"><i class="fa-regular fa-comment-dots"></i><strong>Be the first to share a thought</strong><span>This stay does not have a review yet.</span></div>
+    <% } %>
+  </section>
+
+  <section class="location-section">
+    <div class="section-heading-row"><div><span class="section-kicker">Find your way</span><h2>Where you’ll be</h2><p><i class="fa-solid fa-location-dot"></i> <%= listing.location %>, <%= listing.country %></p></div><span class="map-note"><i class="fa-solid fa-circle-info"></i> Exact location shared after booking</span></div>
+    <div id="map" class="show-map"></div>
+  </section>
+</main>
 
 <script src="/js/map.js"></script>
