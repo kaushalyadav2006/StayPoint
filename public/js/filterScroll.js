@@ -43,7 +43,7 @@ document.querySelectorAll(".filter").forEach((filter) => {
     const category = this.querySelector("p").textContent.trim();
 
     window.location.href =
-      `/listings?category=${encodeURIComponent(category)}`;
+      `/listings?category=${encodeURIComponent(category)}#explore`;
   });
 });
 
@@ -53,7 +53,7 @@ const clearBtn = document.getElementById("clearFilter");
 if (clearBtn) {
   clearBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    window.location.href = "/listings";
+    window.location.href = "/listings#explore";
   });
 }
 
@@ -74,11 +74,4 @@ document.addEventListener("keydown", (e) => {
       behavior: "smooth"
     });
   }
-});
-
-document.querySelectorAll(".filter").forEach((filter) => {
-  filter.addEventListener("click", function () {
-    const category = this.querySelector("p").textContent.trim();
-    window.location.href = `/listings?category=${encodeURIComponent(category)}`;
-  });
 });
