@@ -36,6 +36,12 @@ async function geocodeBestMatch({ location, country }) {
   return null;
 }
 
+function buildDefaultCategory(title, location) {
+  const cleanTitle = (title || "").trim().replace(/\s+/g, " ");
+  const cleanLocation = (location || "").trim().replace(/\s+/g, " ");
+  return [cleanTitle, cleanLocation].filter(Boolean).join(" · ").slice(0, 80) || "Stay";
+}
+
 // module.exports.index = async (req, res) => {
 //   const allListings = await Listing.find({});
 //   res.render("listings/index", { allListings });
@@ -82,7 +88,11 @@ module.exports.createNewListing = async (req, res, next) => {
     return res.redirect("/listings/new");
   }
 
-  const newListing = new Listing(req.body.listing);
+  const listingData = { ...req.body.listing };
+  if (!listingData.category?.trim()) {
+    listingData.category = buildDefaultCategory(listingData.title, rawLocation);
+  }
+  const newListing = new Listing(listingData);
   newListing.owner = req.user._id;
   newListing.images = uploadedImages;
   newListing.image = uploadedImages[0];
@@ -140,6 +150,9 @@ module.exports.updateListing = async (req, res) => {
   const prevCountry = (listing.country || "").trim();
 
   listing.set({ ...req.body.listing, location: nextLocation, country: nextCountry });
+  if (!listing.category?.trim()) {
+    listing.category = buildDefaultCategory(listing.title, nextLocation);
+  }
 
   // If location changed, update geometry for Mapbox
   const didLocationChange =
