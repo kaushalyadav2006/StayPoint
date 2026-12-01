@@ -32,7 +32,7 @@
 <div class="collapse navbar-collapse justify-content-end" id="rightMenu">
   <ul class="navbar-nav align-items-lg-center gap-lg-2 ms-auto">
         <li class="nav-item">
-          <a class="nav-link host-link" href="/listings/new"><i class="fa-solid fa-house-chimney-window"></i> Share your home</a>
+          <a class="nav-link host-link <%= currUser ? 'authenticated-host-link' : '' %>" href="/listings/new"><i class="fa-solid fa-house-chimney-window"></i> Share your home</a>
         </li>
 
         <% if (!currUser) { %>
@@ -55,7 +55,6 @@
               <li class="profile-dropdown-header"><span class="profile-avatar profile-avatar-large"><%= (currUser.username || "S").slice(0, 1).toUpperCase() %></span><span><strong><%= currUser.username %></strong><small><%= currUser.email %></small></span></li>
               <li><hr class="dropdown-divider"></li>
               <li><a class="dropdown-item" href="/profile"><i class="fa-regular fa-id-card"></i><span><strong>My profile</strong><small>View your account details</small></span></a></li>
-              <li><a class="dropdown-item" href="/listings/new"><i class="fa-solid fa-house-chimney-window"></i><span><strong>Share your home</strong><small>Create a new listing</small></span></a></li>
               <li><hr class="dropdown-divider"></li>
               <li><a class="dropdown-item profile-logout" href="/logout"><i class="fa-solid fa-arrow-right-from-bracket"></i><span><strong>Log out</strong><small>See you next time</small></span></a></li>
             </ul>

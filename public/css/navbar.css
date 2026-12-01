@@ -248,6 +248,83 @@ html.dark-mode .navbar-toggler { border-color: #5a4d4b; background: #2a2525; }
 html.dark-mode .navbar-toggler-icon { filter: invert(1) grayscale(1) brightness(2); }
 @media (max-width: 768px) { #rightMenu .nav-link.login-link { display: block; margin-top: .25rem; color: #fff !important; background: #292525; text-align: center; }.dark-mode #rightMenu a.nav-link.login-link { color: #292525 !important; -webkit-text-fill-color: #292525; background: #ffd0c4; } }
 
+/* Keep the hosting action separate from the account details card at every width. */
+.authenticated-host-link { display: flex !important; }
+@media (max-width: 991.98px) {
+  .authenticated-host-link { display: none !important; }
+  .profile-trigger-copy { display: none !important; }
+  .profile-trigger { gap: .25rem; padding: .35rem .5rem !important; }
+  .profile-trigger .profile-chevron { margin-left: .15rem; }
+}
+
+/* Floating profile card for tablet and mobile navigation. */
+@media (max-width: 991.98px) {
+  #rightMenu {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+  #rightMenu .profile-menu { position: relative; }
+  #rightMenu .profile-trigger { display: none !important; }
+  #rightMenu .profile-dropdown {
+    display: block !important;
+    position: static !important;
+    width: min(465px, calc(100vw - 2rem));
+    min-width: 0;
+    margin: .15rem 0 0 auto !important;
+    padding: .75rem;
+    overflow: hidden;
+    border: 1px solid rgba(224, 211, 205, .95);
+    border-radius: 1.35rem;
+    background: rgba(255, 255, 255, .98);
+    box-shadow: 0 22px 55px rgba(52, 38, 34, .2);
+    z-index: 1100;
+  }
+  #rightMenu .profile-dropdown-header {
+    padding: .85rem .8rem 1rem;
+    gap: .8rem;
+  }
+  #rightMenu .profile-avatar-large { width: 3rem; height: 3rem; font-size: .95rem; }
+  #rightMenu .profile-dropdown-header strong { font-size: .9rem; }
+  #rightMenu .profile-dropdown-header small { font-size: .7rem; }
+  #rightMenu .profile-dropdown .dropdown-item {
+    min-height: 58px;
+    padding: .7rem .75rem;
+    gap: .8rem;
+    border-radius: .85rem;
+  }
+  #rightMenu .profile-dropdown .dropdown-item > i { width: 1.35rem; font-size: 1rem; }
+  #rightMenu .profile-dropdown .dropdown-item strong { font-size: .78rem; }
+  #rightMenu .profile-dropdown .dropdown-item small { font-size: .65rem; }
+  #rightMenu .profile-dropdown .dropdown-divider { margin: .7rem .25rem; }
+  html.dark-mode #rightMenu .profile-dropdown {
+    border-color: #4a4140;
+    background: rgba(33, 29, 29, .99);
+    box-shadow: 0 22px 55px rgba(0, 0, 0, .42);
+  }
+}
+
+/* Tighter card proportions for medium/tablet widths. */
+@media (min-width: 577px) and (max-width: 991.98px) {
+  #rightMenu .profile-dropdown {
+    width: min(465px, calc(100vw - 2rem));
+    padding: .7rem;
+    border-radius: 1.2rem;
+  }
+  #rightMenu .profile-dropdown-header {
+    padding: .65rem .6rem .75rem;
+    gap: .65rem;
+  }
+  #rightMenu .profile-avatar-large { width: 2.6rem; height: 2.6rem; }
+  #rightMenu .profile-dropdown .dropdown-item {
+    min-height: 48px;
+    padding: .55rem .6rem;
+    gap: .65rem;
+  }
+  #rightMenu .profile-dropdown .dropdown-divider { margin: .45rem .2rem; }
+}
+
 /* Desktop actions stay independent instead of sitting inside one shared box. */
 @media (min-width: 769px) {
   #rightMenu,
