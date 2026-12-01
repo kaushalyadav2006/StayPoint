@@ -283,7 +283,7 @@ html.dark-mode .navbar-toggler-icon { filter: invert(1) grayscale(1) brightness(
   #rightMenu .profile-dropdown {
     display: block !important;
     position: static !important;
-    width: min(390px, calc(100vw - 2rem));
+    width: min(320px, calc(100vw - 2rem));
     min-width: 0;
     margin: .15rem 0 0 auto !important;
     padding: .75rem;
@@ -321,7 +321,7 @@ html.dark-mode .navbar-toggler-icon { filter: invert(1) grayscale(1) brightness(
 /* Tighter card proportions for medium/tablet widths. */
 @media (min-width: 577px) and (max-width: 991.98px) {
   #rightMenu .profile-dropdown {
-    width: min(390px, calc(100vw - 2rem));
+    width: min(320px, calc(100vw - 2rem));
     padding: .7rem;
     border-radius: 1.2rem;
   }
