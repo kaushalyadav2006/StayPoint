@@ -168,3 +168,22 @@ body {
   height: 400px;
   width: 80vh;
 }
+
+/* Footer */
+.site-footer { margin-top: 4rem; color: #f8f3ef; background: #252222; }
+.footer-main { max-width: 1240px; margin: 0 auto; padding: 3.8rem 2rem 3.2rem; display: grid; grid-template-columns: 1.35fr .8fr .9fr 1.2fr; gap: 3rem; }
+.footer-brand { display: inline-flex; align-items: center; gap: .55rem; color: #fff; text-decoration: none; font-size: 1.2rem; font-weight: 800; }.footer-brand i { color: #ff7183; font-size: 1.8rem; }.footer-brand-block p { color: #aaa3a0; margin: 1rem 0 1.4rem; font-size: .82rem; line-height: 1.65; }.f-info-socials { display: flex; gap: .55rem; }.f-info-socials a { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid #4a4442; border-radius: 50%; color: #dfd7d3; text-decoration: none; font-size: .85rem; transition: .2s ease; }.f-info-socials a:hover { color: #252222; border-color: #ffd0c4; background: #ffd0c4; transform: translateY(-2px); }
+.footer-links-group { display: flex; flex-direction: column; gap: .75rem; }.footer-links-group h3 { margin: .2rem 0 .45rem; color: #fff; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; }.footer-links-group a { color: #aaa3a0; font-size: .8rem; text-decoration: none; transition: color .2s ease; }.footer-links-group a:hover { color: #ffd0c4; }
+.footer-note { padding: 1.4rem 1.5rem; border-radius: 1.2rem; background: linear-gradient(140deg, #493539, #382d38); }.footer-kicker { color: #ffae9e; text-transform: uppercase; letter-spacing: .13em; font-size: .6rem; font-weight: 800; }.footer-note h2 { margin: .6rem 0 1.2rem; font-size: 1.65rem; letter-spacing: -.05em; line-height: 1.05; }.footer-note h2 em { color: #ffd0a4; font-style: normal; }.footer-explore { display: inline-flex; align-items: center; gap: .6rem; color: #fff; font-size: .78rem; font-weight: 700; text-decoration: none; }.footer-explore i { color: #ff8c8b; transition: transform .2s; }.footer-explore:hover { color: #fff; }.footer-explore:hover i { transform: translateX(4px); }
+.footer-bottom { max-width: 1240px; margin: 0 auto; padding: 1.1rem 2rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-top: 1px solid #403a38; color: #89817e; font-size: .68rem; }.footer-bottom div { display: flex; gap: 1.2rem; }.footer-bottom a { color: #aaa3a0; text-decoration: none; }.footer-bottom a:hover { color: #fff; }.footer-bottom i { color: #ff7183; margin: 0 .2rem; }
+@media (max-width: 768px) { .site-footer { margin-top: 2.5rem; }.footer-main { grid-template-columns: 1fr 1fr; gap: 2rem 1.5rem; padding: 2.8rem 1.4rem; }.footer-brand-block, .footer-note { grid-column: 1 / -1; }.footer-note { order: -1; }.footer-bottom { flex-wrap: wrap; padding: 1.1rem 1.4rem; }.footer-bottom > span:last-child { display: none; } }
+
+/* Refined footer variation */
+.site-footer { margin-top: 5rem; color: #2d2928; border-top: 1px solid #eee5e1; background: #fff; }
+.footer-main { max-width: 1160px; padding: 3.6rem 2rem 3rem; grid-template-columns: 1.5fr .8fr .9fr 1.35fr; gap: 2.2rem; }
+.footer-brand { color: #2d2928; font-size: 1.15rem; }.footer-brand i { color: #ff385c; }.footer-brand-block p { color: #8c8380; margin: .85rem 0 1.2rem; }
+.f-info-socials a { color: #6f6662; border-color: #e8dfdb; background: #fff; }.f-info-socials a:hover { color: #fff; border-color: #ff385c; background: #ff385c; }
+.footer-links-group h3 { color: #8e8581; font-size: .65rem; letter-spacing: .14em; }.footer-links-group a { color: #554d49; }.footer-links-group a:hover { color: #ff385c; }
+.footer-note { padding: 1.35rem 1.4rem; border: 1px solid #f1d9d2; background: #fff4ef; }.footer-kicker { color: #ff385c; }.footer-note h2 { color: #2d2928; font-size: 1.45rem; }.footer-note h2 em { color: #e87567; }.footer-explore { color: #2d2928; }.footer-explore:hover { color: #ff385c; }
+.footer-bottom { max-width: 1160px; color: #a49a96; border-top-color: #eee5e1; }.footer-bottom a { color: #766d69; }.footer-bottom a:hover { color: #ff385c; }
+@media (max-width: 768px) { .site-footer { margin-top: 3rem; }.footer-main { grid-template-columns: 1fr 1fr; padding: 2.6rem 1.4rem 2.2rem; }.footer-brand-block, .footer-note { grid-column: 1 / -1; }.footer-note { order: -1; }.footer-bottom { padding: 1rem 1.4rem; } }
