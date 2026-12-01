@@ -5,8 +5,8 @@
     <div class="profile-hero-glow"></div>
     <div class="profile-hero-content">
       <span class="section-kicker"><i class="fa-solid fa-sparkles"></i> Your StayPoint space</span>
-      <h1>Welcome back, <em><%= currUser.username %>.</em></h1>
-      <p>Keep your account details close and your next stay even closer.</p>
+      <h1><%= currUser.username %></h1>
+      <p>Manage your StayPoint details, listings, and travel plans in one place.</p>
     </div>
     <div class="profile-hero-avatar"><%= (currUser.username || "S").slice(0, 1).toUpperCase() %></div>
   </section>
