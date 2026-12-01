@@ -23,6 +23,7 @@ router.route("/").get(wrapAsync(listingController.index)).post(
 
 //NEW ROUTE
 router.get("/new", isloggedIn, listingController.renderNewForm);
+router.get("/wishlist", isloggedIn, wrapAsync(listingController.renderWishlist));
 
 //Read : Show Route //UPDATE ROUTE //DELETE ROUTE
 router

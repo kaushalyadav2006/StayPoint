@@ -51,6 +51,11 @@ module.exports.renderNewForm = (req, res) => {
   res.render("listings/new");
 };
 
+module.exports.renderWishlist = async (req, res) => {
+  const allListings = await Listing.find({}).populate("owner");
+  res.render("listings/wishlist", { allListings });
+};
+
 module.exports.showListing = async (req, res) => {
   let { id } = req.params;
 

@@ -1,0 +1,38 @@
+<% layout("/layouts/boilerplate") %>
+
+<main class="wishlist-page">
+  <header class="wishlist-hero">
+    <div>
+      <span class="section-kicker"><i class="fa-solid fa-heart"></i> Saved for later</span>
+      <h1>Your wishlist</h1>
+      <p>Keep the stays you love close until you are ready to make the trip.</p>
+    </div>
+    <div class="wishlist-hero-icon"><i class="fa-solid fa-heart"></i></div>
+  </header>
+
+  <div class="wishlist-heading-row">
+    <div><span class="section-kicker">Your saved places</span><h2><span id="wishlistCount">0</span> stays to explore</h2></div>
+    <a href="/listings" class="wishlist-explore-link">Explore more stays <i class="fa-solid fa-arrow-right"></i></a>
+  </div>
+
+  <div id="wishlistResults" class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-4 wishlist-results">
+    <% for (let listing of allListings) { %>
+      <div class="col wishlist-item" data-listing-id="<%= listing._id %>">
+        <a href="/listings/<%= listing._id %>" class="listing-link"><div class="card listing-card">
+          <div class="listing-image-wrap"><img src="<%= listing.image?.url || '' %>" class="card-img-top" alt="<%= listing.title %>" /><span class="listing-badge"><%= listing.category || 'Stay' %></span><button class="favorite-btn" type="button" aria-label="Remove <%= listing.title %> from wishlist" data-listing-id="<%= listing._id %>"><i class="fa-regular fa-heart"></i></button><span class="image-shade"></span></div>
+          <div class="card-body"><div class="listing-title-row"><h3><%= listing.title %></h3><span class="listing-rating"><i class="fa-solid fa-star"></i> 4.9</span></div><p class="listing-location"><i class="fa-solid fa-location-dot"></i> <%= listing.location %>, <%= listing.country %></p><p class="listing-price tax-enabled"><strong class="price-after-tax">&#8377; <%= Math.round((listing.price || 0) * 1.18).toLocaleString("en-IN") %></strong><span> / night</span><small class="tax-info">includes 18% GST</small></p></div>
+        </div></a>
+      </div>
+    <% } %>
+  </div>
+
+  <section id="wishlistEmpty" class="wishlist-empty" hidden>
+    <div class="wishlist-empty-icon"><i class="fa-regular fa-heart"></i></div>
+    <h2>Your wishlist is waiting</h2>
+    <p>Tap the heart on any stay that catches your eye and it will appear here.</p>
+    <a href="/listings" class="hero-primary">Explore stays <i class="fa-solid fa-arrow-right"></i></a>
+  </section>
+</main>
+
+<script src="/js/listings.js"></script>
+<script src="/js/wishlist.js"></script>

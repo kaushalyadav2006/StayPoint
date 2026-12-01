@@ -33,6 +33,7 @@
         <img id="showMainImage" src="<%= galleryImages[0]?.url || '' %>" class="show-main-image" alt="<%= listing.title %>" />
         <div class="show-image-shade"></div>
         <span class="show-image-badge"><i class="fa-solid fa-heart"></i> Guest favourite</span>
+        <button class="favorite-btn show-favorite-btn" type="button" aria-label="Save <%= listing.title %>" data-listing-id="<%= listing._id %>"><i class="fa-regular fa-heart"></i></button>
         <button class="show-share-btn" type="button" aria-label="Share this stay" data-title="<%= listing.title %>" onclick="if (navigator.share) navigator.share({title: this.dataset.title, url: window.location.href})"><i class="fa-solid fa-arrow-up-from-bracket"></i></button>
         <% if (galleryImages.length > 1) { %>
           <div class="show-thumbnails" aria-label="Listing photos">
@@ -140,4 +141,5 @@
 </main>
 
 <script src="/js/map.js"></script>
+<script src="/js/listings.js"></script>
 <script src="/js/listingGallery.js"></script>
