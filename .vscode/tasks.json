@@ -1,0 +1,32 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Start StayPoint server",
+			"type": "shell",
+			"command": "cd StayPoint && node app.js",
+			"args": [],
+			"isBackground": true,
+			"problemMatcher": {
+				"owner": "staypoint",
+				"pattern": {
+					"regexp": ".*"
+				},
+				"background": {
+					"activeOnStart": true,
+					"beginsPattern": "server is litening",
+					"endsPattern": "server is litening"
+				}
+			},
+			"group": "build"
+		},
+		{
+			"label": "Seed StayPoint listings",
+			"type": "shell",
+			"command": "cd StayPoint && node init/index.js",
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		}
+	]
+}
