@@ -48,13 +48,13 @@
           <li class="nav-item dropdown profile-menu">
             <a class="nav-link profile-trigger" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
               <span class="profile-avatar"><%= (currUser.username || "S").slice(0, 1).toUpperCase() %></span>
-              <span class="profile-trigger-copy"><small>Welcome back</small><strong><%= currUser.username %></strong></span>
               <i class="fa-solid fa-chevron-down profile-chevron"></i>
             </a>
             <ul class="dropdown-menu dropdown-menu-end profile-dropdown">
               <li class="profile-dropdown-header"><span class="profile-avatar profile-avatar-large"><%= (currUser.username || "S").slice(0, 1).toUpperCase() %></span><span><strong><%= currUser.username %></strong><small><%= currUser.email %></small></span></li>
               <li><hr class="dropdown-divider"></li>
               <li><a class="dropdown-item" href="/profile"><i class="fa-regular fa-id-card"></i><span><strong>My profile</strong><small>View your account details</small></span></a></li>
+              <li class="profile-host-item"><a class="dropdown-item" href="/listings/new"><i class="fa-solid fa-house-chimney-window"></i><span><strong>Share your home</strong><small>Create a new listing</small></span></a></li>
               <li><hr class="dropdown-divider"></li>
               <li><a class="dropdown-item profile-logout" href="/logout"><i class="fa-solid fa-arrow-right-from-bracket"></i><span><strong>Log out</strong><small>See you next time</small></span></a></li>
             </ul>

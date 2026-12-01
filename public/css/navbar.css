@@ -250,11 +250,24 @@ html.dark-mode .navbar-toggler-icon { filter: invert(1) grayscale(1) brightness(
 
 /* Keep the hosting action separate from the account details card at every width. */
 .authenticated-host-link { display: flex !important; }
+.profile-host-item { display: none; }
 @media (max-width: 991.98px) {
   .authenticated-host-link { display: none !important; }
+  .profile-host-item { display: list-item !important; }
   .profile-trigger-copy { display: none !important; }
   .profile-trigger { gap: .25rem; padding: .35rem .5rem !important; }
   .profile-trigger .profile-chevron { margin-left: .15rem; }
+  .navbar-toggler {
+    width: 48px;
+    height: 40px;
+    padding: .35rem .5rem;
+    border-radius: .75rem;
+  }
+  .navbar-toggler-icon {
+    width: 1.15em;
+    height: 1.15em;
+    background-size: 1.15em 1.15em;
+  }
 }
 
 /* Floating profile card for tablet and mobile navigation. */
