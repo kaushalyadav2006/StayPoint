@@ -1,40 +1,21 @@
 <% layout("/layouts/boilerplate")%>
 
-<div class="row mt-3">
-    <h2 class="col-6 offset-3 mb-3">SignUp on StayPoint</h2>
-    <div class="col-6 offset-3">
-        <form action="/signup" method="post" class="needs-validation" novalidate>
+<main class="auth-shell signup-shell">
+  <section class="auth-story signup-story">
+    <div class="auth-story-top"><i class="fa-regular fa-compass"></i><span>StayPoint</span></div>
+    <div class="auth-story-copy"><span class="eyebrow"><i class="fa-solid fa-wand-magic-sparkles"></i> Start exploring</span><h1>Make room<br>for <em>more wonder.</em></h1><p>Create your free account and keep every inspiring stay, trip and memory in one place.</p></div>
+    <div class="auth-visual" aria-hidden="true"><div class="auth-sun"></div><div class="auth-mountain auth-mountain-back"></div><div class="auth-mountain auth-mountain-front"></div><div class="auth-cabin"><i class="fa-solid fa-house-chimney"></i></div><div class="auth-location"><i class="fa-solid fa-heart"></i><span>Collect places<br><strong>you’ll love</strong></span></div></div>
+  </section>
 
-        <div class="mb-3">
-            <label for="username" class="form-label">Username</label>
-            <input type="text"
-            name="username"
-            class="form-control"
-             id="username"
-            required>
-        <div class="invalid-feedback">Enter a valid username!</div>
-        </div>
-
-        <div class="mb-3">
-            <label for="email" class="form-label">Email</label>
-            <input type="email"
-            name="email"
-            class="form-control"
-             id="email"
-            required>
-        </div>
-
-        <div class="mb-3">
-            <label for="password" class="form-label">Password</label>
-            <input type="password"
-            name="password"
-            class="form-control"
-             id="password"
-            required>
-            <div class="invalid-feedback">Enter a valid password!</div>
-        </div>
-
-        <button class="btn btn-success">SignUp</button>
-        </form>
-    </div>
-</div>
+  <section class="auth-card-wrap"><div class="auth-card">
+    <div class="auth-card-heading"><span class="section-kicker">New explorer</span><h2>Join StayPoint</h2><p>Your next adventure starts with a free account.</p></div>
+    <form action="/signup" method="post" class="needs-validation auth-form" novalidate>
+      <div class="auth-field"><label for="username">Username</label><div class="auth-input-wrap"><i class="fa-regular fa-user"></i><input type="text" name="username" id="username" placeholder="Choose a username" autocomplete="username" required></div><div class="invalid-feedback">Please choose a username.</div></div>
+      <div class="auth-field"><label for="email">Email address</label><div class="auth-input-wrap"><i class="fa-regular fa-envelope"></i><input type="email" name="email" id="email" placeholder="you@example.com" autocomplete="email" required></div><div class="invalid-feedback">Please enter a valid email address.</div></div>
+      <div class="auth-field"><label for="password">Password</label><div class="auth-input-wrap"><i class="fa-solid fa-lock"></i><input type="password" name="password" id="password" placeholder="Create a secure password" autocomplete="new-password" required><button type="button" class="password-toggle" aria-label="Show password"><i class="fa-regular fa-eye"></i></button></div><div class="invalid-feedback">Please create a password.</div></div>
+      <button class="btn auth-submit" type="submit">Create account <i class="fa-solid fa-arrow-right"></i></button>
+    </form>
+    <div class="auth-divider"><span>Already a member?</span></div><a href="/login" class="auth-signup">Log in instead <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+  </div><p class="auth-privacy"><i class="fa-solid fa-shield-heart"></i> Simple, secure and made for curious travelers.</p></section>
+</main>
+<script src="/js/login.js"></script>

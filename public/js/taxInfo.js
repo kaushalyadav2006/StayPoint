@@ -1,5 +1,8 @@
 
 let taxSwitch = document.getElementById("flexSwitchCheckDefault");
+if (!taxSwitch) {
+    // The tax control only exists on the listings page.
+} else {
     taxSwitch.addEventListener("change", () => {
         let taxInfo = document.getElementsByClassName("tax-info");
 
@@ -11,3 +14,4 @@ let taxSwitch = document.getElementById("flexSwitchCheckDefault");
             }
         }
     });
+}

@@ -17,6 +17,28 @@
 
 <div class="row align-items-center">
 
+  <section class="listings-hero">
+    <div class="hero-copy">
+      <span class="eyebrow"><i class="fa-solid fa-sparkles"></i> Find your next escape</span>
+      <h1>Stay somewhere<br><em>worth remembering.</em></h1>
+      <p>Curated homes, cabins and stays for weekends that turn into stories.</p>
+      <div class="hero-actions">
+        <a href="#explore" class="btn hero-primary">Explore stays <i class="fa-solid fa-arrow-right"></i></a>
+        <a href="/listings/new" class="hero-text-link">Share your place <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+      </div>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+      <div class="hero-orb hero-orb-one"></div><div class="hero-orb hero-orb-two"></div>
+      <i class="fa-solid fa-house-chimney hero-house"></i>
+      <div class="hero-note"><i class="fa-solid fa-location-dot"></i><span>Made for<br><strong>slow travel</strong></span></div>
+    </div>
+  </section>
+
+  <div class="listing-heading" id="explore">
+    <div><span class="section-kicker">Handpicked for you</span><h2><%= activeCategory ? activeCategory : 'Explore all stays' %></h2></div>
+    <div class="result-count"><span><%= allListings.length %></span> places to explore</div>
+  </div>
+
   <!-- FILTERS -->
   <div class="col-lg-8 col-md-8 col-sm-12">
     <div class="filters-scroll-wrap">
@@ -97,50 +119,19 @@
 </div>
 
 <!-- LISTINGS -->
-  <div class="row row-cols-2 row-cols-md-2 row-cols-lg-3 g-3 mt-3">
+<% if (!allListings.length) { %>
+  <div class="empty-state"><div class="empty-icon"><i class="fa-solid fa-compass"></i></div><h3>No stays here yet</h3><p>Try another category or search for a different destination.</p><a href="/listings" class="btn hero-primary">View all stays</a></div>
+<% } %>
+
+  <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-4 mt-1">
   <% for (let listing of allListings) { %>
-    <a href="/listings/<%= listing._id %>" class="listing-link">
-      <div class="card col listing-card">
-
-        <img
-          src="<%= listing.image.url %>"
-          class="card-img-top"
-          alt="<%= listing.title %>"
-          style="height: 16rem;"
-        />
-
-        <div class="card-img-overlay"></div>
-
-<div class="card-body py-2">
-  <div class="d-flex justify-content-between align-items-center mb-1">
-    <h6 class="fw-bold mb-0">
-      <%= listing.title %>
-    </h6>
-
-    <span class="badge rounded-pill text-bg-light px-2 py-1">
-      <%= listing.category %>
-    </span>
-  </div>
-
-  <p class="text-muted mb-1 small">
-    <i class="fa-solid fa-location-dot me-1"></i>
-    <%= listing.location %>, <%= listing.country %>
-  </p>
-
-  <p class="mb-0">
-    <span class="fw-bold">
-      &#8377; <%= listing.price?.toLocaleString("en-IN") %>
-    </span>
-    <span class="text-muted small"> / night</span>
-    <span class="tax-info text-success small ms-1">
-     +18% GST
-    </span
-  </p>
-</div>
-
-      </div>
-    </a>
+    <div class="col"><a href="/listings/<%= listing._id %>" class="listing-link"><div class="card listing-card">
+      <div class="listing-image-wrap"><img src="<%= listing.image.url %>" class="card-img-top" alt="<%= listing.title %>" /><span class="listing-badge"><%= listing.category || 'Stay' %></span><button class="favorite-btn" type="button" aria-label="Save <%= listing.title %>" data-listing-id="<%= listing._id %>"><i class="fa-regular fa-heart"></i></button><span class="image-shade"></span></div>
+      <div class="card-body"><div class="listing-title-row"><h3><%= listing.title %></h3><span class="listing-rating"><i class="fa-solid fa-star"></i> 4.9</span></div><p class="listing-location"><i class="fa-solid fa-location-dot"></i> <%= listing.location %>, <%= listing.country %></p><p class="listing-price"><strong>&#8377; <%= listing.price?.toLocaleString("en-IN") %></strong><span> night</span><small class="tax-info"> +18% GST</small></p></div>
+    </div></a></div>
   <% } %>
 </div>
 
-<script src="/js/filterScroll.js"></script>
+<section class="host-banner"><div class="host-banner-icon"><i class="fa-solid fa-house-chimney-window"></i></div><div><span class="section-kicker">Have a beautiful space?</span><h2>Turn your place into a StayPoint story.</h2><p>Welcome curious travelers and earn while you’re at it.</p></div><a href="/listings/new" class="btn host-btn">Start hosting <i class="fa-solid fa-arrow-right"></i></a></section>
+
+<script src="/js/listings.js"></script>
