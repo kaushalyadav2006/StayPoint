@@ -37,13 +37,31 @@ if (filters && leftBtn && rightBtn) {
   updateButtons();
 }
 
-// Filter click navigation
-document.querySelectorAll(".filter").forEach((filter) => {
-  filter.addEventListener("click", function () {
-    const category = this.querySelector("p").textContent.trim();
+// Filter changes update only the results area, keeping the current scroll position stable.
+const updateListings = async (category = "") => {
+  const query = category ? `?category=${encodeURIComponent(category)}` : "";
+  const response = await fetch(`/listings${query}`, { headers: { "X-Requested-With": "fetch" } });
+  if (!response.ok) throw new Error("Could not load filtered listings");
 
-    window.location.href =
-      `/listings?category=${encodeURIComponent(category)}#explore`;
+  const html = await response.text();
+  const nextDocument = new DOMParser().parseFromString(html, "text/html");
+  const nextHeading = nextDocument.querySelector("#explore");
+  const nextResults = nextDocument.querySelector("#listingResults");
+  const currentHeading = document.querySelector("#explore");
+  const currentResults = document.querySelector("#listingResults");
+
+  if (!nextHeading || !nextResults || !currentHeading || !currentResults) throw new Error("Listing sections missing");
+  currentHeading.replaceWith(nextHeading);
+  currentResults.replaceWith(nextResults);
+  history.pushState({}, "", `/listings${query}`);
+  document.querySelectorAll(".filter").forEach((item) => item.classList.toggle("active", item.querySelector("p")?.textContent.trim() === category));
+  window.initListingFavorites?.();
+};
+
+document.querySelectorAll(".filter").forEach((filter) => {
+  filter.addEventListener("click", async function () {
+    const category = this.querySelector("p").textContent.trim();
+    try { await updateListings(category); } catch { window.location.href = `/listings?category=${encodeURIComponent(category)}#explore`; }
   });
 });
 
@@ -51,9 +69,10 @@ document.querySelectorAll(".filter").forEach((filter) => {
 const clearBtn = document.getElementById("clearFilter");
 
 if (clearBtn) {
-  clearBtn.addEventListener("click", (e) => {
+  clearBtn.addEventListener("click", async (e) => {
     e.stopPropagation();
-    window.location.href = "/listings#explore";
+    e.preventDefault();
+    try { await updateListings(); } catch { window.location.href = "/listings#explore"; }
   });
 }
 

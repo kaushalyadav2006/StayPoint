@@ -117,7 +117,7 @@
   <div class="empty-state"><div class="empty-icon"><i class="fa-solid fa-compass"></i></div><h3>No stays here yet</h3><p>Try another category or search for a different destination.</p><a href="/listings" class="btn hero-primary">View all stays</a></div>
 <% } %>
 
-  <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-4 mt-1">
+  <div id="listingResults" class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-4 mt-1">
   <% for (let listing of allListings) { %>
     <div class="col"><a href="/listings/<%= listing._id %>" class="listing-link"><div class="card listing-card">
       <div class="listing-image-wrap"><img src="<%= listing.image.url %>" class="card-img-top" alt="<%= listing.title %>" /><span class="listing-badge"><%= listing.category || 'Stay' %></span><button class="favorite-btn" type="button" aria-label="Save <%= listing.title %>" data-listing-id="<%= listing._id %>"><i class="fa-regular fa-heart"></i></button><span class="image-shade"></span></div>
