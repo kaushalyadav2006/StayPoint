@@ -35,13 +35,17 @@
   </section>
 
   <div class="listing-heading" id="explore">
-    <div><span class="section-kicker">Handpicked for you</span><h2><%= activeCategory ? activeCategory : 'Explore all stays' %></h2></div>
-    <div class="result-count"><span><%= allListings.length %></span> places to explore</div>
+    <div class="explore-heading-copy"><span class="section-kicker"><i class="fa-solid fa-compass"></i> Handpicked for you</span><h2><%= activeCategory ? activeCategory : 'Explore all stay options' %></h2><p>Find a place that matches your mood, your plans, and your next great story.</p></div>
+    <div class="result-count"><i class="fa-solid fa-sparkles"></i><span><%= allListings.length %></span><small>places to explore</small></div>
   </div>
 
   <!-- FILTERS -->
   <div class="col-lg-8 col-md-8 col-sm-12">
-    <div class="filters-scroll-wrap">
+    <div class="filters-toolbar">
+      <% if (activeCategory) { %>
+        <a href="/listings" class="list-all-filter" id="clearFilter"><i class="fa-solid fa-grip"></i><span>List All</span></a>
+      <% } %>
+      <div class="filters-scroll-wrap">
 
       <!-- LEFT BUTTON -->
       <button
@@ -70,17 +74,6 @@
           </div>
         <% }) %>
 
-        <!-- SHOW ALL BUTTON -->
-        <% if (activeCategory) { %>
-          <a
-            href="/listings"
-            class="btn btn-outline-secondary btn-sm ms-2 align-self-center"
-            id="clearFilter"
-          >
-            List All
-          </a>
-        <% } %>
-
       </div>
 
       <!-- RIGHT BUTTON -->
@@ -93,6 +86,7 @@
         <i class="fa-solid fa-chevron-right"></i>
       </button>
 
+      </div>
     </div>
   </div>
 
