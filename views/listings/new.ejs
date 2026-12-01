@@ -1,112 +1,41 @@
-<% layout("/layouts/boilerplate")%>
+<% layout("/layouts/boilerplate") %>
 
-<div class="row">
-<div class="col-8 offset-2">
-     <br> <br>
-<h3>Create a new listing</h3>
-<form class="needs-validation" action="/listings" method="post" novalidate enctype="multipart/form-data">
-    <div class="mb-3">
-        <label for="title" class="form-label">Title</label>
-        <input type="text"
-        name="listing[title]"
-        class="form-control"
-        required 
-        placeholder="Add a catchy title">
-        <div class="valid-feedback">Title looks good!</div>
+<main class="new-listing-page">
+  <section class="new-listing-hero">
+    <div>
+      <span class="section-kicker"><i class="fa-solid fa-wand-magic-sparkles"></i> Become a host</span>
+      <h1>Share a stay<br><em>people remember.</em></h1>
+      <p>Tell travellers what makes your place special. Add a few details and your listing will be ready to welcome its first guest.</p>
     </div>
-    
-    <div class="mb-3">
-        <label for="description" class="form-label">Description</label>
-        <textarea name="listing[description]" 
-        class="form-control"
-        required
-        ></textarea>
-        <div class="invalid-feedback">Please enter a short description</div>
-    </div>
-    
-    <!-- <div class="mb-3"> 
-        <label for="image" class="form-label">Image</label>
-        <input type="text"
-        name="listing[image]"
-        class="form-control"
-        placeholder="Enter image URL/Links">
-    </div> -->
+    <div class="new-listing-hero-art" aria-hidden="true"><span class="new-listing-orb new-listing-orb-one"></span><span class="new-listing-orb new-listing-orb-two"></span><i class="fa-solid fa-house-chimney-window"></i><span class="new-listing-hero-note"><i class="fa-solid fa-heart"></i> Your next guest is looking</span></div>
+  </section>
 
-    <div class="mb-3"> 
-        <label for="image" class="form-label">Upload Listing Photos</label>
-        <input type="file"
-        name="listing[images]"
-        accept="image/png,image/jpeg,image/jpg"
-        multiple
-        class="form-control"
-        required>
-        <div class="form-text">Add up to 8 photos. The first photo will be your cover image.</div>
-    </div>
-    
-    <div class="row ">
-        <div class="mb-3 col-md-4">
-            <label for="price" class="form-label">Price</label>
-            <input
-            name="listing[price]"
-            class="form-control"
-            placeholder="1200">
-            <div class="invalid-feedback">Please enter a valid price</div>
+  <div class="new-listing-layout">
+    <section class="new-listing-card">
+      <div class="new-listing-card-heading"><div><span class="section-kicker">Your place</span><h2>Create your listing</h2></div><span class="form-step"><i class="fa-solid fa-circle-check"></i> 1 of 1</span></div>
+      <form class="needs-validation new-listing-form" action="/listings" method="post" novalidate enctype="multipart/form-data">
+        <div class="new-form-section">
+          <div class="new-form-section-title"><span>01</span><div><strong>Give it a name</strong><small>Make it inviting and easy to remember.</small></div></div>
+          <div class="new-field"><label for="title">Listing title</label><input id="title" type="text" name="listing[title]" class="form-control" required placeholder="e.g. A quiet cabin in the hills"><div class="valid-feedback">Title looks good!</div></div>
+          <div class="new-field"><label for="description">Description</label><textarea id="description" name="listing[description]" class="form-control" required placeholder="What will guests love about this place?"></textarea><div class="invalid-feedback">Please enter a short description.</div></div>
         </div>
 
-    
-        <div class="mb-3 col-md-8">
-            <label for="country" class="form-label">Country</label>
-            <input type="text"
-            name="listing[country]"
-            class="form-control"
-            required
-            placeholder="India">
-            <div class="invalid-feedback">Country name should be valid</div>
-        </div>
-    </div>
-
-    <div class="row ">
-        <div class="mb-3 col-md-6">
-            <label for="location" class="form-label">Location</label>
-            <input type="text"
-            name="listing[location]"
-            required
-            class="form-control"
-            placeholder="Rajasthan, Jaipur, Goa...">
-            <div class="invalid-feedback">Location should be valid</div>
+        <div class="new-form-section">
+          <div class="new-form-section-title"><span>02</span><div><strong>Show off your space</strong><small>Upload up to 8 photos. The first one becomes your cover.</small></div></div>
+          <label for="listing-images" class="photo-upload-box"><span class="photo-upload-icon"><i class="fa-solid fa-cloud-arrow-up"></i></span><span class="photo-upload-copy"><strong>Choose your best photos</strong><small>JPG or PNG · Select multiple files</small></span><span class="photo-upload-action">Browse <i class="fa-solid fa-arrow-up-right-from-square"></i></span><input id="listing-images" type="file" name="listing[images]" accept="image/png,image/jpeg,image/jpg" multiple required></label>
+          <p class="photo-upload-help"><i class="fa-solid fa-circle-info"></i> Bright, landscape photos help guests picture their stay.</p>
         </div>
 
-        <div class="mb-3 col-md-6">
-            <label for="category" class="form-label">Category</label>
-
-            <select
-                name="listing[category]"
-                id="category"
-                class="form-select"
-            >
-                <option value="">Select Category</option>
-                <option value="Rooms">Rooms</option>
-                <option value="Iconic Cities">Iconic Cities</option>
-                <option value="Mountains">Mountains</option>
-                <option value="Castles">Castles</option>
-                <option value="Amazing Pools">Amazing Pools</option>
-                <option value="Camping">Camping</option>
-                <option value="Farms">Farms</option>
-                <option value="Arctic">Arctic</option>
-                <option value="Domes">Domes</option>
-                <option value="Boats">Boats</option>
-                <option value="Beach">Beach</option>
-            </select>
-
-            <div class="invalid-feedback">
-                Select a category for your Listing
-            </div>
-            
+        <div class="new-form-section">
+          <div class="new-form-section-title"><span>03</span><div><strong>Set the scene</strong><small>Help guests find and understand your place.</small></div></div>
+          <div class="new-form-grid new-form-grid-price"><div class="new-field"><label for="price">Price per night</label><div class="input-with-prefix"><span>&#8377;</span><input id="price" type="number" min="1" name="listing[price]" class="form-control" required placeholder="1200"><small>+ GST shown to guests</small></div><div class="invalid-feedback">Please enter a valid price.</div></div><div class="new-field"><label for="country">Country</label><input id="country" type="text" name="listing[country]" class="form-control" required placeholder="India"><div class="invalid-feedback">Country name should be valid.</div></div></div>
+          <div class="new-form-grid"><div class="new-field"><label for="location">Location</label><div class="input-with-prefix"><i class="fa-solid fa-location-dot"></i><input id="location" type="text" name="listing[location]" class="form-control" required placeholder="Jaipur, Goa..."></div><div class="invalid-feedback">Please enter a location.</div></div><div class="new-field"><label for="category">Category</label><select id="category" name="listing[category]" class="form-select" required><option value="">Select category</option><option value="Rooms">Rooms</option><option value="Iconic Cities">Iconic Cities</option><option value="Mountains">Mountains</option><option value="Castles">Castles</option><option value="Amazing Pools">Amazing Pools</option><option value="Camping">Camping</option><option value="Farms">Farms</option><option value="Arctic">Arctic</option><option value="Domes">Domes</option><option value="Boats">Boats</option><option value="Beach">Beach</option></select><div class="invalid-feedback">Select a category for your listing.</div></div></div>
         </div>
-    </div>
-    <button class="btn btn-dark add-btn">Add</button>
-    <br> <br> <br>
-</form>
 
-</div>
-</div>
+        <div class="new-form-submit-row"><p><i class="fa-solid fa-shield-heart"></i> You can edit these details anytime.</p><button class="new-listing-submit" type="submit">Publish listing <i class="fa-solid fa-arrow-right"></i></button></div>
+      </form>
+    </section>
+
+    <aside class="new-listing-tips"><div class="new-tips-card"><span class="new-tips-icon"><i class="fa-solid fa-lightbulb"></i></span><span class="section-kicker">Host tip</span><h3>Small details make a big difference.</h3><p>Share what guests can see from the window, how close you are to local highlights, or what makes the space feel like home.</p></div><div class="new-tips-list"><div><i class="fa-solid fa-camera"></i><span><strong>Lead with a great photo</strong><small>Put your most inviting image first.</small></span></div><div><i class="fa-solid fa-location-dot"></i><span><strong>Use a precise location</strong><small>We’ll place your stay on the map.</small></span></div><div><i class="fa-solid fa-receipt"></i><span><strong>Be clear about pricing</strong><small>GST is calculated for guests.</small></span></div></div></aside>
+  </div>
+</main>
