@@ -1,27 +1,34 @@
 <% layout("/layouts/boilerplate") %>
 
 <main class="profile-page">
-  <section class="profile-hero-card">
-    <div class="profile-hero-glow"></div>
-    <div class="profile-hero-avatar"><%= (currUser.username || "S").slice(0, 1).toUpperCase() %></div>
-    <div class="profile-hero-content">
-      <span class="profile-greeting">Hello,</span>
-      <h1><%= currUser.username %></h1>
-      <p>Manage your StayPoint details, listings, and travel plans in one place.</p>
-    </div>
+  <header class="profile-page-heading">
+    <div><span class="section-kicker">Your personal space</span><h1>About me</h1></div>
+    <span class="profile-page-status"><i class="fa-solid fa-circle-check"></i> Active member</span>
+  </header>
+
+  <section class="profile-summary-grid">
+    <article class="profile-identity-card">
+      <div class="profile-identity-avatar"><%= (currUser.username || "S").slice(0, 1).toUpperCase() %></div>
+      <h2><%= currUser.username %></h2>
+      <p>StayPoint member</p>
+      <span class="profile-identity-email"><i class="fa-regular fa-envelope"></i> <%= currUser.email %></span>
+    </article>
+
+    <article class="profile-welcome-card">
+      <span class="profile-welcome-icon"><i class="fa-solid fa-sparkles"></i></span>
+      <span class="section-kicker">Make yourself at home</span>
+      <h2>Your next story is waiting.</h2>
+      <p>Discover a quiet cabin, a city escape, or a place that feels like it was made for you.</p>
+      <a href="/listings" class="profile-primary-btn">Explore stays <i class="fa-solid fa-arrow-right"></i></a>
+    </article>
   </section>
 
-  <div class="profile-layout">
-    <section class="profile-details-card">
-      <div class="profile-card-heading"><div><span class="section-kicker">Account details</span><h2>Your profile</h2></div><span class="profile-card-badge"><i class="fa-solid fa-circle-check"></i> Active member</span></div>
-      <div class="profile-detail-list">
-        <div class="profile-detail-row"><span class="profile-detail-icon"><i class="fa-regular fa-user"></i></span><span><small>Username</small><strong><%= currUser.username %></strong></span></div>
-        <div class="profile-detail-row"><span class="profile-detail-icon"><i class="fa-regular fa-envelope"></i></span><span><small>Email address</small><strong><%= currUser.email %></strong></span></div>
-        <div class="profile-detail-row"><span class="profile-detail-icon"><i class="fa-solid fa-house-chimney-window"></i></span><span><small>Published listings</small><strong><%= listingCount %> <%= listingCount === 1 ? 'place' : 'places' %></strong></span></div>
-      </div>
-      <div class="profile-card-actions"><a href="/listings" class="profile-secondary-btn"><i class="fa-solid fa-compass"></i> Explore stays</a><a href="/listings/new" class="profile-primary-btn">Share your home <i class="fa-solid fa-arrow-right"></i></a></div>
-    </section>
-
-    <aside class="profile-side-card"><span class="profile-side-icon"><i class="fa-solid fa-heart"></i></span><span class="section-kicker">Make yourself at home</span><h3>Your next story is waiting.</h3><p>Discover a quiet cabin, a city escape, or a place that feels like it was made for you.</p><a href="/listings" class="profile-side-link">Find your next stay <i class="fa-solid fa-arrow-right"></i></a></aside>
-  </div>
+  <section class="profile-overview-card">
+    <div class="profile-card-heading"><div><span class="section-kicker">StayPoint overview</span><h2>Your account</h2></div><a href="/listings/new" class="profile-secondary-btn">Share your home <i class="fa-solid fa-arrow-up-right-from-square"></i></a></div>
+    <div class="profile-overview-grid">
+      <div class="profile-overview-item"><span class="profile-detail-icon"><i class="fa-regular fa-user"></i></span><span><small>Username</small><strong><%= currUser.username %></strong></span></div>
+      <div class="profile-overview-item"><span class="profile-detail-icon"><i class="fa-solid fa-house-chimney-window"></i></span><span><small>Published listings</small><strong><%= listingCount %> <%= listingCount === 1 ? 'place' : 'places' %></strong></span></div>
+      <a href="/listings/wishlist" class="profile-overview-item profile-overview-link"><span class="profile-detail-icon"><i class="fa-regular fa-heart"></i></span><span><small>Saved for later</small><strong>Open wishlist <i class="fa-solid fa-arrow-right"></i></strong></span></a>
+    </div>
+  </section>
 </main>
