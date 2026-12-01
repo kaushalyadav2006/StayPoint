@@ -1,31 +1,22 @@
 
-<% if(success && success.length > 0){ %>
-<div class="alert alert-success alert-dismissible fade show col-6 offset-3" role="alert">
-<%= success %>
+<div class="flash-stack" aria-live="polite" aria-atomic="true">
+  <% if (success && success.length > 0) { %>
+    <% success.forEach((message) => { %>
+      <div class="flash-message flash-success alert alert-dismissible fade show" role="status">
+        <span class="flash-icon" aria-hidden="true"><i class="fa-solid fa-circle-check"></i></span>
+        <span class="flash-copy"><span><%= message %></span></span>
+        <button type="button" class="flash-close btn-close" data-bs-dismiss="alert" aria-label="Dismiss success message"></button>
+      </div>
+    <% }) %>
+  <% } %>
 
-
-<button 
-    type="button" 
-    class="btn-close" 
-    data-bs-dismiss="alert" 
-    aria-label="Close">
-</button>
-
+  <% if (error && error.length > 0) { %>
+    <% error.forEach((message) => { %>
+      <div class="flash-message flash-error alert alert-dismissible fade show" role="alert">
+        <span class="flash-icon" aria-hidden="true"><i class="fa-solid fa-circle-exclamation"></i></span>
+        <span class="flash-copy"><span><%= message %></span></span>
+        <button type="button" class="flash-close btn-close" data-bs-dismiss="alert" aria-label="Dismiss error message"></button>
+      </div>
+    <% }) %>
+  <% } %>
 </div>
-<%} %>
-
-
-<% if(error && error.length > 0){ %>
-    <div class="alert alert-danger alert-dismissible fade show col-6 offset-3" role="alert">
-<%= error %>
-
-
-<button 
-    type="button" 
-    class="btn-close" 
-    data-bs-dismiss="alert" 
-    aria-label="Close">
-</button>
-
-</div>
-<%} %>

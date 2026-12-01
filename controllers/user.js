@@ -16,7 +16,7 @@ module.exports.signUp =async (req, res, next) => {
         if (err) {
           return next(err);
         }
-        req.flash("success", "Welcome to StayPoint");
+        req.flash("success", `Welcome to StayPoint, ${registeredUser.username}!`);
         res.redirect("/listings");
       });
     } catch (err) {
@@ -30,7 +30,7 @@ module.exports.signUp =async (req, res, next) => {
 };
 
 module.exports.afterLoginMsg =async (req, res) => {
-    req.flash("success", "Welcome back to StayPoint");
+    req.flash("success", `Welcome back, ${req.user.username}!`);
     let redirectUrl = res.locals.redirectUrl || "/listings";
     res.redirect(redirectUrl);
   };
@@ -40,7 +40,7 @@ module.exports.afterLoginMsg =async (req, res) => {
     if (err) {
       return next(err);
     }
-    req.flash("success", "You are logout now!");
+    req.flash("success", "You have been logged out successfully!");
     res.redirect("/listings");
   });
 };

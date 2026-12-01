@@ -104,7 +104,7 @@ module.exports.editListing = async (req, res) => {
   let { id } = req.params;
   const listing = await Listing.findById(id);
   if (!listing) {
-    req.flash("error", " Listing yoy requested does not exist!");
+    req.flash("error", "The listing you requested does not exist!");
     return res.redirect("/listings");
   }
   let originalImageUrl = listing.image.url;

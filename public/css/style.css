@@ -198,3 +198,117 @@ html.dark-mode .site-footer { color: #f1ece9; border-color: #393232; background:
 .footer-note { padding: 1.35rem 1.4rem; border: 1px solid #f1d9d2; background: #fff4ef; }.footer-kicker { color: #ff385c; }.footer-note h2 { color: #2d2928; font-size: 1.45rem; }.footer-note h2 em { color: #e87567; }.footer-explore { color: #2d2928; }.footer-explore:hover { color: #ff385c; }
 .footer-bottom { max-width: 1160px; color: #a49a96; border-top-color: #eee5e1; }.footer-bottom a { color: #766d69; }.footer-bottom a:hover { color: #ff385c; }
 @media (max-width: 768px) { .site-footer { margin-top: 3rem; }.footer-main { grid-template-columns: 1fr 1fr; padding: 2.6rem 1.4rem 2.2rem; }.footer-brand-block, .footer-note { grid-column: 1 / -1; }.footer-note { order: -1; }.footer-bottom { padding: 1rem 1.4rem; } }
+
+/* StayPoint flash messages */
+.flash-stack {
+  width: min(100% - 2rem, 760px);
+  margin: 1.2rem auto 0;
+  display: grid;
+  gap: .75rem;
+  position: relative;
+  z-index: 10;
+}
+
+.flash-message {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  min-height: 70px;
+  margin: 0;
+  padding: .85rem 1rem .85rem .9rem;
+  border: 1px solid transparent;
+  border-radius: 1rem;
+  box-shadow: 0 12px 28px rgba(45, 35, 32, .1);
+}
+
+.flash-success { color: #15533e; background: #ecfbf4; border-color: #b9e8d2; }
+.flash-error { color: #8f2936; background: #fff1f1; border-color: #f3c4c8; }
+.flash-icon { width: 2.15rem; height: 2.15rem; display: grid; place-items: center; flex: 0 0 auto; border-radius: .7rem; font-size: 1rem; }
+.flash-success .flash-icon { color: #16845c; background: #d4f3e3; }
+.flash-error .flash-icon { color: #d14352; background: #ffe0e1; }
+.flash-copy { min-width: 0; display: grid; gap: .18rem; line-height: 1.35; }
+.flash-copy strong { display: block; margin-bottom: .08rem; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; }
+.flash-copy span { overflow-wrap: anywhere; font-size: .86rem; }
+.flash-close { position: static; margin-left: auto; padding: .6rem; opacity: .55; border-radius: 50%; }
+.flash-close:hover { opacity: 1; background: rgba(0,0,0,.06); }
+
+html.dark-mode .flash-success { color: #d5f6e5; background: #203d35; border-color: #326b57; }
+html.dark-mode .flash-error { color: #ffd8da; background: #48282e; border-color: #7c3c45; }
+html.dark-mode .flash-success .flash-icon { color: #8de0b8; background: #285846; }
+html.dark-mode .flash-error .flash-icon { color: #ff9da4; background: #63343d; }
+html.dark-mode .flash-close { filter: invert(1); }
+
+@media (max-width: 576px) {
+  .flash-stack { width: min(100% - 1.2rem, 760px); margin-top: .85rem; }
+  .flash-message { min-height: 62px; padding: .75rem .8rem; border-radius: .85rem; }
+  .flash-icon { width: 1.9rem; height: 1.9rem; }
+  .flash-copy span { font-size: .78rem; }
+}
+
+/* Premium toast treatment */
+.flash-stack {
+  position: fixed;
+  top: 5.8rem;
+  right: 1.35rem;
+  width: min(410px, calc(100vw - 2rem));
+  margin: 0;
+  pointer-events: none;
+}
+
+.flash-message {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  min-height: 66px;
+  padding: .85rem 1rem .85rem .9rem;
+  border: 0;
+  border-radius: 1.15rem;
+  box-shadow: 0 18px 42px rgba(41, 31, 28, .18), 0 3px 10px rgba(41, 31, 28, .08);
+  animation: flash-slide-in .35s cubic-bezier(.2,.8,.2,1) both;
+  pointer-events: auto;
+}
+
+.flash-message::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  z-index: -1;
+}
+
+.flash-message::after {
+  content: "";
+  position: absolute;
+  width: 105px;
+  height: 105px;
+  right: -35px;
+  top: -55px;
+  border-radius: 50%;
+  background: rgba(255,255,255,.24);
+  z-index: -1;
+}
+
+.flash-success { color: #164d3c; background: linear-gradient(135deg, #f3fff9, #e4f8ef); border-color: transparent; }
+.flash-success::before { background: linear-gradient(#19a974, #69d4a3); }
+.flash-error { color: #762d38; background: linear-gradient(135deg, #fff8f8, #ffe9e9); border-color: transparent; }
+.flash-error::before { background: linear-gradient(#e34b5c, #ff9a9f); }
+.flash-icon { width: 2.4rem; height: 2.4rem; border-radius: .85rem; font-size: 1.05rem; box-shadow: inset 0 1px 0 rgba(255,255,255,.65); }
+.flash-copy { gap: .1rem; padding-right: .35rem; }
+.flash-copy span { font-size: .84rem; font-weight: 600; }
+.flash-close { width: 1.9rem; height: 1.9rem; padding: .55rem; background-color: rgba(255,255,255,.42); opacity: .6; }
+.flash-close:hover { background-color: rgba(255,255,255,.8); transform: rotate(90deg); transition: transform .2s ease; }
+
+html.dark-mode .flash-success { color: #d8ffeb; background: linear-gradient(135deg, #1e4439, #19372f); }
+html.dark-mode .flash-error { color: #ffe0e3; background: linear-gradient(135deg, #4b2930, #3c2228); }
+html.dark-mode .flash-success::after, html.dark-mode .flash-error::after { background: rgba(255,255,255,.08); }
+html.dark-mode .flash-close { background-color: rgba(255,255,255,.12); filter: invert(1); }
+
+@keyframes flash-slide-in {
+  from { opacity: 0; transform: translate3d(32px, -10px, 0) scale(.97); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@media (max-width: 576px) {
+  .flash-stack { top: 5.2rem; right: .6rem; width: calc(100vw - 1.2rem); }
+  .flash-message { min-height: 60px; border-radius: .95rem; }
+}
