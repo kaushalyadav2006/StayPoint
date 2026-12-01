@@ -1,17 +1,13 @@
 
-let taxSwitch = document.getElementById("flexSwitchCheckDefault");
-if (!taxSwitch) {
-    // The tax control only exists on the listings page.
-} else {
-    taxSwitch.addEventListener("change", () => {
-        let taxInfo = document.getElementsByClassName("tax-info");
+const taxSwitch = document.getElementById("flexSwitchCheckDefault");
 
-        for (let info of taxInfo) {
-            if (info.style.display != "inline") {
-                info.style.display = "inline";
-            } else {
-                info.style.display = "none";
-            }
-        }
-    });
+if (taxSwitch) {
+    const updatePrices = () => {
+        document.querySelectorAll(".listing-price").forEach((price) => {
+            price.classList.toggle("tax-enabled", taxSwitch.checked);
+        });
+    };
+
+    taxSwitch.addEventListener("change", updatePrices);
+    updatePrices();
 }

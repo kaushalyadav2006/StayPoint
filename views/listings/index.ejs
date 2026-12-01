@@ -110,7 +110,7 @@
           class="form-check-label"
           for="flexSwitchCheckDefault"
         >
-          Display total after taxes
+          Show price with 18% GST
         </label>
       </div>
     </div>
@@ -127,7 +127,7 @@
   <% for (let listing of allListings) { %>
     <div class="col"><a href="/listings/<%= listing._id %>" class="listing-link"><div class="card listing-card">
       <div class="listing-image-wrap"><img src="<%= listing.image.url %>" class="card-img-top" alt="<%= listing.title %>" /><span class="listing-badge"><%= listing.category || 'Stay' %></span><button class="favorite-btn" type="button" aria-label="Save <%= listing.title %>" data-listing-id="<%= listing._id %>"><i class="fa-regular fa-heart"></i></button><span class="image-shade"></span></div>
-      <div class="card-body"><div class="listing-title-row"><h3><%= listing.title %></h3><span class="listing-rating"><i class="fa-solid fa-star"></i> 4.9</span></div><p class="listing-location"><i class="fa-solid fa-location-dot"></i> <%= listing.location %>, <%= listing.country %></p><p class="listing-price"><strong>&#8377; <%= listing.price?.toLocaleString("en-IN") %></strong><span> night</span><small class="tax-info"> +18% GST</small></p></div>
+      <div class="card-body"><div class="listing-title-row"><h3><%= listing.title %></h3><span class="listing-rating"><i class="fa-solid fa-star"></i> 4.9</span></div><p class="listing-location"><i class="fa-solid fa-location-dot"></i> <%= listing.location %>, <%= listing.country %></p><p class="listing-price"><strong class="price-before-tax">&#8377; <%= listing.price?.toLocaleString("en-IN") %></strong><strong class="price-after-tax">&#8377; <%= Math.round((listing.price || 0) * 1.18).toLocaleString("en-IN") %></strong><span> / night</span><small class="tax-info">includes 18% GST</small></p></div>
     </div></a></div>
   <% } %>
 </div>
