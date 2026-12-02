@@ -15,7 +15,7 @@
     </article>
 
     <article class="profile-welcome-card">
-      <span class="profile-welcome-icon"><i class="fa-solid fa-sparkles"></i></span>
+      <span class="profile-welcome-icon"><i class="fa-solid fa-compass"></i></span>
       <span class="section-kicker">Make yourself at home</span>
       <h2>Your next story is waiting.</h2>
       <p>Discover a quiet cabin, a city escape, or a place that feels like it was made for you.</p>
@@ -24,11 +24,17 @@
   </section>
 
   <section class="profile-overview-card">
-    <div class="profile-card-heading"><div><span class="section-kicker">StayPoint overview</span><h2>Your account</h2></div><a href="/listings/new" class="profile-secondary-btn">Share your home <i class="fa-solid fa-arrow-up-right-from-square"></i></a></div>
+    <div class="profile-card-heading"><div><span class="section-kicker">StayPoint overview</span><h2>Your account</h2></div><% if (canHost) { %><a href="/listings/new" class="profile-secondary-btn">Share your home <i class="fa-solid fa-arrow-up-right-from-square"></i></a><% } %></div>
     <div class="profile-overview-grid">
       <div class="profile-overview-item"><span class="profile-detail-icon"><i class="fa-regular fa-user"></i></span><span><small>Username</small><strong><%= currUser.username %></strong></span></div>
       <div class="profile-overview-item"><span class="profile-detail-icon"><i class="fa-solid fa-house-chimney-window"></i></span><span><small>Published listings</small><strong><%= listingCount %> <%= listingCount === 1 ? 'place' : 'places' %></strong></span></div>
-      <a href="/listings/wishlist" class="profile-overview-item profile-overview-link"><span class="profile-detail-icon"><i class="fa-regular fa-heart"></i></span><span><small>Saved for later</small><strong>Open wishlist <i class="fa-solid fa-arrow-right"></i></strong></span></a>
+      <% if (canGuest) { %>
+        <a href="/listings/wishlist" class="profile-overview-item profile-overview-link"><span class="profile-detail-icon"><i class="fa-regular fa-heart"></i></span><span><small>Saved for later</small><strong>Open wishlist <i class="fa-solid fa-arrow-right"></i></strong></span></a>
+        <a href="/bookings" class="profile-overview-item profile-overview-link profile-booking-link"><span class="profile-detail-icon"><i class="fa-solid fa-calendar-check"></i></span><span><small>Your travel plans</small><strong>My bookings <i class="fa-solid fa-arrow-right"></i></strong></span></a>
+      <% } %>
+      <% if (canHost) { %>
+        <a href="/host/bookings" class="profile-overview-item profile-overview-link profile-host-booking-link"><span class="profile-detail-icon"><i class="fa-solid fa-house-user"></i></span><span><small>Manage your stays</small><strong>Guest bookings <i class="fa-solid fa-arrow-right"></i></strong></span></a>
+      <% } %>
     </div>
   </section>
 </main>
