@@ -47,6 +47,11 @@ const bookingSchema = new Schema(
       required: true,
       min: 0,
     },
+    status: {
+      type: String,
+      enum: ["pending", "confirmed", "declined"],
+      default: "pending",
+    },
   },
   { timestamps: true },
 );

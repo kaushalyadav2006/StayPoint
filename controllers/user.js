@@ -1,5 +1,6 @@
 const User = require("../models/user");
 const Listing = require("../models/listing");
+const Booking = require("../models/booking.js");
 
 module.exports.renderSignUpform = (req, res) => {
   res.render("users/signup");
@@ -33,6 +34,13 @@ module.exports.renderLoginForm = (req, res) => {
 module.exports.renderProfile = async (req, res) => {
   const listingCount = await Listing.countDocuments({ owner: req.user._id });
   res.render("users/profile", { listingCount });
+};
+
+module.exports.renderBookings = async (req, res) => {
+  const bookings = await Booking.find({ guest: req.user._id })
+    .populate("listing")
+    .sort({ createdAt: -1 });
+  res.render("users/bookings.ejs", { bookings });
 };
 
 module.exports.afterLoginMsg =async (req, res) => {

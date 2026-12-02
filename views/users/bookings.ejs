@@ -1,0 +1,50 @@
+<% layout("/layouts/boilerplate") %>
+
+<main class="bookings-page">
+  <header class="bookings-hero">
+    <div>
+      <span class="section-kicker"><i class="fa-solid fa-calendar-check"></i> Your travel plans</span>
+      <h1>My bookings</h1>
+      <p>Keep track of the stays you have requested through StayPoint.</p>
+    </div>
+    <div class="bookings-hero-icon"><i class="fa-solid fa-suitcase-rolling"></i></div>
+  </header>
+
+  <% if (bookings.length) { %>
+    <div class="bookings-heading-row">
+      <div><span class="section-kicker">Your reservations</span><h2><%= bookings.length %> <%= bookings.length === 1 ? 'stay' : 'stays' %> booked</h2></div>
+      <a href="/listings" class="wishlist-explore-link">Explore more stays <i class="fa-solid fa-arrow-right"></i></a>
+    </div>
+
+    <div class="bookings-list">
+      <% bookings.forEach((booking) => { %>
+        <article class="booking-history-card">
+          <% if (booking.listing) { %>
+            <img src="<%= booking.listing.image?.url || '' %>" alt="<%= booking.listing.title %>" class="booking-history-image">
+            <div class="booking-history-main">
+              <div class="booking-history-top"><span class="booking-status booking-status-<%= booking.status || 'pending' %>"><i class="fa-solid fa-circle-check"></i> <%= booking.status === 'confirmed' ? 'Booking confirmed' : booking.status === 'declined' ? 'Booking declined' : 'Booking requested' %></span><span class="booking-created">Booked <%= booking.createdAt.toLocaleDateString('en-IN') %></span></div>
+              <h2><a href="/listings/<%= booking.listing._id %>"><%= booking.listing.title %></a></h2>
+              <p class="booking-history-location"><i class="fa-solid fa-location-dot"></i> <%= booking.listing.location %>, <%= booking.listing.country %></p>
+              <div class="booking-history-details">
+                <div><small>Check-in</small><strong><%= booking.checkIn.toLocaleDateString('en-IN') %></strong></div>
+                <div><small>Check-out</small><strong><%= booking.checkOut.toLocaleDateString('en-IN') %></strong></div>
+                <div><small>Guests</small><strong><%= booking.guests %></strong></div>
+                <div><small>Total</small><strong>&#8377; <%= booking.totalAmount.toLocaleString('en-IN') %></strong></div>
+              </div>
+            </div>
+            <a href="/listings/<%= booking.listing._id %>" class="booking-history-arrow" aria-label="View <%= booking.listing.title %>"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+          <% } else { %>
+            <div class="booking-history-main booking-removed-listing"><span class="booking-status"><i class="fa-solid fa-circle-info"></i> Listing unavailable</span><h2>This listing is no longer available</h2><p>Your booking request is still recorded in your history.</p></div>
+          <% } %>
+        </article>
+      <% }) %>
+    </div>
+  <% } else { %>
+    <section class="bookings-empty">
+      <div class="bookings-empty-icon"><i class="fa-regular fa-calendar"></i></div>
+      <h2>No bookings yet</h2>
+      <p>When you book a stay, it will appear here so you can find all your travel plans in one place.</p>
+      <a href="/listings" class="hero-primary">Explore stays <i class="fa-solid fa-arrow-right"></i></a>
+    </section>
+  <% } %>
+</main>

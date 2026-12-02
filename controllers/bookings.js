@@ -24,6 +24,43 @@ module.exports.renderBookingPage = async (req, res) => {
   res.render("listings/booking.ejs", { listing });
 };
 
+module.exports.renderHostBookings = async (req, res) => {
+  const listings = await Listing.find({ owner: req.user._id }).select("_id");
+  const listingIds = listings.map((listing) => listing._id);
+  const bookings = await Booking.find({ listing: { $in: listingIds } })
+    .populate("listing")
+    .populate("guest")
+    .sort({ createdAt: -1 });
+
+  res.render("users/host-bookings.ejs", { bookings });
+};
+
+module.exports.updateBookingStatus = async (req, res) => {
+  const { id } = req.params;
+  const status = req.path.endsWith("/confirm") ? "confirmed" : "declined";
+
+  if (!mongoose.isValidObjectId(id)) {
+    req.flash("error", "Invalid booking link.");
+    return res.redirect("/host/bookings");
+  }
+
+  const booking = await Booking.findById(id).populate("listing");
+  if (!booking || !booking.listing) {
+    req.flash("error", "Booking not found.");
+    return res.redirect("/host/bookings");
+  }
+
+  if (!booking.listing.owner.equals(req.user._id)) {
+    req.flash("error", "You can only manage bookings for your own listings.");
+    return res.redirect("/host/bookings");
+  }
+
+  booking.status = status;
+  await booking.save();
+  req.flash("success", `Booking ${status === "confirmed" ? "confirmed" : "declined"}.`);
+  res.redirect("/host/bookings");
+};
+
 module.exports.createBooking = async (req, res) => {
   const { id } = req.params;
   const { guestName, guestEmail, guestPhone, checkIn, checkOut, guests } =
