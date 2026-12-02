@@ -8,7 +8,6 @@
 <% const gstAmount = Math.round(basePrice * 0.18); %>
 <% const totalPrice = basePrice + gstAmount; %>
 <% const galleryImages = listing.images?.length ? listing.images : (listing.image?.url ? [listing.image] : []); %>
-<% const today = new Date().toISOString().split('T')[0]; %>
 
 <main class="listing-show-page">
   <div class="show-breadcrumb">
@@ -84,34 +83,8 @@
           <div class="tax-total"><span>Total after taxes</span><strong>&#8377; <%= totalPrice.toLocaleString("en-IN") %></strong></div>
         </div>
         <p class="price-tax-note"><i class="fa-solid fa-circle-check"></i> GST is included in the displayed total</p>
-        <a href="#booking" class="show-primary-btn booking-cta">Book this stay <i class="fa-solid fa-arrow-right"></i></a>
+        <a href="/listings/<%= listing._id %>/book" class="show-primary-btn booking-cta">Book this stay <i class="fa-solid fa-arrow-right"></i></a>
         <div class="price-panel-note"><i class="fa-solid fa-lock"></i> Your stay details are always secure with us.</div>
-      </div>
-
-      <div class="booking-panel" id="booking">
-        <div class="booking-panel-heading"><div><span class="section-kicker">Make it yours</span><h2>Book this stay</h2></div><i class="fa-solid fa-calendar-check"></i></div>
-        <% if (currUser) { %>
-          <p class="booking-note">Tell us a few details and we’ll confirm your request with the host.</p>
-          <form action="/listings/<%= listing._id %>/bookings" method="POST" class="booking-form needs-validation" novalidate>
-            <label for="guestName">Full name</label>
-            <input id="guestName" name="booking[guestName]" type="text" required minlength="2" maxlength="80" value="<%= currUser.username || '' %>" autocomplete="name" placeholder="Your full name">
-
-            <label for="guestEmail">Email address</label>
-            <input id="guestEmail" name="booking[guestEmail]" type="email" required value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
-
-            <label for="guestPhone">Phone number</label>
-            <input id="guestPhone" name="booking[guestPhone]" type="tel" required pattern="^[+\d][\d\s().-]{7,19}$" autocomplete="tel" placeholder="+91 98765 43210">
-
-            <div class="booking-date-grid"><div><label for="checkIn">Check-in</label><input id="checkIn" name="booking[checkIn]" type="date" required min="<%= today %>"></div><div><label for="checkOut">Check-out</label><input id="checkOut" name="booking[checkOut]" type="date" required min="<%= today %>"></div></div>
-
-            <label for="guests">Guests</label>
-            <input id="guests" name="booking[guests]" type="number" required min="1" max="50" value="1">
-            <button class="booking-submit-btn" type="submit">Request to book <i class="fa-solid fa-arrow-right"></i></button>
-          </form>
-        <% } else { %>
-          <p class="booking-note">Sign in to provide your details and request this stay.</p>
-          <a href="/login" class="booking-submit-btn booking-login-btn">Sign in to book <i class="fa-solid fa-arrow-right"></i></a>
-        <% } %>
       </div>
 
       <div class="quick-facts">

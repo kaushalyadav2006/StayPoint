@@ -31,6 +31,12 @@ router.route("/").get(wrapAsync(listingController.index)).post(
 router.get("/new", isloggedIn, listingController.renderNewForm);
 router.get("/wishlist", isloggedIn, wrapAsync(listingController.renderWishlist));
 
+router.get(
+  "/:id/book",
+  isloggedIn,
+  wrapAsync(bookingController.renderBookingPage),
+);
+
 router.post(
   "/:id/bookings",
   isloggedIn,
