@@ -3,7 +3,7 @@ const passport = require("passport");
 const router = express.Router();
 const User = require("../models/user");
 const wrapAsyc = require("../utils/wrapAsyc");
-const { saveRedirectUrl, isloggedIn } = require("../middleware.js");
+const { saveRedirectUrl, isloggedIn, isHost, isGuest } = require("../middleware.js");
 const userController = require("../controllers/user.js");
 const bookingController = require("../controllers/bookings.js");
 
@@ -26,9 +26,9 @@ router
 
 router.get("/logout", userController.logout);
 router.get("/profile", isloggedIn, wrapAsyc(userController.renderProfile));
-router.get("/bookings", isloggedIn, wrapAsyc(userController.renderBookings));
-router.get("/host/bookings", isloggedIn, wrapAsyc(bookingController.renderHostBookings));
-router.post("/host/bookings/:id/confirm", isloggedIn, wrapAsyc(bookingController.updateBookingStatus));
-router.post("/host/bookings/:id/decline", isloggedIn, wrapAsyc(bookingController.updateBookingStatus));
+router.get("/bookings", isGuest, wrapAsyc(userController.renderBookings));
+router.get("/host/bookings", isHost, wrapAsyc(bookingController.renderHostBookings));
+router.post("/host/bookings/:id/confirm", isHost, wrapAsyc(bookingController.updateBookingStatus));
+router.post("/host/bookings/:id/decline", isHost, wrapAsyc(bookingController.updateBookingStatus));
 
 module.exports = router;

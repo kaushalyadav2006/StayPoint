@@ -7,6 +7,8 @@ const wrapAsync = require("../utils/wrapAsyc.js");
 const flash = require("connect-flash");
 const {
   isloggedIn,
+  isHost,
+  isGuest,
   isOwner,
   validateListing,
   validateBooking,
@@ -20,7 +22,7 @@ const upload = multer({ storage }); //destination to save photo like a folder
 
 //Index Route //CREATE ROUTE
 router.route("/").get(wrapAsync(listingController.index)).post(
-  isloggedIn,
+  isHost,
 
   upload.array("listing[images]", 8),
   validateListing,
@@ -28,18 +30,18 @@ router.route("/").get(wrapAsync(listingController.index)).post(
 );
 
 //NEW ROUTE
-router.get("/new", isloggedIn, listingController.renderNewForm);
-router.get("/wishlist", isloggedIn, wrapAsync(listingController.renderWishlist));
+router.get("/new", isHost, listingController.renderNewForm);
+router.get("/wishlist", isGuest, wrapAsync(listingController.renderWishlist));
 
 router.get(
   "/:id/book",
-  isloggedIn,
+  isGuest,
   wrapAsync(bookingController.renderBookingPage),
 );
 
 router.post(
   "/:id/bookings",
-  isloggedIn,
+  isGuest,
   validateBooking,
   wrapAsync(bookingController.createBooking),
 );
@@ -49,18 +51,18 @@ router
   .route("/:id")
   .get(wrapAsync(listingController.showListing))
   .put(
-    isloggedIn,
+    isHost,
     isOwner,
     upload.array("listing[images]", 8),
     validateListing,
     wrapAsync(listingController.updateListing),
   )
-  .delete(isloggedIn, isOwner, wrapAsync(listingController.destoryListing));
+  .delete(isHost, isOwner, wrapAsync(listingController.destoryListing));
 
 //EDIT ROUTE
 router.get(
   "/:id/edit",
-  isloggedIn,
+  isHost,
   isOwner,
   wrapAsync(listingController.editListing),
 );

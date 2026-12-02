@@ -14,6 +14,35 @@ module.exports.isloggedIn = (req, res, next) => {
   next();
 };
 
+const canUseRole = (user, role) =>
+  user?.role === role || user?.role === "both" || !user?.role;
+
+module.exports.isHost = (req, res, next) => {
+  if (!req.isAuthenticated()) {
+    req.session.redirectUrl = req.originalUrl;
+    req.flash("error", "Please log in to manage properties.");
+    return res.redirect("/login");
+  }
+  if (!canUseRole(req.user, "host")) {
+    req.flash("error", "Switch to a host account to manage properties.");
+    return res.redirect("/listings");
+  }
+  next();
+};
+
+module.exports.isGuest = (req, res, next) => {
+  if (!req.isAuthenticated()) {
+    req.session.redirectUrl = req.originalUrl;
+    req.flash("error", "Please log in to book a stay.");
+    return res.redirect("/login");
+  }
+  if (!canUseRole(req.user, "guest")) {
+    req.flash("error", "Switch to a guest account to book stays.");
+    return res.redirect("/listings");
+  }
+  next();
+};
+
 module.exports.saveRedirectUrl = (req, res, next) => {
   if (req.session.redirectUrl) {
     res.locals.redirectUrl = req.session.redirectUrl;

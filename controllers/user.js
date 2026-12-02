@@ -10,8 +10,13 @@ module.exports.renderSignUpform = (req, res) => {
 module.exports.signUp =async (req, res, next) => {
     console.log("USER:", req.user);
     try {
-      let { username, email, password } = req.body;
-      const newUser = new User({ email, username });
+      let { username, email, password, role } = req.body;
+      const allowedRoles = ["guest", "host", "both"];
+      const newUser = new User({
+        email,
+        username,
+        role: allowedRoles.includes(role) ? role : "guest",
+      });
       const registeredUser = await User.register(newUser, password);
       console.log(registeredUser);
       req.login(registeredUser, (err) => {
