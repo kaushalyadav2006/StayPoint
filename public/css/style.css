@@ -893,3 +893,168 @@ html.dark-mode .profile-overview-link:hover { border-color: #7d4653; background:
   .profile-primary-btn, .profile-secondary-btn { justify-content: center; }
   .profile-side-card { min-height: 0; }
 }
+
+/* Profile avatar click menu (update & remove picture) */
+.profile-avatar-control {
+  position: relative;
+  z-index: 2;
+  order: 1;
+  display: inline-grid;
+  place-items: center;
+  margin-bottom: 1rem;
+}
+.profile-avatar-control .profile-picture-trigger {
+  margin-bottom: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 2.8rem;
+  font-weight: 800;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+.profile-avatar-control .profile-picture-trigger img {
+  display: block;
+}
+.profile-avatar-control .profile-picture-trigger[aria-expanded="true"] {
+  box-shadow: 0 0 0 3px rgba(255, 56, 92, .25), 0 12px 25px rgba(193, 71, 99, .22);
+}
+.profile-avatar-control .profile-picture-trigger:focus-visible {
+  outline: 3px solid #ff385c;
+  outline-offset: 4px;
+}
+
+@supports not selector(:popover-open) {
+  .profile-avatar-menu:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+.profile-avatar-menu {
+  min-width: 11.75rem;
+  padding: .38rem;
+  border: 1px solid #eee3df;
+  border-radius: .95rem;
+  color: #302927;
+  background: #fff;
+  box-shadow: 0 18px 40px rgba(55, 38, 31, .16);
+}
+.profile-avatar-menu:is(:popover-open, .\:popover-open) {
+  display: block;
+}
+
+@supports (position-area: block-end) {
+  #profileAvatarTrigger {
+    anchor-name: --profile-avatar;
+  }
+  .profile-avatar-menu {
+    position-anchor: --profile-avatar;
+    position-area: block-end center;
+    position-try-fallbacks: flip-block;
+    inset: auto;
+    margin: .55rem 0 0;
+  }
+}
+
+@supports not (position-area: block-end) {
+  .profile-avatar-menu {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports selector(:popover-open) {
+    .profile-avatar-menu {
+      opacity: 0;
+      translate: 0 -.25rem;
+      transition: opacity, translate, display, overlay;
+      transition-duration: .15s;
+      transition-behavior: allow-discrete;
+    }
+    .profile-avatar-menu:popover-open {
+      opacity: 1;
+      translate: 0 0;
+      transition-duration: .1s;
+      @starting-style {
+        opacity: 0;
+        translate: 0 -.25rem;
+      }
+    }
+  }
+}
+
+.profile-avatar-menu-list {
+  display: grid;
+  gap: .15rem;
+}
+.profile-avatar-menu-list hr {
+  margin: .22rem .35rem;
+  border: 0;
+  border-top: 1px solid #f0e5e1;
+  opacity: 1;
+}
+.profile-avatar-menu-item {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  width: 100%;
+  min-height: 40px;
+  padding: .5rem .7rem;
+  border: 0;
+  border-radius: .65rem;
+  color: #3f3431;
+  background: transparent;
+  font: inherit;
+  font-size: .72rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.profile-avatar-menu-item i {
+  width: 1rem;
+  color: #ff385c;
+  text-align: center;
+}
+.profile-avatar-menu-item:hover {
+  background: #fff1ed;
+}
+.profile-avatar-menu-item:focus-visible {
+  outline: 2px solid #ff385c;
+  outline-offset: -2px;
+  background: #fff1ed;
+}
+.profile-avatar-menu-danger {
+  color: #b4233c;
+}
+.profile-avatar-menu-danger i {
+  color: #b4233c;
+}
+.profile-avatar-menu-danger:hover,
+.profile-avatar-menu-danger:focus-visible {
+  background: #ffe9ec;
+}
+
+html.dark-mode .profile-avatar-menu {
+  border-color: #4a4140;
+  color: #f1ece9;
+  background: #211d1d;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .42);
+}
+html.dark-mode .profile-avatar-menu-list hr {
+  border-top-color: #433938;
+}
+html.dark-mode .profile-avatar-menu-item {
+  color: #f1ece9;
+}
+html.dark-mode .profile-avatar-menu-item:hover,
+html.dark-mode .profile-avatar-menu-item:focus-visible {
+  background: #3a2d31;
+}
+html.dark-mode .profile-avatar-menu-danger,
+html.dark-mode .profile-avatar-menu-danger i {
+  color: #ff9daf;
+}
+html.dark-mode .profile-avatar-menu-danger:hover,
+html.dark-mode .profile-avatar-menu-danger:focus-visible {
+  background: #492a33;
+}

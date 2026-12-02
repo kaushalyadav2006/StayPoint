@@ -29,12 +29,14 @@ router
 
 router.get("/logout", userController.logout);
 router.get("/profile", isloggedIn, wrapAsyc(userController.renderProfile));
-router.post(
-  "/profile/avatar",
-  isloggedIn,
-  upload.single("profilePicture"),
-  wrapAsyc(userController.updateProfilePicture),
-);
+router
+  .route("/profile/avatar")
+  .post(
+    isloggedIn,
+    upload.single("profilePicture"),
+    wrapAsyc(userController.updateProfilePicture),
+  )
+  .delete(isloggedIn, wrapAsyc(userController.removeProfilePicture));
 router.get("/bookings", isGuest, wrapAsyc(userController.renderBookings));
 router.get("/host/bookings", isHost, wrapAsyc(bookingController.renderHostBookings));
 router.post("/host/bookings/:id/confirm", isHost, wrapAsyc(bookingController.updateBookingStatus));

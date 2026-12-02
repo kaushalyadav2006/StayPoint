@@ -1,6 +1,7 @@
 const User = require("../models/user");
 const Listing = require("../models/listing");
 const Booking = require("../models/booking.js");
+const { cloudinary } = require("../cloudConfig.js");
 
 module.exports.renderSignUpform = (req, res) => {
   res.render("users/signup");
@@ -41,18 +42,49 @@ module.exports.renderProfile = async (req, res) => {
   res.render("users/profile", { listingCount });
 };
 
+async function destroyCloudinaryAsset(filename) {
+  if (!filename) return;
+  try {
+    await cloudinary.uploader.destroy(filename);
+  } catch (err) {
+    console.error("Failed to delete profile picture from Cloudinary:", err);
+  }
+}
+
 module.exports.updateProfilePicture = async (req, res) => {
   if (!req.file) {
     req.flash("error", "Please choose an image to upload.");
     return res.redirect("/profile");
   }
 
+  const previousFilename = req.user.profilePicture?.filename;
   req.user.profilePicture = {
     url: req.file.path,
     filename: req.file.filename,
   };
   await req.user.save();
+
+  if (previousFilename !== req.file.filename) {
+    await destroyCloudinaryAsset(previousFilename);
+  }
+
   req.flash("success", "Your profile picture was updated.");
+  res.redirect("/profile");
+};
+
+module.exports.removeProfilePicture = async (req, res) => {
+  if (!req.user.profilePicture?.url && !req.user.profilePicture?.filename) {
+    req.flash("error", "You do not have a profile picture to remove.");
+    return res.redirect("/profile");
+  }
+
+  const previousFilename = req.user.profilePicture?.filename;
+  req.user.profilePicture = undefined;
+  await req.user.save();
+
+  await destroyCloudinaryAsset(previousFilename);
+
+  req.flash("success", "Your profile picture was removed.");
   res.redirect("/profile");
 };
 

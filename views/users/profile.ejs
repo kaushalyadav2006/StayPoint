@@ -8,13 +8,45 @@
 
   <section class="profile-summary-grid">
     <article class="profile-identity-card">
-      <form action="/profile/avatar" method="POST" enctype="multipart/form-data" class="profile-picture-form">
-        <label class="profile-identity-avatar profile-picture-label" for="profilePicture" title="Choose a profile picture">
-          <% if (currUser.profilePicture?.url) { %><img src="<%= currUser.profilePicture.url %>" alt="<%= currUser.username %> profile picture"><% } else { %><span><%= (currUser.username || "S").slice(0, 1).toUpperCase() %></span><% } %>
-          <span class="profile-picture-camera"><i class="fa-solid fa-camera"></i></span>
-        </label>
+      <form id="removeProfilePictureForm" action="/profile/avatar?_method=DELETE" method="POST" hidden></form>
+      <form
+        action="/profile/avatar"
+        method="POST"
+        enctype="multipart/form-data"
+        class="profile-picture-form"
+      >
+        <div class="profile-avatar-control">
+          <button
+            id="profileAvatarTrigger"
+            class="profile-identity-avatar profile-picture-label profile-picture-trigger"
+            type="button"
+            popovertarget="profileAvatarMenu"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="profileAvatarMenu"
+            title="Profile picture options"
+            aria-label="Profile picture options"
+          >
+            <% if (currUser.profilePicture?.url) { %><img src="<%= currUser.profilePicture.url %>" alt="<%= currUser.username %> profile picture"><% } else { %><span><%= (currUser.username || "S").slice(0, 1).toUpperCase() %></span><% } %>
+            <span class="profile-picture-camera" aria-hidden="true"><i class="fa-solid fa-camera"></i></span>
+          </button>
+          <div id="profileAvatarMenu" class="profile-avatar-menu" popover="auto">
+            <div focusgroup="menu nomemory" aria-labelledby="profileAvatarTrigger" class="profile-avatar-menu-list">
+              <button type="button" class="profile-avatar-menu-item" data-avatar-action="update">
+                <i class="fa-solid fa-camera" aria-hidden="true"></i>
+                <span>Update picture</span>
+              </button>
+              <% if (currUser.profilePicture?.url) { %>
+                <hr>
+                <button type="submit" form="removeProfilePictureForm" class="profile-avatar-menu-item profile-avatar-menu-danger" data-avatar-action="remove">
+                  <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
+                  <span>Remove picture</span>
+                </button>
+              <% } %>
+            </div>
+          </div>
+        </div>
         <input id="profilePicture" name="profilePicture" type="file" accept="image/png,image/jpeg,image/jpg" hidden>
-        <button class="profile-picture-submit" type="submit">Update picture</button>
       </form>
       <h2><%= currUser.username %></h2>
       <p>StayPoint member</p>
