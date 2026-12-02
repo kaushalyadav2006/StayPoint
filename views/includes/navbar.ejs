@@ -31,7 +31,7 @@
 
 <div class="collapse navbar-collapse justify-content-end" id="rightMenu">
   <ul class="navbar-nav align-items-lg-center gap-lg-2 ms-auto">
-        <% if (canHost) { %><li class="nav-item">
+        <% if (currUser && canHost) { %><li class="nav-item">
           <a class="nav-link host-link <%= currUser ? 'authenticated-host-link' : '' %>" href="/listings/new"><i class="fa-solid fa-house-chimney-window"></i> Share your home</a>
         </li><% } %>
 
@@ -54,9 +54,9 @@
               <li class="profile-dropdown-header"><span class="profile-avatar profile-avatar-large"><%= (currUser.username || "S").slice(0, 1).toUpperCase() %></span><span><strong><%= currUser.username %></strong><small><%= currUser.email %></small></span></li>
               <li><hr class="dropdown-divider"></li>
               <li><a class="dropdown-item" href="/profile"><i class="fa-regular fa-id-card"></i><span><strong>My profile</strong><small>View your account details</small></span></a></li>
-              <% if (canGuest) { %><li><a class="dropdown-item" href="/listings/wishlist"><i class="fa-regular fa-heart"></i><span><strong>Wishlist</strong><small>Places you want to visit</small></span></a></li>
+              <% if (currUser && canGuest) { %><li><a class="dropdown-item" href="/listings/wishlist"><i class="fa-regular fa-heart"></i><span><strong>Wishlist</strong><small>Places you want to visit</small></span></a></li>
               <li><a class="dropdown-item" href="/bookings"><i class="fa-solid fa-calendar-check"></i><span><strong>My bookings</strong><small>Stays you booked earlier</small></span></a></li><% } %>
-              <% if (canHost) { %><li><a class="dropdown-item" href="/host/bookings"><i class="fa-solid fa-house-user"></i><span><strong>Guest bookings</strong><small>Bookings for my stays</small></span></a></li>
+              <% if (currUser && canHost) { %><li><a class="dropdown-item" href="/host/bookings"><i class="fa-solid fa-house-user"></i><span><strong>Guest bookings</strong><small>Bookings for my stays</small></span></a></li>
               <li class="profile-host-item"><a class="dropdown-item" href="/listings/new"><i class="fa-solid fa-house-chimney-window"></i><span><strong>Share your home</strong><small>Create a new listing</small></span></a></li><% } %>
               <li><hr class="dropdown-divider"></li>
               <li><a class="dropdown-item profile-logout" href="/logout"><i class="fa-solid fa-arrow-right-from-bracket"></i><span><strong>Log out</strong><small>See you next time</small></span></a></li>

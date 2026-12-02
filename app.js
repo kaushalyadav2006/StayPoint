@@ -85,8 +85,8 @@ app.use((req, res, next) => {
   res.locals.error = req.flash("error");
   res.locals.currUser = req.user;
   const currentRole = req.user?.role || "both";
-  res.locals.canHost = currentRole === "host" || currentRole === "both";
-  res.locals.canGuest = currentRole === "guest" || currentRole === "both";
+  res.locals.canHost = Boolean(req.user) && (currentRole === "host" || currentRole === "both");
+  res.locals.canGuest = Boolean(req.user) && (currentRole === "guest" || currentRole === "both");
   res.locals.mapToken = process.env.MAP_TOKEN || "";
   next();
 });
