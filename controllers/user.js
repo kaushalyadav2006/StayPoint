@@ -41,6 +41,21 @@ module.exports.renderProfile = async (req, res) => {
   res.render("users/profile", { listingCount });
 };
 
+module.exports.updateProfilePicture = async (req, res) => {
+  if (!req.file) {
+    req.flash("error", "Please choose an image to upload.");
+    return res.redirect("/profile");
+  }
+
+  req.user.profilePicture = {
+    url: req.file.path,
+    filename: req.file.filename,
+  };
+  await req.user.save();
+  req.flash("success", "Your profile picture was updated.");
+  res.redirect("/profile");
+};
+
 module.exports.renderBookings = async (req, res) => {
   const bookings = await Booking.find({ guest: req.user._id })
     .populate("listing")

@@ -11,6 +11,10 @@ const userSchema = new Schema({
         enum: ["guest", "host", "both"],
         default: "both",
     },
+    profilePicture: {
+        url: String,
+        filename: String,
+    },
 });
 
 // apply plugin correctly

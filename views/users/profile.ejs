@@ -8,7 +8,14 @@
 
   <section class="profile-summary-grid">
     <article class="profile-identity-card">
-      <div class="profile-identity-avatar"><%= (currUser.username || "S").slice(0, 1).toUpperCase() %></div>
+      <form action="/profile/avatar" method="POST" enctype="multipart/form-data" class="profile-picture-form">
+        <label class="profile-identity-avatar profile-picture-label" for="profilePicture" title="Choose a profile picture">
+          <% if (currUser.profilePicture?.url) { %><img src="<%= currUser.profilePicture.url %>" alt="<%= currUser.username %> profile picture"><% } else { %><span><%= (currUser.username || "S").slice(0, 1).toUpperCase() %></span><% } %>
+          <span class="profile-picture-camera"><i class="fa-solid fa-camera"></i></span>
+        </label>
+        <input id="profilePicture" name="profilePicture" type="file" accept="image/png,image/jpeg,image/jpg" hidden>
+        <button class="profile-picture-submit" type="submit">Update picture</button>
+      </form>
       <h2><%= currUser.username %></h2>
       <p>StayPoint member</p>
       <span class="profile-identity-email"><i class="fa-regular fa-envelope"></i> <%= currUser.email %></span>

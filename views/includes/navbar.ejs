@@ -47,11 +47,11 @@
         <% if (currUser) { %>
           <li class="nav-item dropdown profile-menu">
             <a class="nav-link profile-trigger" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-              <span class="profile-avatar"><%= (currUser.username || "S").slice(0, 1).toUpperCase() %></span>
+              <span class="profile-avatar"><% if (currUser.profilePicture?.url) { %><img src="<%= currUser.profilePicture.url %>" alt="<%= currUser.username %> profile picture"><% } else { %><%= (currUser.username || "S").slice(0, 1).toUpperCase() %><% } %></span>
               <i class="fa-solid fa-chevron-down profile-chevron"></i>
             </a>
             <ul class="dropdown-menu dropdown-menu-end profile-dropdown">
-              <li class="profile-dropdown-header"><span class="profile-avatar profile-avatar-large"><%= (currUser.username || "S").slice(0, 1).toUpperCase() %></span><span><strong><%= currUser.username %></strong><small><%= currUser.email %></small></span></li>
+              <li class="profile-dropdown-header"><span class="profile-avatar profile-avatar-large"><% if (currUser.profilePicture?.url) { %><img src="<%= currUser.profilePicture.url %>" alt="<%= currUser.username %> profile picture"><% } else { %><%= (currUser.username || "S").slice(0, 1).toUpperCase() %><% } %></span><span><strong><%= currUser.username %></strong><small><%= currUser.email %></small></span></li>
               <li><hr class="dropdown-divider"></li>
               <li><a class="dropdown-item" href="/profile"><i class="fa-regular fa-id-card"></i><span><strong>My profile</strong><small>View your account details</small></span></a></li>
               <% if (currUser && canGuest) { %><li><a class="dropdown-item" href="/listings/wishlist"><i class="fa-regular fa-heart"></i><span><strong>Wishlist</strong><small>Places you want to visit</small></span></a></li>
