@@ -5,8 +5,14 @@ const Review = require("../models/review.js");
 const wrapAsync = require("../utils/wrapAsyc.js");
 
 const flash = require("connect-flash");
-const { isloggedIn, isOwner, validateListing } = require("../middleware.js");
+const {
+  isloggedIn,
+  isOwner,
+  validateListing,
+  validateBooking,
+} = require("../middleware.js");
 const listingController = require("../controllers/listings.js");
+const bookingController = require("../controllers/bookings.js");
 
 const multer = require("multer");
 const { storage } = require("../cloudConfig.js");
@@ -24,6 +30,13 @@ router.route("/").get(wrapAsync(listingController.index)).post(
 //NEW ROUTE
 router.get("/new", isloggedIn, listingController.renderNewForm);
 router.get("/wishlist", isloggedIn, wrapAsync(listingController.renderWishlist));
+
+router.post(
+  "/:id/bookings",
+  isloggedIn,
+  validateBooking,
+  wrapAsync(bookingController.createBooking),
+);
 
 //Read : Show Route //UPDATE ROUTE //DELETE ROUTE
 router

@@ -1,7 +1,7 @@
 const Listing = require("./models/listing");
 const Review = require("./models/review.js");
 const mongoose = require("mongoose");
-const { listingSchema, reviewSchema } = require("./schema.js");
+const { listingSchema, reviewSchema, bookingSchema } = require("./schema.js");
 const ExpressError = require("./utils/ExpressError.js");
 
 module.exports.isloggedIn = (req, res, next) => {
@@ -65,6 +65,16 @@ module.exports.validateReview = (req, res, next) => {
   } else {
     next();
   }
+};
+
+module.exports.validateBooking = (req, res, next) => {
+  const { error } = bookingSchema.validate(req.body);
+
+  if (error) {
+    const errorMsg = error.details.map((el) => el.message);
+    throw new ExpressError(400, errorMsg);
+  }
+  next();
 };
 
 module.exports.isReviewAuthor = async (req, res, next) => {
