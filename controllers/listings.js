@@ -42,10 +42,16 @@ function buildDefaultCategory(title, location) {
   return [cleanTitle, cleanLocation].filter(Boolean).join(" · ").slice(0, 80) || "Stay";
 }
 
-// module.exports.index = async (req, res) => {
-//   const allListings = await Listing.find({});
-//   res.render("listings/index", { allListings });
-// };
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function isValidListingIdOrRedirect(id, req, res) {
+  if (mongoose.isValidObjectId(id)) return true;
+  req.flash("error", "Invalid listing link.");
+  res.redirect("/listings");
+  return false;
+}
 
 module.exports.renderNewForm = (req, res) => {
   res.render("listings/new");
@@ -57,12 +63,8 @@ module.exports.renderWishlist = async (req, res) => {
 };
 
 module.exports.showListing = async (req, res) => {
-  let { id } = req.params;
-
-  if (!mongoose.isValidObjectId(id)) {
-    req.flash("error", "Invalid listing link.");
-    return res.redirect("/listings");
-  }
+  const { id } = req.params;
+  if (!isValidListingIdOrRedirect(id, req, res)) return;
 
   const listing = await Listing.findById(id)
     .populate({
@@ -123,7 +125,9 @@ module.exports.createNewListing = async (req, res, next) => {
 };
 
 module.exports.editListing = async (req, res) => {
-  let { id } = req.params;
+  const { id } = req.params;
+  if (!isValidListingIdOrRedirect(id, req, res)) return;
+
   const listing = await Listing.findById(id);
   if (!listing) {
     req.flash("error", "The listing you requested does not exist!");
@@ -142,7 +146,9 @@ module.exports.editListing = async (req, res) => {
 };
 
 module.exports.updateListing = async (req, res) => {
-  let { id } = req.params;
+  const { id } = req.params;
+  if (!isValidListingIdOrRedirect(id, req, res)) return;
+
   const listing = await Listing.findById(id);
 
   if (!listing) {
@@ -201,43 +207,24 @@ module.exports.updateListing = async (req, res) => {
 };
 
 module.exports.destoryListing = async (req, res) => {
-  let { id } = req.params;
-  let deleteLsiting = await Listing.findByIdAndDelete(id);
-  console.log(deleteLsiting);
+  const { id } = req.params;
+  if (!isValidListingIdOrRedirect(id, req, res)) return;
+
+  const deletedListing = await Listing.findByIdAndDelete(id);
+  if (!deletedListing) {
+    req.flash("error", "Listing you requested does not exist or was removed.");
+    return res.redirect("/listings");
+  }
   req.flash("success", "Listing deleted!");
   res.redirect("/listings");
 };
 
-
-module.exports.index = async (req, res) => {
-  const q = (req.query.q || "").trim();
-
-  let filter = {};
-  if (q) {
-    const regex = new RegExp(q, "i");
-    filter = {
-      $or: [{ title: regex }, { location: regex }, { country: regex }],
-    };
-  }
-  const allListings = await Listing.find(filter);
-
-  if (q && allListings.length === 0) {
-    req.flash(
-      "error",
-      "No listings found for this location. Try a different search.",
-    );
-    return res.redirect("/listings");
-  }
-  res.render("listings/index.ejs", { allListings, q });
-};
-
-
 module.exports.index = async (req, res) => {
   const q = (req.query.q || "").trim();
   const { category } = req.query;
-  let filter = {};
+  const filter = {};
   if (q) {
-    const regex = new RegExp(q, "i");
+    const regex = new RegExp(escapeRegex(q), "i");
     filter.$or = [{ title: regex }, { location: regex }, { country: regex }];
   }
   if (category) {
@@ -248,7 +235,7 @@ module.exports.index = async (req, res) => {
   if (q && allListings.length === 0) {
     req.flash(
       "error",
-      "No listings found for this location. Try a different search."
+      "No listings found for this location. Try a different search.",
     );
     return res.redirect("/listings");
   }

@@ -59,14 +59,14 @@ module.exports.isOwner = async (req, res, next) => {
   }
 
   let listing = await Listing.findById(id);
-  const currUser = res.locals.currUser;
+  const currUser = res.locals.currUser || req.user;
 
   if (!listing) {
     req.flash("error", "Listing you requested does not exist!");
     return res.redirect("/listings");
   }
 
-  if (!currUser || !listing.owner.equals(currUser._id)) {
+  if (!currUser || !listing.owner || !listing.owner.equals(currUser._id)) {
     req.flash("error", "You are not the owner of this listing!");
     return res.redirect(`/listings/${id}`);
   }
@@ -107,11 +107,29 @@ module.exports.validateBooking = (req, res, next) => {
 };
 
 module.exports.isReviewAuthor = async (req, res, next) => {
-  let { id, reviewId } = req.params;
-  let review = await Review.findById(reviewId);
-  if (!review.author.equals(res.locals.currUser._id)) {
+  const { id, reviewId } = req.params;
+
+  if (!mongoose.isValidObjectId(id)) {
+    req.flash("error", "Invalid listing link.");
+    return res.redirect("/listings");
+  }
+
+  if (!mongoose.isValidObjectId(reviewId)) {
+    req.flash("error", "Invalid review link.");
+    return res.redirect(`/listings/${id}`);
+  }
+
+  const review = await Review.findById(reviewId);
+  if (!review) {
+    req.flash("error", "Review you requested does not exist!");
+    return res.redirect(`/listings/${id}`);
+  }
+
+  const currUser = res.locals.currUser || req.user;
+  if (!currUser || !review.author || !review.author.equals(currUser._id)) {
     req.flash("error", "You are not the author of this review!");
     return res.redirect(`/listings/${id}`);
   }
+
   next();
 };
