@@ -1,15 +1,31 @@
 if (process.env.NODE_ENV != "production") {
-  // require("dotenv").config();
-   require("dotenv").config({ quiet: true });
+  require("dotenv").config({ quiet: true });
 }
-// console.log(process.env.SECRET);
+
+function validateEnv() {
+  const missing = [];
+  if (!process.env.ATLASDB_URL && !process.env.MONGO_URI) {
+    missing.push("ATLASDB_URL (or MONGO_URI)");
+  }
+  if (!process.env.SECRET) {
+    missing.push("SECRET");
+  }
+  if (!process.env.MAP_TOKEN) {
+    missing.push("MAP_TOKEN");
+  }
+  if (missing.length > 0) {
+    throw new Error(`Missing required environment variables: ${missing.join(", ")}`);
+  }
+}
+
+validateEnv();
 
 const express = require("express");
 const app = express();
 const mongoose = require("mongoose");
 const path = require("path");
 const methodOverride = require("method-override");
-const ejsMate = require("ejs-mate"); //for styling multiple ejs template
+const ejsMate = require("ejs-mate");
 const ExpressError = require("./utils/ExpressError.js");
 
 const listingRouter = require("./routes/listing.js");
@@ -22,19 +38,21 @@ const flash = require("connect-flash");
 const passport = require("passport");
 const LocalStrategy = require("passport-local");
 const User = require("./models/user.js");
+
+const isProduction = process.env.NODE_ENV === "production";
 const mongoUrl = process.env.ATLASDB_URL || process.env.MONGO_URI;
-app.use(express.static("public"));
+const sessionSecret = process.env.SECRET;
+const port = Number(process.env.PORT) || 8080;
 
-main()
-  .then(() => {
-    console.log("Connected to db");
-  })
-  .catch((err) => {
-    console.log(err);
-  });
+const DB_STATES = {
+  0: "disconnected",
+  1: "connected",
+  2: "connecting",
+  3: "disconnecting",
+};
 
-async function main() {
-  await mongoose.connect(mongoUrl);
+if (isProduction) {
+  app.set("trust proxy", 1);
 }
 
 app.set("view engine", "ejs");
@@ -42,43 +60,51 @@ app.set("views", path.join(__dirname, "views"));
 app.use(express.urlencoded({ extended: true }));
 app.use(methodOverride("_method"));
 app.engine("ejs", ejsMate);
-app.use(express.static(path.join(__dirname, "/public")));
+app.use(express.static(path.join(__dirname, "public")));
+
+app.get("/health", (req, res) => {
+  const state = mongoose.connection.readyState;
+  const isConnected = state === 1;
+  res.status(isConnected ? 200 : 503).json({
+    status: isConnected ? "ok" : "degraded",
+    db: DB_STATES[state] || "unknown",
+    uptimeSeconds: Math.round(process.uptime()),
+  });
+});
 
 const store = MongoStore.create({
   mongoUrl,
   crypto: {
-    secret: process.env.SECRET,
+    secret: sessionSecret,
   },
   touchAfter: 24 * 3600,
 });
 store.on("error", (err) => {
-  console.log("error in mongo store", err);
+  console.error("Error in Mongo session store:", err);
 });
+
 const sessionOption = {
   store,
-  secret: process.env.SECRET,
+  secret: sessionSecret,
   resave: false,
   saveUninitialized: false,
   cookie: {
-    expires: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
     maxAge: 7 * 24 * 60 * 60 * 1000,
     httpOnly: true,
+    sameSite: "lax",
+    secure: isProduction,
   },
 };
 
-// app.get("/", (req, res) => {
-//   res.send("hii , I'm root");
-// });
-
 app.use(session(sessionOption));
-app.use(flash()); //use it before routes
+app.use(flash());
 
-app.use(passport.initialize()); // a middleware that initialize passport
-app.use(passport.session()); //a web application need the ability to identify users as they browse from page to page
-passport.use(new LocalStrategy(User.authenticate())); //static method to authenticate model---Generate a function that use in passports's localStrategy
+app.use(passport.initialize());
+app.use(passport.session());
+passport.use(new LocalStrategy(User.authenticate()));
 
-passport.serializeUser(User.serializeUser()); //searialize users into the session
-passport.deserializeUser(User.deserializeUser()); //desearialize session--if, user ended his session
+passport.serializeUser(User.serializeUser());
+passport.deserializeUser(User.deserializeUser());
 
 app.use((req, res, next) => {
   res.locals.success = req.flash("success");
@@ -89,6 +115,10 @@ app.use((req, res, next) => {
   res.locals.canGuest = Boolean(req.user) && (currentRole === "guest" || currentRole === "both");
   res.locals.mapToken = process.env.MAP_TOKEN || "";
   next();
+});
+
+app.get("/", (req, res) => {
+  res.redirect("/listings");
 });
 
 app.use("/listings", listingRouter);
@@ -106,6 +136,41 @@ app.use((err, req, res, next) => {
   res.status(statusCode).render("listings/error.ejs", { message });
 });
 
-app.listen(8080, () => {
-  console.log("server is litening to port 8080");
-});
+let server;
+
+async function startServer() {
+  await mongoose.connect(mongoUrl);
+  console.log("Connected to db");
+  server = app.listen(port, () => {
+    console.log(`Server is listening on port ${port}`);
+  });
+  return server;
+}
+
+async function shutdown(signal) {
+  console.log(`Received ${signal}. Shutting down gracefully...`);
+  try {
+    if (server) {
+      await new Promise((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+      });
+    }
+    await mongoose.connection.close();
+    process.exit(0);
+  } catch (err) {
+    console.error("Error during graceful shutdown:", err);
+    process.exit(1);
+  }
+}
+
+if (require.main === module) {
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
+
+  startServer().catch((err) => {
+    console.error("Failed to start server:", err);
+    process.exit(1);
+  });
+}
+
+module.exports = { app, startServer, shutdown, validateEnv };
