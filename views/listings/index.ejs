@@ -20,17 +20,14 @@
   <section class="listings-hero">
     <div class="hero-copy">
       <span class="eyebrow"><i class="fa-solid fa-sparkles"></i> Find your next escape</span>
-      <h1>Stay somewhere<br><em>worth remembering.</em></h1>
+      <h1>Stay somewhere <em>worth remembering.</em></h1>
       <p>Curated homes, cabins and stays for weekends that turn into stories.</p>
-      <div class="hero-actions">
-        <a href="#explore" class="btn hero-primary">Explore stays <i class="fa-solid fa-arrow-right"></i></a>
-        <a href="/listings/new" class="hero-text-link">Share your place <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
-      </div>
     </div>
-    <div class="hero-art" aria-hidden="true">
-      <div class="hero-orb hero-orb-one"></div><div class="hero-orb hero-orb-two"></div>
-      <i class="fa-solid fa-house-chimney hero-house"></i>
-      <div class="hero-note"><i class="fa-solid fa-location-dot"></i><span>Made for<br><strong>slow travel</strong></span></div>
+    <div class="hero-actions">
+      <a href="#explore" class="btn hero-primary">Explore stays <i class="fa-solid fa-arrow-right"></i></a>
+      <% if (!currUser || canHost) { %>
+        <a href="/listings/new" class="hero-text-link">Share your place <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+      <% } %>
     </div>
   </section>
 
