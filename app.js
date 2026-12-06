@@ -62,6 +62,10 @@ app.use(methodOverride("_method"));
 app.engine("ejs", ejsMate);
 app.use(express.static(path.join(__dirname, "public")));
 
+app.get("/favicon.ico", (req, res) => {
+  res.redirect(302, "/staypoint-logo.svg");
+});
+
 app.get("/health", (req, res) => {
   const state = mongoose.connection.readyState;
   const isConnected = state === 1;

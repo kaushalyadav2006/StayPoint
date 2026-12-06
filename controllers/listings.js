@@ -46,12 +46,205 @@ function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+const SUGGESTION_CACHE_TTL_MS = 5 * 60 * 1000;
+const SUGGESTION_CACHE_MAX = 200;
+const suggestionCache = new Map();
+
+const POPULAR_LOCATIONS = [
+  { location: "Jaipur, Rajasthan", country: "India", countryCode: "IN" },
+  { location: "Goa", country: "India", countryCode: "IN" },
+  { location: "Udaipur, Rajasthan", country: "India", countryCode: "IN" },
+  { location: "Manali, Himachal Pradesh", country: "India", countryCode: "IN" },
+  { location: "Rishikesh, Uttarakhand", country: "India", countryCode: "IN" },
+  { location: "Indore, Madhya Pradesh", country: "India", countryCode: "IN" },
+  { location: "Shimla, Himachal Pradesh", country: "India", countryCode: "IN" },
+  { location: "Mumbai, Maharashtra", country: "India", countryCode: "IN" },
+  { location: "New Delhi, Delhi", country: "India", countryCode: "IN" },
+  { location: "Bengaluru, Karnataka", country: "India", countryCode: "IN" },
+  { location: "Munnar, Kerala", country: "India", countryCode: "IN" },
+  { location: "Darjeeling, West Bengal", country: "India", countryCode: "IN" },
+  { location: "Leh, Ladakh", country: "India", countryCode: "IN" },
+  { location: "New York, New York", country: "United States", countryCode: "US" },
+  { location: "Aspen, Colorado", country: "United States", countryCode: "US" },
+  { location: "Malibu, California", country: "United States", countryCode: "US" },
+  { location: "Miami, Florida", country: "United States", countryCode: "US" },
+  { location: "London, England", country: "United Kingdom", countryCode: "GB" },
+  { location: "Edinburgh, Scotland", country: "United Kingdom", countryCode: "GB" },
+  { location: "Paris, Île-de-France", country: "France", countryCode: "FR" },
+  { location: "Florence, Tuscany", country: "Italy", countryCode: "IT" },
+  { location: "Amalfi, Campania", country: "Italy", countryCode: "IT" },
+  { location: "Zermatt, Valais", country: "Switzerland", countryCode: "CH" },
+  { location: "Ubud, Bali", country: "Indonesia", countryCode: "ID" },
+  { location: "Tokyo", country: "Japan", countryCode: "JP" },
+  { location: "Kyoto", country: "Japan", countryCode: "JP" },
+  { location: "Dubai", country: "United Arab Emirates", countryCode: "AE" },
+  { location: "Banff, Alberta", country: "Canada", countryCode: "CA" },
+  { location: "Phuket", country: "Thailand", countryCode: "TH" },
+  { location: "Santorini", country: "Greece", countryCode: "GR" },
+];
+
+function getCachedSuggestions(cacheKey) {
+  const entry = suggestionCache.get(cacheKey);
+  if (!entry) return null;
+  if (Date.now() - entry.createdAt > SUGGESTION_CACHE_TTL_MS) {
+    suggestionCache.delete(cacheKey);
+    return null;
+  }
+  return entry.data;
+}
+
+function setCachedSuggestions(cacheKey, data) {
+  if (suggestionCache.size >= SUGGESTION_CACHE_MAX) {
+    const oldestKey = suggestionCache.keys().next().value;
+    if (oldestKey) suggestionCache.delete(oldestKey);
+  }
+  suggestionCache.set(cacheKey, { createdAt: Date.now(), data });
+}
+
+function formatMapboxSuggestion(feature) {
+  const context = Array.isArray(feature?.context) ? feature.context : [];
+  const region = context.find((c) => c.id?.startsWith("region."))?.text || "";
+  const countryCtx = context.find((c) => c.id?.startsWith("country."));
+  const country = countryCtx?.text || (feature?.place_type?.includes("country") ? feature.text : "");
+  const countryCode = (countryCtx?.short_code || feature?.properties?.short_code || "").toUpperCase();
+  const primary = (feature?.text || "").trim();
+  const value = [primary, region && region !== primary ? region : ""]
+    .filter(Boolean)
+    .join(", ");
+  const placeName = (feature?.place_name || "").trim();
+  const subtitle = placeName.startsWith(value)
+    ? placeName.slice(value.length).replace(/^[,\s]+/, "")
+    : placeName;
+  return {
+    value: value || placeName,
+    label: value || placeName,
+    subtitle: subtitle || country,
+    country,
+    countryCode,
+  };
+}
+
 function isValidListingIdOrRedirect(id, req, res) {
   if (mongoose.isValidObjectId(id)) return true;
   req.flash("error", "Invalid listing link.");
   res.redirect("/listings");
   return false;
 }
+
+module.exports.getLocationSuggestions = async (req, res) => {
+  if (!req.isAuthenticated()) {
+    return res.status(401).json({ suggestions: [] });
+  }
+  const role = req.user?.role || "both";
+  if (role !== "host" && role !== "both") {
+    return res.status(403).json({ suggestions: [] });
+  }
+
+  const q = String(req.query.q || "").trim().slice(0, 80);
+  const country = String(req.query.country || "").trim().slice(0, 80);
+  const rawCode = String(req.query.countryCode || "").trim().toUpperCase();
+  const countryCode = /^[A-Z]{2}$/.test(rawCode) ? rawCode : "";
+
+  const cacheKey = `${q.toLowerCase()}|${country.toLowerCase()}|${countryCode}`;
+  const cached = getCachedSuggestions(cacheKey);
+  if (cached) {
+    return res.json({ suggestions: cached });
+  }
+
+  const results = [];
+  const seen = new Set();
+  const pushUnique = (item) => {
+    const val = (item?.value || "").trim();
+    if (!val) return;
+    const ctry = (item?.country || "").trim();
+    const key = `${val.toLowerCase()}|${ctry.toLowerCase()}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    results.push({
+      value: val,
+      label: item.label || val,
+      subtitle: item.subtitle || ctry,
+      country: ctry,
+      countryCode: item.countryCode || "",
+    });
+  };
+
+  if (q.length >= 2 && mapToken) {
+    try {
+      const queryText =
+        country && !q.toLowerCase().includes(country.toLowerCase())
+          ? `${q}, ${country}`
+          : q;
+      const geoOptions = {
+        query: queryText,
+        types: ["place", "locality", "neighborhood", "district", "region"],
+        limit: 6,
+      };
+      if (countryCode) {
+        geoOptions.country = [countryCode.toLowerCase()];
+      }
+      const response = await geocodingClient.forwardGeocode(geoOptions).send();
+      const features = response?.body?.features || [];
+      features.map(formatMapboxSuggestion).forEach(pushUnique);
+    } catch (err) {
+      // Fall back gracefully to existing listing locations and curated destinations.
+    }
+  }
+
+  if (results.length < 7) {
+    const dbFilter = {};
+    if (q) {
+      dbFilter.location = new RegExp(escapeRegex(q), "i");
+    }
+    if (country) {
+      dbFilter.country = new RegExp(`^${escapeRegex(country)}$`, "i");
+    }
+    const existing = await Listing.find(dbFilter)
+      .select("location country")
+      .limit(20)
+      .lean();
+    existing.forEach((doc) => {
+      pushUnique({
+        value: doc.location,
+        label: doc.location,
+        subtitle: doc.country || "",
+        country: doc.country || "",
+      });
+    });
+  }
+
+  if (results.length < 7) {
+    const qLower = q.toLowerCase();
+    const ctryLower = country.toLowerCase();
+    const matchedPopular = POPULAR_LOCATIONS.filter((item) => {
+      const countryOk =
+        !ctryLower ||
+        item.country.toLowerCase() === ctryLower ||
+        (countryCode && item.countryCode === countryCode);
+      if (!countryOk) return false;
+      if (!qLower) return true;
+      return item.location.toLowerCase().includes(qLower);
+    }).sort((a, b) => {
+      if (!qLower) return 0;
+      const aStart = a.location.toLowerCase().startsWith(qLower) ? 0 : 1;
+      const bStart = b.location.toLowerCase().startsWith(qLower) ? 0 : 1;
+      return aStart - bStart;
+    });
+    matchedPopular.forEach((item) => {
+      pushUnique({
+        value: item.location,
+        label: item.location,
+        subtitle: item.country,
+        country: item.country,
+        countryCode: item.countryCode,
+      });
+    });
+  }
+
+  const finalSuggestions = results.slice(0, 7);
+  setCachedSuggestions(cacheKey, finalSuggestions);
+  return res.json({ suggestions: finalSuggestions });
+};
 
 module.exports.renderNewForm = (req, res) => {
   res.render("listings/new");
