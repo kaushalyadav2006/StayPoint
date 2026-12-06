@@ -834,11 +834,14 @@ html {
   .listings-hero {
     padding: 1.05rem 1.15rem;
   }
+  .listings-hero .eyebrow {
+    font-size: 0.58rem;
+  }
   .listings-hero h1 {
-    font-size: clamp(1.3rem, 3.2vw, 1.65rem);
+    font-size: clamp(1.16rem, 2.7vw, 1.44rem);
   }
   .listings-hero p {
-    font-size: 0.83rem;
+    font-size: 0.78rem;
   }
   .hero-search-bar {
     display: grid;
@@ -858,62 +861,349 @@ html {
     border-radius: 12px;
     padding: 0.42rem 0.75rem;
   }
+  .hero-search-label {
+    font-size: 0.56rem;
+  }
+  .hero-search-field > i,
+  .hero-segment-value > i {
+    font-size: 0.72rem;
+  }
+  .hero-search-field input,
+  .hero-search-field input::placeholder,
+  .hero-segment-text {
+    font-size: 0.78rem;
+  }
   .hero-search-submit {
     grid-column: 1 / -1;
     width: 100%;
+    font-size: 0.8rem;
+  }
+  .hero-popover-field span {
+    font-size: 0.68rem;
+  }
+  .hero-popover-field input {
+    font-size: 0.78rem;
+  }
+  .hero-guest-row strong {
+    font-size: 0.8rem;
+  }
+  .hero-guest-row small {
+    font-size: 0.68rem;
+  }
+  .hero-stepper span {
+    font-size: 0.82rem;
+  }
+  .hero-popover-clear {
+    font-size: 0.7rem;
+  }
+  .listing-heading .section-kicker {
+    font-size: 0.66rem;
+  }
+  .listing-heading h2 {
+    font-size: 1.24rem;
+  }
+  .result-count {
+    font-size: 0.74rem;
+  }
+  .listing-badge {
+    font-size: 0.64rem;
+  }
+  .listing-title-row h3 {
+    font-size: 0.88rem;
+  }
+  .listing-rating {
+    font-size: 0.72rem;
+  }
+  .listing-rating i {
+    font-size: 0.64rem;
+  }
+  .listing-location {
+    font-size: 0.72rem;
+  }
+  .listing-price {
+    font-size: 0.78rem;
+  }
+  .listing-price strong {
+    font-size: 0.85rem;
+  }
+  .listing-price.tax-enabled .tax-info {
+    font-size: 0.64rem;
+  }
+  .empty-state h3 {
+    font-size: 1.12rem;
+  }
+  .empty-state p {
+    font-size: 0.72rem;
+  }
+  .empty-host-link {
+    font-size: 0.68rem;
+  }
+  .host-banner .section-kicker {
+    font-size: 0.64rem;
+  }
+  .host-banner h2 {
+    font-size: 1.04rem;
+  }
+  .host-banner p {
+    font-size: 0.74rem;
+  }
+  .host-btn {
+    font-size: 0.75rem;
   }
 }
 @media (max-width: 768px) {
   .listings-hero {
-    margin: 0.45rem auto 0.9rem;
-    padding: 0.9rem 0.9rem;
-    border-radius: 16px;
+    margin: 0.1rem auto 0.35rem;
+    padding: 0.35rem 0 0.55rem;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
   }
   .hero-copy {
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.55rem;
     text-align: left;
   }
+  .listings-hero .eyebrow {
+    display: none;
+  }
   .listings-hero h1 {
-    font-size: 1.32rem;
+    margin-top: 0;
+    font-size: 1.06rem;
+    line-height: 1.2;
+    text-wrap: balance;
   }
   .listings-hero p {
-    font-size: 0.82rem;
+    font-size: 0.72rem;
+    line-height: 1.36;
+    text-wrap: pretty;
   }
   .hero-search-bar {
-    grid-template-columns: 1fr;
-    gap: 0.38rem;
-    padding: 0.5rem;
-    border-radius: 15px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0;
+    padding: 0;
+    border-radius: 16px;
+    box-shadow: 0 6px 20px rgba(24, 24, 27, 0.06);
   }
   .hero-search-where {
-    grid-column: auto;
+    grid-column: 1 / -1;
+    border: 0;
+    border-bottom: 1px solid #efece9;
+    border-radius: 15px 15px 0 0;
+    padding: 0.44rem 0.74rem;
+  }
+  .hero-search-when {
+    position: static;
+    border: 0;
+    border-right: 1px solid #efece9;
+    border-bottom: 1px solid #efece9;
+    border-radius: 0;
+    padding: 0.4rem 0.55rem 0.4rem 0.74rem;
+  }
+  .hero-search-who {
+    position: static;
+    border: 0;
+    border-bottom: 1px solid #efece9;
+    border-radius: 0;
+    padding: 0.4rem 0.74rem 0.4rem 0.55rem;
+  }
+  .hero-search-label {
+    margin-bottom: 0.04rem;
+    font-size: 0.54rem;
+  }
+  .hero-search-field > i,
+  .hero-segment-value > i {
+    font-size: 0.7rem;
   }
   .hero-popover,
   .hero-popover-guests {
     left: 0;
     right: 0;
+    top: calc(100% + 0.45rem);
+    width: 100%;
     min-width: 0;
   }
   .hero-popover-grid {
     grid-template-columns: 1fr;
   }
   .hero-search-field input {
-    font-size: max(1rem, 0.86rem);
+    font-size: 0.76rem;
+  }
+  .hero-search-field input::placeholder,
+  .hero-segment-text {
+    font-size: 0.74rem;
   }
   .hero-search-submit {
-    min-height: 44px;
+    grid-column: 1 / -1;
+    width: calc(100% - 0.9rem);
+    min-height: 40px;
+    margin: 0.38rem 0.45rem 0.42rem;
+    padding: 0.42rem 0.9rem;
+    font-size: 0.78rem;
   }
   .listing-heading {
     align-items: start;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.28rem;
+    margin-bottom: 0.38rem;
+  }
+  .listing-heading .section-kicker {
+    display: none;
+  }
+  .listing-heading h2 {
+    margin-top: 0;
+    font-size: 1.02rem;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+  .empty-state {
+    padding: 2.6rem 1rem;
+  }
+  .empty-state h3 {
+    font-size: 1.02rem;
+  }
+  .empty-state p {
+    font-size: 0.7rem;
+  }
+  .empty-host-link {
+    font-size: 0.68rem;
   }
   .host-banner {
     align-items: start;
     flex-wrap: wrap;
   }
+  .host-banner h2 {
+    font-size: 0.96rem;
+  }
+  .host-banner p {
+    font-size: 0.72rem;
+  }
   .host-btn {
     margin-left: 0;
+    font-size: 0.74rem;
+  }
+}
+
+@media (max-width: 575.98px) {
+  #listingResults,
+  .wishlist-results {
+    --bs-gutter-x: 0.65rem;
+    --bs-gutter-y: 1rem;
+  }
+  .wishlist-results {
+    row-gap: 1rem !important;
+  }
+  .listing-card {
+    margin-bottom: 0;
+  }
+  .listing-card:hover,
+  .listing-card:has(.listing-card-link:focus-visible) {
+    transform: none;
+  }
+  .listing-image-wrap {
+    border-radius: 0.9rem;
+    aspect-ratio: 1 / 1.02;
+  }
+  .listing-badge {
+    top: 8px;
+    left: 8px;
+    max-width: calc(100% - 48px);
+    padding: 0.2rem 0.46rem;
+    font-size: 0.56rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .favorite-btn {
+    top: 8px;
+    right: 8px;
+    width: 30px;
+    height: 30px;
+    font-size: 0.78rem;
+  }
+  .favorite-btn::after {
+    content: "";
+    position: absolute;
+    inset: -7px;
+  }
+  .card-gallery-btn {
+    width: 24px;
+    height: 24px;
+    font-size: 0.6rem;
+  }
+  .card-gallery-btn.prev {
+    left: 6px;
+  }
+  .card-gallery-btn.next {
+    right: 6px;
+  }
+  .card-gallery-dots {
+    bottom: 8px;
+    gap: 4px;
+  }
+  .card-gallery-dot {
+    width: 5px;
+    height: 5px;
+  }
+  .card-explore-pill {
+    display: none;
+  }
+  .listing-card .card-body {
+    padding: 0.48rem 0.1rem 0 !important;
+  }
+  .listing-title-row {
+    gap: 0.25rem;
+    align-items: baseline;
+  }
+  .listing-title-row h3 {
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-clamp: 2;
+    overflow: clip;
+    font-size: 0.75rem;
+    line-height: 1.24;
+  }
+  .listing-rating {
+    flex: 0 0 auto;
+    font-size: 0.64rem;
+  }
+  .listing-rating i {
+    font-size: 0.58rem;
+  }
+  .listing-location {
+    margin: 0.18rem 0 0.22rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.66rem;
+  }
+  .listing-price {
+    font-size: 0.69rem;
+    line-height: 1.3;
+  }
+  .listing-price strong {
+    font-size: 0.76rem;
+  }
+  .listing-price.tax-enabled .tax-info {
+    font-size: 0.58rem;
+  }
+  .host-banner {
+    margin: 2rem 0 1.25rem;
+    padding: 1.05rem;
+    gap: 0.75rem;
+    border-radius: 1rem;
+  }
+  .host-banner h2 {
+    font-size: 0.92rem;
+  }
+  .host-banner p {
+    font-size: 0.7rem;
+  }
+  .host-btn {
+    padding: 0.4rem 0.85rem;
+    font-size: 0.72rem;
   }
 }
 
@@ -1343,6 +1633,16 @@ html.dark-mode .listings-hero {
 .dark-mode .hero-search-segment {
   border-color: #363131;
 }
+@media (max-width: 768px) {
+  html.dark-mode .listings-hero {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  html.dark-mode .hero-search-segment {
+    border-color: #363131;
+  }
+}
 .dark-mode .hero-search-segment:hover,
 .dark-mode .hero-search-segment:focus-within {
   background: #302a2a;
@@ -1468,6 +1768,9 @@ html.dark-mode .site-footer {
 }
 
 .listing-link {
+  display: block;
+  width: 100%;
+  min-width: 0;
   text-decoration: none !important;
 }
 
@@ -5222,12 +5525,12 @@ html.dark-mode .new-preview-placeholder {
   .profile-overview-grid {
     grid-template-columns: 1fr;
   }
-  input,
-  select,
+  input:not(#heroWhereInput):not(.search-inp):not([type="date"]),
+  select:not(.country-select),
   textarea,
   .form-control,
   .form-select {
-    font-size: max(1rem, 0.86rem) !important;
+    font-size: max(1rem, 0.86rem);
   }
 }
 @media (max-width: 640px) {

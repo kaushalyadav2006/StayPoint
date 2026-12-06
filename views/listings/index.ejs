@@ -15,17 +15,17 @@
         : "Explore all stays"; %>
 
 <% const filters = [
-  { icon: "fa-fire", label: "Trending", accent: "#ff385c", tint: "#fff0f3" },
-  { icon: "fa-bed", label: "Rooms", accent: "#7c3aed", tint: "#f5f0ff" },
-  { icon: "fa-mountain-city", label: "Iconic Cities", accent: "#2563eb", tint: "#eff6ff" },
-  { icon: "fa-mountain", label: "Mountains", accent: "#059669", tint: "#ecfdf5" },
-  { icon: "fa-fort-awesome", label: "Castles", brand: true, accent: "#d97706", tint: "#fffbeb" },
-  { icon: "fa-person-swimming", label: "Amazing Pools", accent: "#0891b2", tint: "#ecfeff" },
-  { icon: "fa-campground", label: "Camping", accent: "#16a34a", tint: "#f0fdf4" },
-  { icon: "fa-tractor", label: "Farms", accent: "#ea580c", tint: "#fff7ed" },
-  { icon: "fa-snowflake", label: "Arctic", regular: true, accent: "#0284c7", tint: "#f0f9ff" },
-  { icon: "fa-igloo", label: "Domes", accent: "#db2777", tint: "#fdf2f8" },
-  { icon: "fa-sailboat", label: "Boats", accent: "#0d9488", tint: "#f0fdfa" }
+  { icon: "fa-fire", label: "Trending" },
+  { icon: "fa-bed", label: "Rooms" },
+  { icon: "fa-mountain-city", label: "Iconic Cities" },
+  { icon: "fa-mountain", label: "Mountains" },
+  { icon: "fa-fort-awesome", label: "Castles", brand: true },
+  { icon: "fa-person-swimming", label: "Amazing Pools" },
+  { icon: "fa-campground", label: "Camping" },
+  { icon: "fa-tractor", label: "Farms" },
+  { icon: "fa-snowflake", label: "Arctic", regular: true },
+  { icon: "fa-igloo", label: "Domes" },
+  { icon: "fa-sailboat", label: "Boats" }
 ]; %>
 
 <% const heroToday = new Date().toISOString().split("T")[0]; %>
@@ -151,14 +151,65 @@
           <% }) %>
         </select>
       </label>
-      <label class="sort-control" for="listingSort">
-        <i class="fa-solid fa-arrow-up-wide-short" aria-hidden="true"></i>
-        <select id="listingSort" class="sort-select" aria-label="Sort stays">
-          <option value="featured" <%= activeSort === 'featured' ? 'selected' : '' %>>Featured</option>
-          <option value="price-asc" <%= activeSort === 'price-asc' ? 'selected' : '' %>>Price: Low to High</option>
-          <option value="price-desc" <%= activeSort === 'price-desc' ? 'selected' : '' %>>Price: High to Low</option>
-        </select>
-      </label>
+      <div class="sort-menu-wrap">
+        <input type="hidden" id="listingSort" value="<%= activeSort %>" />
+        <button
+          type="button"
+          id="featuredMenuBtn"
+          class="sort-control sort-menu-trigger"
+          aria-expanded="false"
+          aria-controls="featuredMenuPanel"
+        >
+          <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+          <span id="featuredMenuLabel"><%= activeSort === 'price-asc' ? 'Price: Low to High' : activeSort === 'price-desc' ? 'Price: High to Low' : 'Featured' %></span>
+          <span id="featuredGstBadge" class="featured-gst-badge" hidden>+GST</span>
+          <i class="fa-solid fa-chevron-down sort-menu-caret" aria-hidden="true"></i>
+        </button>
+
+        <div id="featuredMenuPanel" class="featured-menu-panel" role="region" aria-label="Sort and tax display options" hidden>
+          <div class="featured-menu-section">
+            <span class="featured-menu-heading">Sort stays</span>
+            <div class="featured-sort-list" role="radiogroup" aria-label="Sort stays">
+              <% [
+                { value: 'featured', label: 'Featured' },
+                { value: 'price-asc', label: 'Price: Low to High' },
+                { value: 'price-desc', label: 'Price: High to Low' }
+              ].forEach((opt) => { %>
+                <% const isOptSelected = activeSort === opt.value; %>
+                <button
+                  type="button"
+                  class="featured-sort-option <%= isOptSelected ? 'is-selected' : '' %>"
+                  role="radio"
+                  aria-checked="<%= isOptSelected ? 'true' : 'false' %>"
+                  data-sort-value="<%= opt.value %>"
+                >
+                  <span><%= opt.label %></span>
+                  <i class="fa-solid fa-check" aria-hidden="true"></i>
+                </button>
+              <% }) %>
+            </div>
+          </div>
+
+          <div class="featured-menu-divider" aria-hidden="true"></div>
+
+          <div class="featured-menu-section">
+            <label class="featured-tax-row" for="flexSwitchCheckDefault">
+              <span>
+                <strong>Show price with 18% GST</strong>
+                <small>Include tax in nightly total</small>
+              </span>
+              <span class="form-check form-switch">
+                <input
+                  class="form-check-input"
+                  type="checkbox"
+                  role="switch"
+                  id="flexSwitchCheckDefault"
+                >
+              </span>
+            </label>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -191,9 +242,8 @@
                 title="Show <%= f.label %> listings"
                 data-category="<%= f.label %>"
                 aria-pressed="<%= isSelected ? 'true' : 'false' %>"
-                style="--filter-accent: <%= f.accent %>; --filter-tint: <%= f.tint %>;"
               >
-                <span class="filter-icon-badge" aria-hidden="true">
+                <span class="filter-icon" aria-hidden="true">
                   <i class="fa<%= f.brand ? '-brands' : f.regular ? '-regular' : '-solid' %> <%= f.icon %>"></i>
                 </span>
                 <p><%= f.label %></p>
@@ -213,23 +263,6 @@
 
         </div>
       </div>
-
-      <div class="tax-toggle">
-        <div class="form-check form-switch">
-          <input
-            class="form-check-input"
-            type="checkbox"
-            role="switch"
-            id="flexSwitchCheckDefault"
-          >
-          <label
-            class="form-check-label"
-            for="flexSwitchCheckDefault"
-          >
-            Show price with 18% GST
-          </label>
-        </div>
-      </div>
     </div>
   </div>
 
@@ -240,7 +273,7 @@
   <div id="emptyListingState" class="empty-state"><div class="empty-icon"><i class="fa-solid fa-compass" aria-hidden="true"></i></div><h3>No places listed right now</h3><p>We don’t have a stay in this collection yet. Explore all stays or be the first to share a place here.</p><div class="empty-state-actions"><a href="/listings" class="btn hero-primary">View all stays</a><a href="/listings/new" class="empty-host-link">Add a listing <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div></div>
 <% } %>
 
-<div id="listingResults" class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-4 mt-1">
+<div id="listingResults" class="row row-cols-2 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3 g-md-4 mt-1">
   <% for (let listing of allListings) { %>
     <% const galleryImages = listing.images?.length ? listing.images : (listing.image?.url ? [listing.image] : []); %>
     <% const ratingValues = (listing.reviews || []).map((r) => Number(r.rating)).filter((n) => Number.isFinite(n) && n > 0); %>

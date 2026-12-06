@@ -5,12 +5,20 @@ const countrySelect = document.getElementById("countryFilter");
 const sortSelect = document.getElementById("listingSort");
 
 // Horizontal scroll buttons
+let updateScrollButtons = () => {};
+
 if (filters && leftBtn && rightBtn) {
-  const step = 260;
+  const step = 240;
 
-  const updateButtons = () => {
+  updateScrollButtons = () => {
     const maxScrollLeft = filters.scrollWidth - filters.clientWidth;
+    const hasOverflow = maxScrollLeft > 2;
 
+    leftBtn.hidden = !hasOverflow;
+    rightBtn.hidden = !hasOverflow;
+    filters.classList.toggle("no-overflow", !hasOverflow);
+
+    if (!hasOverflow) return;
     leftBtn.disabled = filters.scrollLeft <= 0;
     rightBtn.disabled = filters.scrollLeft >= maxScrollLeft - 2;
   };
@@ -21,7 +29,7 @@ if (filters && leftBtn && rightBtn) {
       behavior: "smooth",
     });
 
-    setTimeout(updateButtons, 300);
+    setTimeout(updateScrollButtons, 300);
   });
 
   rightBtn.addEventListener("click", () => {
@@ -30,13 +38,16 @@ if (filters && leftBtn && rightBtn) {
       behavior: "smooth",
     });
 
-    setTimeout(updateButtons, 300);
+    setTimeout(updateScrollButtons, 300);
   });
 
-  filters.addEventListener("scroll", updateButtons);
-  window.addEventListener("resize", updateButtons);
+  filters.addEventListener("scroll", updateScrollButtons);
+  window.addEventListener("resize", updateScrollButtons);
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(updateScrollButtons).observe(filters);
+  }
 
-  updateButtons();
+  updateScrollButtons();
 }
 
 // Filter, country, and sort changes update the results area smoothly without requiring a full page reload.
@@ -50,6 +61,7 @@ const syncClearFilter = (category, searchQuery = "", country = "") => {
   const existingClearButton = toolbar.querySelector("#clearFilter");
   if (!category && !searchQuery && !country) {
     existingClearButton?.remove();
+    updateScrollButtons();
     return;
   }
 
@@ -61,6 +73,7 @@ const syncClearFilter = (category, searchQuery = "", country = "") => {
     clearButton.innerHTML = '<i class="fa-solid fa-grip" aria-hidden="true"></i><span>List All</span>';
     toolbar.insertBefore(clearButton, filtersScrollWrap);
   }
+  updateScrollButtons();
 };
 
 const getCurrentParams = () => {
@@ -117,7 +130,10 @@ const updateListings = async (nextState) => {
     currentResults.replaceWith(nextResults);
 
     if (countrySelect) countrySelect.value = nextState.country || "";
-    if (sortSelect) sortSelect.value = nextState.sort || "featured";
+    if (sortSelect) {
+      sortSelect.value = nextState.sort || "featured";
+      window.syncFeaturedMenuState?.(sortSelect.value);
+    }
 
     syncClearFilter(nextState.category, nextState.q, nextState.country);
     history.pushState({}, "", `/listings${query}`);
@@ -207,3 +223,83 @@ filters?.addEventListener("keydown", (e) => {
     filters.scrollBy({ left: -120, behavior: "smooth" });
   }
 });
+
+// Featured sort + 18% GST popover menu
+const featuredWrap = document.querySelector(".sort-menu-wrap");
+const featuredMenuBtn = document.getElementById("featuredMenuBtn");
+const featuredMenuPanel = document.getElementById("featuredMenuPanel");
+const featuredMenuLabel = document.getElementById("featuredMenuLabel");
+const featuredGstBadge = document.getElementById("featuredGstBadge");
+const featuredTaxCheckbox = document.getElementById("flexSwitchCheckDefault");
+
+const SORT_LABELS = {
+  featured: "Featured",
+  "price-asc": "Price: Low to High",
+  "price-desc": "Price: High to Low",
+};
+
+window.syncFeaturedMenuState = (sortVal) => {
+  const normalized = SORT_LABELS[sortVal] ? sortVal : "featured";
+  if (featuredMenuLabel) {
+    featuredMenuLabel.textContent = SORT_LABELS[normalized];
+  }
+  featuredMenuPanel?.querySelectorAll("[data-sort-value]").forEach((optBtn) => {
+    const active = optBtn.dataset.sortValue === normalized;
+    optBtn.classList.toggle("is-selected", active);
+    optBtn.setAttribute("aria-checked", String(active));
+  });
+};
+
+const syncFeaturedGstBadge = () => {
+  if (!featuredGstBadge || !featuredTaxCheckbox) return;
+  featuredGstBadge.hidden = !featuredTaxCheckbox.checked;
+};
+
+if (featuredMenuBtn && featuredMenuPanel) {
+  const closeFeaturedMenu = ({ restoreFocus = false } = {}) => {
+    if (featuredMenuPanel.hidden) return;
+    featuredMenuPanel.hidden = true;
+    featuredMenuBtn.setAttribute("aria-expanded", "false");
+    if (restoreFocus) featuredMenuBtn.focus();
+  };
+
+  featuredMenuBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const nextOpen = featuredMenuPanel.hidden;
+    featuredMenuPanel.hidden = !nextOpen;
+    featuredMenuBtn.setAttribute("aria-expanded", String(nextOpen));
+  });
+
+  featuredMenuPanel.querySelectorAll("[data-sort-value]").forEach((optBtn) => {
+    optBtn.addEventListener("click", () => {
+      const nextSort = optBtn.dataset.sortValue || "featured";
+      if (sortSelect) {
+        sortSelect.value = nextSort;
+        window.syncFeaturedMenuState(nextSort);
+        closeFeaturedMenu();
+        sortSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      } else {
+        closeFeaturedMenu();
+      }
+    });
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!featuredWrap?.contains(event.target)) {
+      closeFeaturedMenu();
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      closeFeaturedMenu({ restoreFocus: true });
+    }
+  });
+
+  window.syncFeaturedMenuState(sortSelect?.value || "featured");
+}
+
+if (featuredTaxCheckbox) {
+  featuredTaxCheckbox.addEventListener("change", syncFeaturedGstBadge);
+  syncFeaturedGstBadge();
+}

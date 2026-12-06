@@ -15,7 +15,7 @@
     <a href="/listings" class="wishlist-explore-link">Explore more stays <i class="fa-solid fa-arrow-right"></i></a>
   </div>
 
-  <div id="wishlistResults" class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-4 wishlist-results">
+  <div id="wishlistResults" class="row row-cols-2 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-3 g-md-4 wishlist-results">
     <% for (let listing of allListings) { %>
       <div class="col wishlist-item" data-listing-id="<%= listing._id %>">
         <a href="/listings/<%= listing._id %>" class="listing-link"><div class="card listing-card">
