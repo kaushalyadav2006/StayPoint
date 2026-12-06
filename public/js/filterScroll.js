@@ -1,6 +1,7 @@
 const filters = document.getElementById("filters");
 const leftBtn = document.getElementById("scrollLeft");
 const rightBtn = document.getElementById("scrollRight");
+const countrySelect = document.getElementById("countryFilter");
 const sortSelect = document.getElementById("listingSort");
 
 // Horizontal scroll buttons
@@ -38,16 +39,16 @@ if (filters && leftBtn && rightBtn) {
   updateButtons();
 }
 
-// Filter and sort changes update the results area smoothly without requiring a full page reload.
+// Filter, country, and sort changes update the results area smoothly without requiring a full page reload.
 let latestFilterRequest = 0;
 
-const syncClearFilter = (category, searchQuery = "") => {
+const syncClearFilter = (category, searchQuery = "", country = "") => {
   const toolbar = document.querySelector(".filters-toolbar");
   const filtersScrollWrap = toolbar?.querySelector(".filters-scroll-wrap");
   if (!toolbar || !filtersScrollWrap) return;
 
   const existingClearButton = toolbar.querySelector("#clearFilter");
-  if (!category && !searchQuery) {
+  if (!category && !searchQuery && !country) {
     existingClearButton?.remove();
     return;
   }
@@ -67,14 +68,16 @@ const getCurrentParams = () => {
   return {
     q: params.get("q") || "",
     category: params.get("category") || "",
+    country: countrySelect?.value || params.get("country") || "",
     sort: sortSelect?.value || params.get("sort") || "featured",
   };
 };
 
-const buildQueryString = ({ q, category, sort }) => {
+const buildQueryString = ({ q, category, country, sort }) => {
   const params = new URLSearchParams();
   if (q) params.set("q", q);
   if (category) params.set("category", category);
+  if (country) params.set("country", country);
   if (sort && sort !== "featured") params.set("sort", sort);
   const str = params.toString();
   return str ? `?${str}` : "";
@@ -92,25 +95,31 @@ const updateListings = async (nextState) => {
 
     const html = await response.text();
     const nextDocument = new DOMParser().parseFromString(html, "text/html");
-    const nextHeading = nextDocument.querySelector("#explore");
+    const nextHeadingCopy = nextDocument.querySelector(".listing-heading-copy");
+    const nextResultCount = nextDocument.querySelector(".result-count");
     const nextResults = nextDocument.querySelector("#listingResults");
     const nextEmptyState = nextDocument.querySelector("#emptyListingState");
-    const currentHeading = document.querySelector("#explore");
+    const currentHeadingCopy = document.querySelector(".listing-heading-copy");
+    const currentResultCount = document.querySelector(".result-count");
     const currentResults = document.querySelector("#listingResults");
     const currentEmptyState = document.querySelector("#emptyListingState");
 
     if (requestId !== latestFilterRequest) return;
-    if (!nextHeading || !nextResults || !currentHeading || !currentResults) {
+    if (!nextResults || !currentResults) {
       throw new Error("Listing sections missing");
     }
 
-    currentHeading.replaceWith(nextHeading);
+    if (nextHeadingCopy && currentHeadingCopy) currentHeadingCopy.replaceWith(nextHeadingCopy);
+    if (nextResultCount && currentResultCount) currentResultCount.replaceWith(nextResultCount);
     if (nextEmptyState && currentEmptyState) currentEmptyState.replaceWith(nextEmptyState);
     if (nextEmptyState && !currentEmptyState) currentResults.before(nextEmptyState);
     if (!nextEmptyState && currentEmptyState) currentEmptyState.remove();
     currentResults.replaceWith(nextResults);
 
-    syncClearFilter(nextState.category, nextState.q);
+    if (countrySelect) countrySelect.value = nextState.country || "";
+    if (sortSelect) sortSelect.value = nextState.sort || "featured";
+
+    syncClearFilter(nextState.category, nextState.q, nextState.country);
     history.pushState({}, "", `/listings${query}`);
 
     document.querySelectorAll(".filter").forEach((item) => {
@@ -143,7 +152,7 @@ document.addEventListener("click", async (event) => {
   let nextState;
 
   if (clearButton) {
-    nextState = { q: "", category: "", sort: current.sort };
+    nextState = { q: "", category: "", country: "", sort: current.sort };
   } else {
     const clickedCategory =
       filter?.dataset.category ||
@@ -151,7 +160,12 @@ document.addEventListener("click", async (event) => {
       badgeFilter?.dataset.filterCategory ||
       "";
     const toggledCategory = current.category === clickedCategory ? "" : clickedCategory;
-    nextState = { q: current.q, category: toggledCategory, sort: current.sort };
+    nextState = {
+      q: current.q,
+      category: toggledCategory,
+      country: current.country,
+      sort: current.sort,
+    };
   }
 
   try {
@@ -160,6 +174,18 @@ document.addEventListener("click", async (event) => {
     window.location.href = `/listings${buildQueryString(nextState)}#explore`;
   }
 });
+
+if (countrySelect) {
+  countrySelect.addEventListener("change", async () => {
+    const current = getCurrentParams();
+    const nextState = { ...current, country: countrySelect.value };
+    try {
+      await updateListings(nextState);
+    } catch {
+      window.location.href = `/listings${buildQueryString(nextState)}#explore`;
+    }
+  });
+}
 
 if (sortSelect) {
   sortSelect.addEventListener("change", async () => {

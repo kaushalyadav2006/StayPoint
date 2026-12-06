@@ -221,7 +221,9 @@ module.exports.destoryListing = async (req, res) => {
 
 module.exports.index = async (req, res) => {
   const q = (req.query.q || "").trim();
-  const { category, sort } = req.query;
+  const category = (req.query.category || "").trim();
+  const country = (req.query.country || "").trim();
+  const { sort } = req.query;
   const filter = {};
   if (q) {
     const regex = new RegExp(escapeRegex(q), "i");
@@ -229,6 +231,9 @@ module.exports.index = async (req, res) => {
   }
   if (category) {
     filter.category = category;
+  }
+  if (country) {
+    filter.country = new RegExp(`^${escapeRegex(country)}$`, "i");
   }
 
   let query = Listing.find(filter).populate({ path: "reviews", select: "rating" });
@@ -238,14 +243,28 @@ module.exports.index = async (req, res) => {
     query = query.sort({ price: -1 });
   }
 
-  const allListings = await query;
+  const [allListings, rawCountries] = await Promise.all([
+    query,
+    Listing.distinct("country"),
+  ]);
 
-  if (q && allListings.length === 0) {
+  const countries = [
+    ...new Set(rawCountries.map((item) => (item || "").trim()).filter(Boolean)),
+  ].sort((a, b) => a.localeCompare(b));
+
+  if (q && !category && !country && allListings.length === 0) {
     req.flash(
       "error",
       "No listings found for this location. Try a different search.",
     );
     return res.redirect("/listings");
   }
-  res.render("listings/index.ejs", { allListings, q, category, sort });
+  res.render("listings/index.ejs", {
+    allListings,
+    q,
+    category,
+    country,
+    countries,
+    sort,
+  });
 };

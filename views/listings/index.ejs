@@ -1,7 +1,18 @@
 <% layout("/layouts/boilerplate") %>
 <% const activeCategory = typeof category !== "undefined" ? category : null; %>
+<% const activeCountry = typeof country !== "undefined" ? country : ""; %>
+<% const countryList = typeof countries !== "undefined" ? countries : []; %>
 <% const activeSort = typeof sort !== "undefined" ? sort : "featured"; %>
 <% const activeQuery = typeof q !== "undefined" ? q : ""; %>
+<% const headingTitle = activeCategory && activeCountry
+  ? `${activeCategory} in ${activeCountry}`
+  : activeCategory
+    ? activeCategory
+    : activeCountry
+      ? `Stays in ${activeCountry}`
+      : activeQuery
+        ? `Results for “${activeQuery}”`
+        : "Explore all stays"; %>
 
 <% const filters = [
   { icon: "fa-fire", label: "Trending" },
@@ -34,66 +45,21 @@
   </section>
 
   <div class="listing-heading" id="explore">
-    <div>
+    <div class="listing-heading-copy">
       <span class="section-kicker">Handpicked for you</span>
-      <h2>
-        <%= activeCategory ? activeCategory : (activeQuery ? `Results for “${activeQuery}”` : 'Explore all stays') %>
-      </h2>
+      <h2><%= headingTitle %></h2>
     </div>
-    <div class="result-count" aria-live="polite"><span><%= allListings.length %></span> <%= allListings.length === 1 ? 'place' : 'places' %> to explore</div>
-  </div>
-
-  <!-- FILTERS & CONTROLS -->
-  <div class="col-12 listings-controls-row">
-    <div class="filters-toolbar">
-      <% if (activeCategory || activeQuery) { %>
-        <a href="/listings" class="list-all-filter" id="clearFilter"><i class="fa-solid fa-grip" aria-hidden="true"></i><span>List All</span></a>
-      <% } %>
-      <div class="filters-scroll-wrap">
-
-        <!-- LEFT BUTTON -->
-        <button
-          type="button"
-          class="scroll-btn"
-          id="scrollLeft"
-          aria-label="Scroll filters left"
-        >
-          <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
-        </button>
-
-        <!-- FILTER LIST -->
-        <div id="filters" class="horizontal-filters" role="region" aria-label="Stay categories">
-          <% filters.forEach(f => { %>
-            <% const isSelected = activeCategory === f.label; %>
-            <button
-              type="button"
-              class="filter <%= isSelected ? 'active' : '' %>"
-              title="Show <%= f.label %> listings"
-              data-category="<%= f.label %>"
-              aria-pressed="<%= isSelected ? 'true' : 'false' %>"
-            >
-              <div>
-                <i class="fa<%= f.brand ? '-brands' : f.regular ? '-regular' : '-solid' %> <%= f.icon %>" aria-hidden="true"></i>
-              </div>
-              <p><%= f.label %></p>
-            </button>
+    <div class="listing-heading-actions">
+      <div class="result-count" aria-live="polite"><span><%= allListings.length %></span> <%= allListings.length === 1 ? 'place' : 'places' %> to explore</div>
+      <label class="country-control" for="countryFilter">
+        <i class="fa-solid fa-earth-americas" aria-hidden="true"></i>
+        <select id="countryFilter" class="country-select" aria-label="Filter stays by country">
+          <option value="">All countries</option>
+          <% countryList.forEach((countryOption) => { %>
+            <option value="<%= countryOption %>" <%= activeCountry && activeCountry.toLowerCase() === countryOption.toLowerCase() ? 'selected' : '' %>><%= countryOption %></option>
           <% }) %>
-        </div>
-
-        <!-- RIGHT BUTTON -->
-        <button
-          type="button"
-          class="scroll-btn"
-          id="scrollRight"
-          aria-label="Scroll filters right"
-        >
-          <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
-        </button>
-
-      </div>
-    </div>
-
-    <div class="listings-utilities">
+        </select>
+      </label>
       <label class="sort-control" for="listingSort">
         <i class="fa-solid fa-arrow-up-wide-short" aria-hidden="true"></i>
         <select id="listingSort" class="sort-select" aria-label="Sort stays">
@@ -102,6 +68,59 @@
           <option value="price-desc" <%= activeSort === 'price-desc' ? 'selected' : '' %>>Price: High to Low</option>
         </select>
       </label>
+    </div>
+  </div>
+
+  <!-- FEATURE SECTION (CATEGORIES + 18% GST TOGGLE) -->
+  <div class="col-12">
+    <div class="listings-controls-row">
+      <div class="filters-toolbar">
+        <% if (activeCategory || activeQuery || activeCountry) { %>
+          <a href="/listings" class="list-all-filter" id="clearFilter"><i class="fa-solid fa-grip" aria-hidden="true"></i><span>List All</span></a>
+        <% } %>
+        <div class="filters-scroll-wrap">
+
+          <!-- LEFT BUTTON -->
+          <button
+            type="button"
+            class="scroll-btn"
+            id="scrollLeft"
+            aria-label="Scroll filters left"
+          >
+            <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+          </button>
+
+          <!-- FILTER LIST -->
+          <div id="filters" class="horizontal-filters" role="region" aria-label="Stay categories">
+            <% filters.forEach(f => { %>
+              <% const isSelected = activeCategory === f.label; %>
+              <button
+                type="button"
+                class="filter <%= isSelected ? 'active' : '' %>"
+                title="Show <%= f.label %> listings"
+                data-category="<%= f.label %>"
+                aria-pressed="<%= isSelected ? 'true' : 'false' %>"
+              >
+                <div>
+                  <i class="fa<%= f.brand ? '-brands' : f.regular ? '-regular' : '-solid' %> <%= f.icon %>" aria-hidden="true"></i>
+                </div>
+                <p><%= f.label %></p>
+              </button>
+            <% }) %>
+          </div>
+
+          <!-- RIGHT BUTTON -->
+          <button
+            type="button"
+            class="scroll-btn"
+            id="scrollRight"
+            aria-label="Scroll filters right"
+          >
+            <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+          </button>
+
+        </div>
+      </div>
 
       <div class="tax-toggle">
         <div class="form-check form-switch">
