@@ -108,7 +108,7 @@
 
         <% if (currUser) { %>
           <form action="/listings/<%= listing._id %>/reviews" method="POST" novalidate class="review-composer needs-validation">
-            <div class="review-composer-heading"><div class="review-avatar"><i class="fa-solid fa-pen"></i></div><div><strong>Share your experience</strong><span>Your review helps future travellers.</span></div></div>
+            <div class="review-composer-heading"><div class="review-avatar"><i class="fa-solid fa-pen"></i></div><div><strong>Share your experience <span class="required-star" aria-hidden="true">*</span></strong><span>Your review helps future travellers.</span></div></div>
             <fieldset class="starability-slot">
               <input type="radio" id="no-rate" class="input-no-rate" name="review[rating]" value="1" checked aria-label="No rating."/>
               <input type="radio" id="first-rate1" name="review[rating]" value="1"/><label for="first-rate1" title="Terrible">1 star</label>
@@ -188,8 +188,8 @@
         <% } else { %>
           <form action="/listings/<%= listing._id %>/bookings" method="POST" class="booking-form show-inline-booking-form needs-validation" novalidate>
             <div class="booking-date-grid">
-              <div><label for="checkIn">Check-in</label><input id="checkIn" name="booking[checkIn]" type="date" required min="<%= today %>"></div>
-              <div><label for="checkOut">Check-out</label><input id="checkOut" name="booking[checkOut]" type="date" required min="<%= today %>"></div>
+              <div><label for="checkIn">Check-in <span class="required-star" aria-hidden="true">*</span></label><input id="checkIn" name="booking[checkIn]" type="date" required min="<%= today %>"></div>
+              <div><label for="checkOut">Check-out <span class="required-star" aria-hidden="true">*</span></label><input id="checkOut" name="booking[checkOut]" type="date" required min="<%= today %>"></div>
             </div>
 
             <div id="bookingEstimate" class="booking-estimate" data-nightly-price="<%= basePrice %>" hidden>
@@ -198,16 +198,16 @@
               <div class="booking-estimate-total"><span>Estimated total</span><strong id="bookingEstimateTotal"></strong></div>
             </div>
 
-            <label for="guests">Guests</label>
+            <label for="guests">Guests <span class="required-star" aria-hidden="true">*</span></label>
             <input id="guests" name="booking[guests]" type="number" required min="1" max="50" value="1">
 
-            <label for="guestName">Full name</label>
+            <label for="guestName">Full name <span class="required-star" aria-hidden="true">*</span></label>
             <input id="guestName" name="booking[guestName]" type="text" required minlength="2" maxlength="80" value="<%= currUser.username || '' %>" autocomplete="name" placeholder="Your full name">
 
-            <label for="guestEmail">Email address</label>
+            <label for="guestEmail">Email address <span class="required-star" aria-hidden="true">*</span></label>
             <input id="guestEmail" name="booking[guestEmail]" type="email" required value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
 
-            <label for="guestPhone">Phone number</label>
+            <label for="guestPhone">Phone number <span class="required-star" aria-hidden="true">*</span></label>
             <input id="guestPhone" name="booking[guestPhone]" type="tel" required pattern="^[+\d][\d\s().-]{7,19}$" autocomplete="tel" placeholder="+91 98765 43210">
 
             <button class="booking-submit-btn show-inline-submit" type="submit">Request to book <i class="fa-solid fa-arrow-right"></i></button>

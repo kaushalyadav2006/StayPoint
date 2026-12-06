@@ -37,21 +37,21 @@
       <div class="booking-panel-heading"><div><span class="section-kicker">Your details</span><h2>Complete your booking</h2></div><i class="fa-solid fa-lock"></i></div>
       <p class="booking-note">All fields are required so the host can contact you about this booking request.</p>
       <form action="/listings/<%= listing._id %>/bookings" method="POST" class="booking-form needs-validation" novalidate>
-        <label for="guestName">Full name</label>
+        <label for="guestName">Full name <span class="required-star" aria-hidden="true">*</span></label>
         <input id="guestName" name="booking[guestName]" type="text" required minlength="2" maxlength="80" value="<%= currUser.username || '' %>" autocomplete="name" placeholder="Your full name">
 
-        <label for="guestEmail">Email address</label>
+        <label for="guestEmail">Email address <span class="required-star" aria-hidden="true">*</span></label>
         <input id="guestEmail" name="booking[guestEmail]" type="email" required value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
 
-        <label for="guestPhone">Phone number</label>
+        <label for="guestPhone">Phone number <span class="required-star" aria-hidden="true">*</span></label>
         <input id="guestPhone" name="booking[guestPhone]" type="tel" required pattern="^[+\d][\d\s().-]{7,19}$" autocomplete="tel" placeholder="+91 98765 43210">
 
         <div class="booking-date-grid">
-          <div><label for="checkIn">Check-in</label><input id="checkIn" name="booking[checkIn]" type="date" required min="<%= today %>"></div>
-          <div><label for="checkOut">Check-out</label><input id="checkOut" name="booking[checkOut]" type="date" required min="<%= today %>"></div>
+          <div><label for="checkIn">Check-in <span class="required-star" aria-hidden="true">*</span></label><input id="checkIn" name="booking[checkIn]" type="date" required min="<%= today %>"></div>
+          <div><label for="checkOut">Check-out <span class="required-star" aria-hidden="true">*</span></label><input id="checkOut" name="booking[checkOut]" type="date" required min="<%= today %>"></div>
         </div>
 
-        <label for="guests">Guests</label>
+        <label for="guests">Guests <span class="required-star" aria-hidden="true">*</span></label>
         <input id="guests" name="booking[guests]" type="number" required min="1" max="50" value="1">
         <button class="booking-submit-btn" type="submit">Request to book <i class="fa-solid fa-arrow-right"></i></button>
       </form>
