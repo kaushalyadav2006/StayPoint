@@ -59,11 +59,24 @@
 
         <div class="mb-3 col-md-8">
             <label for="country" class="form-label">Country</label>
-            <input type="text"
-            name="listing[country]"
-            class="form-control"
-            required
-            value="<%=listing.country%>">
+            <div class="suggest-field" data-suggest-field="country">
+                <input
+                id="country"
+                type="text"
+                name="listing[country]"
+                class="form-control"
+                required
+                value="<%=listing.country%>"
+                autocomplete="off"
+                autocapitalize="words"
+                autocorrect="off"
+                spellcheck="false"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded="false"
+                aria-controls="countrySuggestions">
+                <ul id="countrySuggestions" class="suggest-menu" role="listbox" aria-label="Country suggestions" hidden></ul>
+            </div>
             <div class="invalid-feedback">Country name should be valid</div>
         </div>
     </div>
@@ -71,11 +84,24 @@
 <div class="row">
     <div class="mb-3 col-md-6">
         <label for="location" class="form-label">Location</label>
-        <input type="text"
-        name="listing[location]"
-        class="form-control"
-        required
-        value="<%=listing.location%>">
+        <div class="suggest-field" data-suggest-field="location">
+            <input
+            id="location"
+            type="text"
+            name="listing[location]"
+            class="form-control"
+            required
+            value="<%=listing.location%>"
+            autocomplete="off"
+            autocapitalize="words"
+            autocorrect="off"
+            spellcheck="false"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="locationSuggestions">
+            <ul id="locationSuggestions" class="suggest-menu" role="listbox" aria-label="Location suggestions" hidden></ul>
+        </div>
         <div class="invalid-feedback">Location should be valid</div>
     </div>
     <div class="mb-3 col-md-6">
@@ -102,6 +128,9 @@
     </div>
 </div>
     <button class="btn btn-dark edit-btn mt-3 mb-3">Save</button>
+    <div id="suggestLiveStatus" class="visually-ihidden" aria-live="polite" aria-atomic="true"></div>
+    <div id="suggestLiveStatus" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
 </form>
 </div>
 </div>
+<script src="/js/locationSuggestions.js"></script>

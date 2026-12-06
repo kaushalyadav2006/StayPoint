@@ -2,36 +2,76 @@
 
 <main class="new-listing-page">
   <div class="show-breadcrumb">
-    <a href="/listings"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to stays</a>
+    <a href="/listings"
+      ><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to
+      stays</a
+    >
   </div>
 
   <header class="show-heading new-listing-header">
     <div>
-      <span class="section-kicker"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Become a host</span>
+      <span class="section-kicker"
+        ><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+        Become a host</span
+      >
       <h1>Share a stay people remember</h1>
       <div class="show-meta">
-        <span><i class="fa-solid fa-camera" aria-hidden="true"></i> Up to 8 photos</span>
+        <span
+          ><i class="fa-solid fa-camera" aria-hidden="true"></i> Up to 8
+          photos</span
+        >
         <span class="show-category">Instant Mapbox pin</span>
-        <span class="new-listing-meta-pill"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> 18% GST auto-calculated</span>
+        <span class="new-listing-meta-pill"
+          ><i class="fa-solid fa-circle-check" aria-hidden="true"></i> 18% GST
+          auto-calculated</span
+        >
       </div>
     </div>
-    <div class="show-heading-mark"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>Curated by StayPoint</span></div>
+    <div class="show-heading-mark">
+      <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i
+      ><span>Curated by StayPoint</span>
+    </div>
   </header>
 
   <div class="new-listing-layout">
     <section class="new-listing-card">
-      <form class="needs-validation new-listing-form" action="/listings" method="post" novalidate enctype="multipart/form-data">
+      <form
+        class="needs-validation new-listing-form"
+        action="/listings"
+        method="post"
+        novalidate
+        enctype="multipart/form-data"
+      >
         <div class="new-form-section" id="step-name">
-          <div class="new-form-section-title"><span>01</span><div><strong>Stay details</strong><small>Name, category and a short highlight for guests.</small></div></div>
+          <div class="new-form-section-title">
+            <span>01</span>
+            <div>
+              <strong>Stay details</strong
+              ><small>Name, category and a short highlight for guests.</small>
+            </div>
+          </div>
           <div class="new-form-grid new-form-grid-title">
             <div class="new-field">
               <label for="title">Listing title</label>
-              <input id="title" type="text" name="listing[title]" class="form-control" required placeholder="e.g. A quiet cabin in the hills">
+              <input
+                id="title"
+                type="text"
+                name="listing[title]"
+                class="form-control"
+                required
+                placeholder="e.g. A quiet cabin in the hills"
+              />
               <div class="valid-feedback">Title looks good!</div>
             </div>
             <div class="new-field">
-              <label for="category">Category <span class="optional-label">Optional</span></label>
-              <select id="category" name="listing[category]" class="form-select">
+              <label for="category"
+                >Category <span class="optional-label">Optional</span></label
+              >
+              <select
+                id="category"
+                name="listing[category]"
+                class="form-select"
+              >
                 <option value="">Auto-suggest if left blank</option>
                 <option value="Rooms">Rooms</option>
                 <option value="Iconic Cities">Iconic Cities</option>
@@ -49,64 +89,183 @@
           </div>
           <div class="new-field">
             <label for="description">Description</label>
-            <textarea id="description" name="listing[description]" rows="2" class="form-control" required placeholder="What will guests love about this place?"></textarea>
-            <div class="invalid-feedback">Please enter a short description.</div>
+            <textarea
+              id="description"
+              name="listing[description]"
+              rows="2"
+              class="form-control"
+              required
+              placeholder="What will guests love about this place?"
+            ></textarea>
+            <div class="invalid-feedback">
+              Please enter a short description.
+            </div>
           </div>
         </div>
 
         <div class="new-form-section" id="step-photos">
-          <div class="new-form-section-title"><span>02</span><div><strong>Photos</strong><small>Upload up to 8 bright photos · First photo becomes your cover.</small></div></div>
+          <div class="new-form-section-title">
+            <span>02</span>
+            <div>
+              <strong>Photos</strong
+              ><small
+                >Upload up to 8 bright photos · First photo becomes your
+                cover.</small
+              >
+            </div>
+          </div>
           <label for="listing-images" class="photo-upload-box">
-            <span class="photo-upload-icon"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i></span>
+            <span class="photo-upload-icon"
+              ><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i
+            ></span>
             <span class="photo-upload-copy">
               <strong id="photoUploadTitle">Choose your best photos</strong>
-              <small id="photoUploadSubtitle">JPG or PNG · Select multiple files</small>
+              <small id="photoUploadSubtitle"
+                >JPG or PNG · Select multiple files</small
+              >
             </span>
-            <span class="photo-upload-action">Browse <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></span>
-            <input id="listing-images" type="file" name="listing[images]" accept="image/png,image/jpeg,image/jpg" multiple required>
+            <span class="photo-upload-action"
+              >Browse
+              <i
+                class="fa-solid fa-arrow-up-right-from-square"
+                aria-hidden="true"
+              ></i
+            ></span>
+            <input
+              id="listing-images"
+              type="file"
+              name="listing[images]"
+              accept="image/png,image/jpeg,image/jpg"
+              multiple
+              required
+            />
           </label>
-          <div id="photoUploadPreview" class="photo-upload-preview" hidden></div>
+          <div
+            id="photoUploadPreview"
+            class="photo-upload-preview"
+            hidden
+          ></div>
         </div>
 
         <div class="new-form-section" id="step-details">
-          <div class="new-form-section-title"><span>03</span><div><strong>Pricing &amp; location</strong><small>Pin coordinates &amp; 18% GST calculate automatically.</small></div></div>
+          <div class="new-form-section-title">
+            <span>03</span>
+            <div>
+              <strong>Location &amp; pricing</strong
+              ><small
+                >Pin coordinates &amp; 18% GST calculate automatically.</small
+              >
+            </div>
+          </div>
           <div class="new-form-grid new-form-grid-three">
             <div class="new-field">
-              <label for="price">Price / night</label>
-              <div class="input-with-prefix">
-                <span>&#8377;</span>
-                <input id="price" type="number" min="1" name="listing[price]" class="form-control" required placeholder="1200">
+              <label for="country">Country</label>
+              <div class="suggest-field" data-suggest-field="country">
+                <input
+                  id="country"
+                  type="text"
+                  name="listing[country]"
+                  class="form-control"
+                  required
+                  placeholder="India"
+                  autocomplete="off"
+                  autocapitalize="words"
+                  autocorrect="off"
+                  spellcheck="false"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  aria-controls="countrySuggestions"
+                />
+                <ul
+                  id="countrySuggestions"
+                  class="suggest-menu"
+                  role="listbox"
+                  aria-label="Country suggestions"
+                  hidden
+                ></ul>
               </div>
-              <div class="invalid-feedback">Please enter a valid price.</div>
+              <div class="invalid-feedback">Country name should be valid.</div>
             </div>
             <div class="new-field">
               <label for="location">Location</label>
-              <div class="input-with-prefix">
+              <div
+                class="input-with-prefix suggest-field"
+                data-suggest-field="location"
+              >
                 <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
-                <input id="location" type="text" name="listing[location]" class="form-control" required placeholder="Jaipur, Goa...">
+                <input
+                  id="location"
+                  type="text"
+                  name="listing[location]"
+                  class="form-control"
+                  required
+                  placeholder="Jaipur, Goa..."
+                  autocomplete="off"
+                  autocapitalize="words"
+                  autocorrect="off"
+                  spellcheck="false"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  aria-controls="locationSuggestions"
+                />
+                <ul
+                  id="locationSuggestions"
+                  class="suggest-menu"
+                  role="listbox"
+                  aria-label="Location suggestions"
+                  hidden
+                ></ul>
               </div>
               <div class="invalid-feedback">Please enter a location.</div>
             </div>
             <div class="new-field">
-              <label for="country">Country</label>
-              <input id="country" type="text" name="listing[country]" class="form-control" required placeholder="India">
-              <div class="invalid-feedback">Country name should be valid.</div>
+              <label for="price">Price / night</label>
+              <div class="input-with-prefix">
+                <span>&#8377;</span>
+                <input
+                  id="price"
+                  type="number"
+                  min="1"
+                  name="listing[price]"
+                  class="form-control"
+                  required
+                  placeholder="1200"
+                />
+              </div>
+              <div class="invalid-feedback">Please enter a valid price.</div>
             </div>
           </div>
+          <div
+            id="suggestLiveStatus"
+            class="visually-hidden"
+            aria-live="polite"
+            aria-atomic="true"
+          ></div>
         </div>
 
         <div class="new-form-submit-row">
-          <p><i class="fa-solid fa-shield-heart" aria-hidden="true"></i> You can edit these details anytime.</p>
-          <button class="new-listing-submit" type="submit">Publish listing <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+          <p>
+            <i class="fa-solid fa-shield-heart" aria-hidden="true"></i> You can
+            edit these details anytime.
+          </p>
+          <button class="new-listing-submit" type="submit">
+            Publish listing
+            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </button>
         </div>
       </form>
     </section>
 
     <aside class="new-listing-tips">
       <div class="price-panel new-preview-panel">
-        <div class="price-panel-top"><span>Live stay preview</span><i class="fa-solid fa-eye" aria-hidden="true"></i></div>
+        <div class="price-panel-top">
+          <span>Live stay preview</span
+          ><i class="fa-solid fa-eye" aria-hidden="true"></i>
+        </div>
         <div class="new-preview-media">
-          <img id="previewCoverImg" src="" alt="Cover preview" hidden>
+          <img id="previewCoverImg" src="" alt="Cover preview" hidden />
           <div id="previewCoverPlaceholder" class="new-preview-placeholder">
             <i class="fa-regular fa-image" aria-hidden="true"></i>
             <span>Cover photo appears here</span>
@@ -115,20 +274,45 @@
         </div>
         <div class="new-preview-body">
           <h3 id="previewTitle">Your stay title</h3>
-          <p id="previewLocation"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <span>City, Country</span></p>
+          <p id="previewLocation">
+            <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+            <span>City, Country</span>
+          </p>
           <div class="new-preview-price-row">
-            <div><strong id="previewPrice">&#8377; 1,200</strong><span> / night</span></div>
+            <div>
+              <strong id="previewPrice">&#8377; 1,200</strong
+              ><span> / night</span>
+            </div>
             <small id="previewGstPrice">&#8377; 1,416 incl. GST</small>
           </div>
         </div>
       </div>
 
       <div class="new-tips-list">
-        <div><i class="fa-solid fa-camera" aria-hidden="true"></i><span><strong>Lead with a great photo</strong><small>Put your most inviting image first.</small></span></div>
-        <div><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span><strong>Use a precise location</strong><small>We’ll place your stay on the map.</small></span></div>
-        <div><i class="fa-solid fa-receipt" aria-hidden="true"></i><span><strong>Be clear about pricing</strong><small>GST is calculated automatically for guests.</small></span></div>
+        <div>
+          <i class="fa-solid fa-camera" aria-hidden="true"></i
+          ><span
+            ><strong>Lead with a great photo</strong
+            ><small>Put your most inviting image first.</small></span
+          >
+        </div>
+        <div>
+          <i class="fa-solid fa-location-dot" aria-hidden="true"></i
+          ><span
+            ><strong>Use a precise location</strong
+            ><small>We’ll place your stay on the map.</small></span
+          >
+        </div>
+        <div>
+          <i class="fa-solid fa-receipt" aria-hidden="true"></i
+          ><span
+            ><strong>Be clear about pricing</strong
+            ><small>GST is calculated automatically for guests.</small></span
+          >
+        </div>
       </div>
     </aside>
   </div>
 </main>
+<script src="/js/locationSuggestions.js"></script>
 <script src="/js/listingUploadPreview.js"></script>

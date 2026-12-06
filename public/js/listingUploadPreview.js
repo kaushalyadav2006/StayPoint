@@ -18,10 +18,22 @@ const countryInput = document.getElementById("country");
 const categorySelect = document.getElementById("category");
 
 let activeUrls = [];
+let selectedFiles = [];
 
 function clearPreviewUrls() {
   activeUrls.forEach((url) => URL.revokeObjectURL(url));
   activeUrls = [];
+}
+
+function syncInputFiles() {
+  if (!imagesInput) return;
+  if (typeof DataTransfer === "function") {
+    const dt = new DataTransfer();
+    selectedFiles.forEach((file) => dt.items.add(file));
+    imagesInput.files = dt.files;
+  } else if (!selectedFiles.length) {
+    imagesInput.value = "";
+  }
 }
 
 function updateLiveCardPreview() {
@@ -51,6 +63,101 @@ function updateLiveCardPreview() {
   }
 }
 
+function renderSelectedPhotos({ restoreFocusTo = null } = {}) {
+  if (!previewGrid) return;
+
+  clearPreviewUrls();
+  previewGrid.innerHTML = "";
+
+  if (!selectedFiles.length) {
+    previewGrid.hidden = true;
+    if (uploadTitle) uploadTitle.textContent = "Choose your best photos";
+    if (uploadSubtitle) uploadSubtitle.textContent = "JPG or PNG · Select multiple files";
+    if (previewCoverImg && previewCoverPlaceholder) {
+      previewCoverImg.hidden = true;
+      previewCoverImg.src = "";
+      previewCoverPlaceholder.hidden = false;
+    }
+    if (restoreFocusTo === "input") {
+      imagesInput?.focus();
+    }
+    return;
+  }
+
+  if (uploadTitle) {
+    uploadTitle.textContent = `${selectedFiles.length} ${selectedFiles.length === 1 ? "photo" : "photos"} selected`;
+  }
+  if (uploadSubtitle) {
+    uploadSubtitle.textContent =
+      selectedFiles.length >= 8 ? "Maximum 8 photos selected" : "Click to change selection";
+  }
+
+  selectedFiles.forEach((file, index) => {
+    const url = URL.createObjectURL(file);
+    activeUrls.push(url);
+
+    if (index === 0 && previewCoverImg && previewCoverPlaceholder) {
+      previewCoverImg.src = url;
+      previewCoverImg.hidden = false;
+      previewCoverPlaceholder.hidden = true;
+    }
+
+    const item = document.createElement("div");
+    item.className = "photo-upload-thumb";
+
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = file.name || `Selected photo ${index + 1}`;
+    item.appendChild(img);
+
+    if (index === 0) {
+      const coverBadge = document.createElement("span");
+      coverBadge.textContent = "Cover";
+      item.appendChild(coverBadge);
+    }
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "photo-thumb-remove";
+    removeBtn.setAttribute(
+      "aria-label",
+      `Remove photo ${index + 1}${file.name ? `: ${file.name}` : ""}`,
+    );
+
+    const icon = document.createElement("i");
+    icon.className = "fa-solid fa-xmark";
+    icon.setAttribute("aria-hidden", "true");
+    removeBtn.appendChild(icon);
+
+    removeBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const viaKeyboard = event.detail === 0;
+      selectedFiles.splice(index, 1);
+      syncInputFiles();
+
+      if (viaKeyboard) {
+        const nextFocus = selectedFiles.length
+          ? Math.min(index, selectedFiles.length - 1)
+          : "input";
+        renderSelectedPhotos({ restoreFocusTo: nextFocus });
+      } else {
+        renderSelectedPhotos();
+      }
+    });
+
+    item.appendChild(removeBtn);
+    previewGrid.appendChild(item);
+  });
+
+  previewGrid.hidden = false;
+
+  if (typeof restoreFocusTo === "number") {
+    const nextButtons = previewGrid.querySelectorAll(".photo-thumb-remove");
+    nextButtons[restoreFocusTo]?.focus();
+  }
+}
+
 [titleInput, priceInput, locationInput, countryInput].forEach((input) => {
   input?.addEventListener("input", updateLiveCardPreview);
 });
@@ -59,56 +166,16 @@ updateLiveCardPreview();
 
 if (imagesInput && previewGrid) {
   imagesInput.addEventListener("change", () => {
-    clearPreviewUrls();
-    previewGrid.innerHTML = "";
-
-    const files = [...(imagesInput.files || [])].filter((f) => f.type.startsWith("image/")).slice(0, 8);
-    if (!files.length) {
-      previewGrid.hidden = true;
-      if (uploadTitle) uploadTitle.textContent = "Choose your best photos";
-      if (uploadSubtitle) uploadSubtitle.textContent = "JPG or PNG · Select multiple files";
-      if (previewCoverImg && previewCoverPlaceholder) {
-        previewCoverImg.hidden = true;
-        previewCoverImg.src = "";
-        previewCoverPlaceholder.hidden = false;
+    const rawPicked = [...(imagesInput.files || [])];
+    if (!rawPicked.length) {
+      if (selectedFiles.length) {
+        syncInputFiles();
       }
       return;
     }
 
-    if (uploadTitle) {
-      uploadTitle.textContent = `${files.length} ${files.length === 1 ? "photo" : "photos"} selected`;
-    }
-    if (uploadSubtitle) {
-      uploadSubtitle.textContent = files.length >= 8 ? "Maximum 8 photos selected" : "Click to change selection";
-    }
-
-    files.forEach((file, index) => {
-      const url = URL.createObjectURL(file);
-      activeUrls.push(url);
-
-      if (index === 0 && previewCoverImg && previewCoverPlaceholder) {
-        previewCoverImg.src = url;
-        previewCoverImg.hidden = false;
-        previewCoverPlaceholder.hidden = true;
-      }
-
-      const item = document.createElement("div");
-      item.className = "photo-upload-thumb";
-
-      const img = document.createElement("img");
-      img.src = url;
-      img.alt = file.name || `Selected photo ${index + 1}`;
-      item.appendChild(img);
-
-      if (index === 0) {
-        const coverBadge = document.createElement("span");
-        coverBadge.textContent = "Cover";
-        item.appendChild(coverBadge);
-      }
-
-      previewGrid.appendChild(item);
-    });
-
-    previewGrid.hidden = false;
+    selectedFiles = rawPicked.filter((f) => f.type.startsWith("image/")).slice(0, 8);
+    syncInputFiles();
+    renderSelectedPhotos();
   });
 }

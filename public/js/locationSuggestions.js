@@ -237,6 +237,7 @@
     let activeIndex = -1;
     let debounceTimer = null;
     let activeController = null;
+    let requestSeq = 0;
 
     function positionMenu() {
       const rect = input.getBoundingClientRect();
@@ -262,6 +263,12 @@
     }
 
     function closeMenu() {
+      requestSeq += 1;
+      clearTimeout(debounceTimer);
+      if (activeController) {
+        activeController.abort();
+        activeController = null;
+      }
       menu.hidden = true;
       menu.innerHTML = "";
       items = [];
@@ -357,23 +364,25 @@
     }
 
     async function triggerSearch({ immediate = false } = {}) {
+      const searchSeq = ++requestSeq;
       clearTimeout(debounceTimer);
       const query = input.value;
 
       if (immediate) {
         const quick = await fetchItems(query, { quickOnly: true });
-        if (document.activeElement === input) {
+        if (searchSeq === requestSeq && document.activeElement === input) {
           renderMenu(quick, query);
         }
         return;
       }
 
       const quick = await fetchItems(query, { quickOnly: true });
-      if (document.activeElement === input && quick.length) {
+      if (searchSeq === requestSeq && document.activeElement === input && quick.length) {
         renderMenu(quick, query);
       }
 
       debounceTimer = setTimeout(async () => {
+        if (searchSeq !== requestSeq) return;
         if (activeController) activeController.abort();
         activeController = new AbortController();
         try {
@@ -381,11 +390,16 @@
             quickOnly: false,
             signal: activeController.signal,
           });
-          if (document.activeElement === input) {
+          if (searchSeq === requestSeq && document.activeElement === input) {
             renderMenu(fresh, input.value);
           }
         } catch (err) {
-          if (err?.name !== "AbortError" && document.activeElement === input && !quick.length) {
+          if (
+            err?.name !== "AbortError" &&
+            searchSeq === requestSeq &&
+            document.activeElement === input &&
+            !quick.length
+          ) {
             closeMenu();
           }
         }
