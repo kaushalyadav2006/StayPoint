@@ -16,4 +16,21 @@
       form.classList.add('was-validated')
     }, false)
   })
+
+  const searchForm = document.querySelector('.search-box')
+  const searchInput = searchForm?.querySelector('.search-inp')
+  const searchClearBtn = searchForm?.querySelector('.search-clear')
+
+  if (searchInput && searchClearBtn) {
+    const syncSearchClear = () => {
+      searchClearBtn.hidden = !searchInput.value.trim().length
+    }
+    syncSearchClear()
+    searchInput.addEventListener('input', syncSearchClear)
+    searchClearBtn.addEventListener('click', () => {
+      searchInput.value = ''
+      syncSearchClear()
+      searchInput.focus()
+    })
+  }
 })()
