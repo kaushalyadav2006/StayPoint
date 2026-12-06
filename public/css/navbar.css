@@ -302,6 +302,24 @@ html.dark-mode .search-btn:focus-visible {
   }
 }
 
+/* On the homepage, avoid stacking a duplicate header search bar over the hero search bar until scrolled past it. */
+body:has(.listings-hero) .site-navbar:not(.show-nav-search) .search-region {
+  display: none;
+}
+
+@keyframes navSearchReveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+body:has(.listings-hero) .site-navbar.show-nav-search .search-region {
+  animation: navSearchReveal .18s ease;
+}
+
 @media (max-width: 768px) {
   .site-navbar { min-height: 68px; }
   .navbar-inner { display: flex; flex-wrap: wrap; align-items: center; }
@@ -326,12 +344,8 @@ html.dark-mode .navbar-toggler { border-color: #5a4d4b; background: #2a2525; }
 html.dark-mode .navbar-toggler-icon { filter: invert(1) grayscale(1) brightness(2); }
 @media (max-width: 768px) { #rightMenu .nav-link.login-link { display: block; margin-top: .25rem; color: #fff !important; background: #292525; text-align: center; }.dark-mode #rightMenu a.nav-link.login-link { color: #292525 !important; -webkit-text-fill-color: #292525; background: #ffd0c4; } }
 
-/* Keep the hosting action separate from the account details card at every width. */
-.authenticated-host-link { display: flex !important; }
-.profile-host-item { display: none; }
+/* Keep the profile dropdown compact on tablet and mobile widths. */
 @media (max-width: 991.98px) {
-  .authenticated-host-link { display: none !important; }
-  .profile-host-item { display: list-item !important; }
   .profile-trigger-copy { display: none !important; }
   .profile-trigger { gap: .25rem; padding: .35rem .5rem !important; }
   .profile-trigger .profile-chevron { margin-left: .15rem; }

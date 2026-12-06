@@ -28,21 +28,112 @@
   { icon: "fa-sailboat", label: "Boats", accent: "#0d9488", tint: "#f0fdfa" }
 ]; %>
 
-<div class="row align-items-center">
+<% const heroToday = new Date().toISOString().split("T")[0]; %>
+<section class="listings-hero">
+  <div class="hero-copy">
+    <span class="eyebrow">DISCOVER YOUR NEXT GETAWAY</span>
+    <h1>Find a stay that <em>feels like your own.</em></h1>
+    <p>Discover handpicked homes, beautiful villas and unique escapes.</p>
+  </div>
 
-  <section class="listings-hero">
-    <div class="hero-copy">
-      <span class="eyebrow"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Find your next escape</span>
-      <h1>Stay somewhere <em>worth remembering.</em></h1>
-      <p>Curated homes, cabins and stays for weekends that turn into stories.</p>
+  <form class="hero-search-bar" action="/listings" method="GET" role="search" aria-label="Search stays">
+    <div class="hero-search-segment hero-search-where">
+      <label class="hero-search-label" for="heroWhereInput">WHERE</label>
+      <div class="hero-search-field">
+        <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+        <input
+          id="heroWhereInput"
+          type="search"
+          name="q"
+          value="<%= activeQuery %>"
+          placeholder="Search destinations, cities..."
+          autocomplete="off"
+        />
+      </div>
     </div>
-    <div class="hero-actions">
-      <a href="#explore" class="btn hero-primary">Explore stays <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
-      <% if (!currUser || canHost) { %>
-        <a href="/listings/new" class="hero-text-link">Share your place <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
-      <% } %>
+
+    <div class="hero-search-divider" aria-hidden="true"></div>
+
+    <div class="hero-search-segment hero-search-when">
+      <button
+        type="button"
+        id="heroWhenTrigger"
+        class="hero-segment-trigger"
+        aria-expanded="false"
+        aria-controls="heroWhenPanel"
+      >
+        <span class="hero-search-label">WHEN</span>
+        <span class="hero-segment-value">
+          <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+          <span id="heroWhenSummary" class="hero-segment-text">Add check-in and check-out dates.</span>
+        </span>
+      </button>
+
+      <div id="heroWhenPanel" class="hero-popover hero-popover-dates" role="region" aria-label="Select check-in and check-out dates" hidden>
+        <div class="hero-popover-grid">
+          <label class="hero-popover-field" for="heroCheckIn">
+            <span>Check-in</span>
+            <input id="heroCheckIn" type="date" min="<%= heroToday %>" />
+          </label>
+          <label class="hero-popover-field" for="heroCheckOut">
+            <span>Check-out</span>
+            <input id="heroCheckOut" type="date" min="<%= heroToday %>" />
+          </label>
+        </div>
+        <div class="hero-popover-foot">
+          <button type="button" id="heroClearDates" class="hero-popover-clear">Clear dates</button>
+        </div>
+      </div>
     </div>
-  </section>
+
+    <div class="hero-search-divider" aria-hidden="true"></div>
+
+    <div class="hero-search-segment hero-search-who">
+      <button
+        type="button"
+        id="heroWhoTrigger"
+        class="hero-segment-trigger"
+        aria-expanded="false"
+        aria-controls="heroWhoPanel"
+      >
+        <span class="hero-search-label">WHO</span>
+        <span class="hero-segment-value">
+          <i class="fa-solid fa-user-group" aria-hidden="true"></i>
+          <span id="heroWhoSummary" class="hero-segment-text">Add guests.</span>
+        </span>
+      </button>
+
+      <div id="heroWhoPanel" class="hero-popover hero-popover-guests" role="region" aria-label="Select guests" hidden>
+        <div class="hero-guest-row">
+          <div>
+            <strong>Guests</strong>
+            <small>Ages 2+ · Up to 50 guests</small>
+          </div>
+          <div class="hero-stepper">
+            <button type="button" id="heroGuestMinus" aria-label="Decrease guests" disabled>
+              <i class="fa-solid fa-minus" aria-hidden="true"></i>
+            </button>
+            <span id="heroGuestCount" aria-live="polite">0</span>
+            <button type="button" id="heroGuestPlus" aria-label="Increase guests">
+              <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        <div class="hero-popover-foot">
+          <button type="button" id="heroClearGuests" class="hero-popover-clear">Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn hero-search-submit" type="submit">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <span>Search Stays</span>
+    </button>
+  </form>
+</section>
+<script src="/js/heroSearch.js"></script>
+
+<div class="row align-items-center">
 
   <div class="listing-heading" id="explore">
     <div class="listing-heading-copy">
