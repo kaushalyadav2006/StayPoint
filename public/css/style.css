@@ -735,6 +735,8 @@ html.dark-mode .show-thumbnail.active { border-color: #ff667c; }
 .new-field { min-width: 0; margin-bottom: .55rem; }
 .new-field:last-child { margin-bottom: 0; }
 .new-field label { display: block; margin-bottom: .28rem; color: #4a3f3c; font-size: .76rem; font-weight: 700; }
+.required-star { margin-left: .14rem; color: #e62e4d; font-weight: 800; line-height: 1; }
+html.dark-mode .required-star { color: #ff6b81; }
 .new-field .form-control, .new-field .form-select { min-height: 40px; padding: .5rem .75rem; border: 1px solid #e4dad6; border-radius: .68rem; color: #312a28; background: #fffdfb; font: inherit; font-size: .84rem; box-shadow: none; }
 .new-field textarea.form-control { min-height: 64px; resize: vertical; }
 .new-field .form-control::placeholder { color: #aba09b; }

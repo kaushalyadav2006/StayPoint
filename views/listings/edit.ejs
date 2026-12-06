@@ -6,7 +6,7 @@
 <br>
 <form method="post" action="/listings/<%= listing._id%>?_method=PUT" novalidate class="needs-validation" enctype="multipart/form-data">
     <div class="mb-3">
-        <label for="title" class="form-label">Title</label>
+        <label for="title" class="form-label">Title <span class="required-star" aria-hidden="true">*</span></label>
         <input type="text"
         name="listing[title]"
         class="form-control"
@@ -16,7 +16,7 @@
     </div>
   
     <div class="mb-3">
-        <label for="description" class="form-label">Description</label>
+        <label for="description" class="form-label">Description <span class="required-star" aria-hidden="true">*</span></label>
         <textarea name="listing[description]"class="form-control" required><%=listing.description%></textarea>
         <div class="invalid-feedback">Please enter a short description</div>
     </div>
@@ -48,7 +48,7 @@
   
     <div class="row">
         <div class="mb-3 col-md-4">
-            <label for="price" class="form-label">Price</label>
+            <label for="price" class="form-label">Price <span class="required-star" aria-hidden="true">*</span></label>
             <input type="number"
             name="listing[price]"
             class="form-control"
@@ -58,7 +58,7 @@
         </div>
 
         <div class="mb-3 col-md-8">
-            <label for="country" class="form-label">Country</label>
+            <label for="country" class="form-label">Country <span class="required-star" aria-hidden="true">*</span></label>
             <div class="suggest-field" data-suggest-field="country">
                 <input
                 id="country"
@@ -83,7 +83,7 @@
 
 <div class="row">
     <div class="mb-3 col-md-6">
-        <label for="location" class="form-label">Location</label>
+        <label for="location" class="form-label">Location <span class="required-star" aria-hidden="true">*</span></label>
         <div class="suggest-field" data-suggest-field="location">
             <input
             id="location"
@@ -128,7 +128,6 @@
     </div>
 </div>
     <button class="btn btn-dark edit-btn mt-3 mb-3">Save</button>
-    <div id="suggestLiveStatus" class="visually-ihidden" aria-live="polite" aria-atomic="true"></div>
     <div id="suggestLiveStatus" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
 </form>
 </div>
