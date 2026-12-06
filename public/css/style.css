@@ -777,8 +777,17 @@ html.dark-mode .suggest-option-sub, html.dark-mode .suggest-empty { color: #afa4
 .photo-upload-action { margin-left: auto; flex: 0 0 auto; padding: .46rem .78rem; border-radius: .55rem; color: #fff; background: #ff385c; font-size: .74rem; font-weight: 700; }
 .photo-upload-action i { margin-left: .25rem; font-size: .64rem; }
 .photo-upload-preview { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .55rem; padding: .4rem .4rem 0 0; }
-.photo-upload-thumb { position: relative; width: 82px; height: 60px; border-radius: .6rem; border: 1px solid #eadfd9; background: #f5efec; }
-.photo-upload-thumb img { display: block; width: 100%; height: 100%; border-radius: .55rem; object-fit: cover; }
+.photo-upload-thumb { position: relative; width: 82px; height: 60px; border-radius: .6rem; border: 1.5px solid #eadfd9; background: #f5efec; transition: transform .15s ease, opacity .15s ease, box-shadow .15s ease, border-color .15s ease; }
+.photo-upload-thumb[draggable="true"] { cursor: grab; touch-action: pan-y; }
+.photo-upload-thumb[draggable="true"]:active { cursor: grabbing; }
+.photo-upload-thumb:focus-visible { outline: 2px solid #ff385c; outline-offset: 2px; }
+.photo-upload-thumb.is-dragging { opacity: .45; transform: scale(.96); cursor: grabbing; }
+.photo-upload-thumb.is-drop-before::before,
+.photo-upload-thumb.is-drop-after::after { content: ""; position: absolute; top: 2px; bottom: 2px; z-index: 3; width: 3.5px; border-radius: 999px; background: #ff385c; box-shadow: 0 0 0 3px rgba(255,56,92,.18); pointer-events: none; }
+.photo-upload-thumb.is-drop-before::before { left: -6px; }
+.photo-upload-thumb.is-drop-after::after { right: -6px; }
+.photo-upload-preview.is-reordering .photo-upload-thumb > :not(.photo-thumb-remove) { pointer-events: none; }
+.photo-upload-thumb img { display: block; width: 100%; height: 100%; border-radius: .5rem; object-fit: cover; }
 .photo-upload-thumb > span { position: absolute; left: .28rem; bottom: .28rem; padding: .1rem .36rem; border-radius: 999px; color: #fff; background: rgba(35,28,27,.84); font-size: .58rem; font-weight: 700; pointer-events: none; }
 .photo-thumb-remove { position: absolute; top: -7px; right: -7px; z-index: 2; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 2px solid #fff; border-radius: 50%; color: #fff; background: #231c1b; font-size: .72rem; line-height: 1; cursor: pointer; box-shadow: 0 3px 8px rgba(0,0,0,.22); transition: background-color .14s ease, transform .14s ease; }
 .photo-thumb-remove:hover { background: #ff385c; transform: scale(1.06); }
