@@ -221,7 +221,7 @@ module.exports.destoryListing = async (req, res) => {
 
 module.exports.index = async (req, res) => {
   const q = (req.query.q || "").trim();
-  const { category } = req.query;
+  const { category, sort } = req.query;
   const filter = {};
   if (q) {
     const regex = new RegExp(escapeRegex(q), "i");
@@ -230,7 +230,15 @@ module.exports.index = async (req, res) => {
   if (category) {
     filter.category = category;
   }
-  const allListings = await Listing.find(filter);
+
+  let query = Listing.find(filter).populate({ path: "reviews", select: "rating" });
+  if (sort === "price-asc") {
+    query = query.sort({ price: 1 });
+  } else if (sort === "price-desc") {
+    query = query.sort({ price: -1 });
+  }
+
+  const allListings = await query;
 
   if (q && allListings.length === 0) {
     req.flash(
@@ -239,5 +247,5 @@ module.exports.index = async (req, res) => {
     );
     return res.redirect("/listings");
   }
-  res.render("listings/index.ejs", { allListings, q, category });
+  res.render("listings/index.ejs", { allListings, q, category, sort });
 };

@@ -37,25 +37,103 @@
 /* ===== FILTER ITEM ===== */
 .filter {
   flex: 0 0 auto;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .2rem;
+  padding: .42rem .75rem;
+  border: 1px solid transparent;
+  border-radius: .95rem;
+  color: #5a504d;
+  background: transparent;
+  font: inherit;
   text-align: center;
-  opacity: 0.7;
-  transition: 0.2s ease;
-  padding: 0.25rem 0.5rem;
+  opacity: .78;
+  cursor: pointer;
+  transition: transform .18s ease, background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease, opacity .18s ease;
 }
 
 .filter:hover {
   opacity: 1;
-  transform: translateY(-1px);
-  cursor: pointer;
+  color: #292220;
+  border-color: #f4d3d9;
+  background: #fff4f1;
+  transform: translateY(-2px);
+}
+
+.filter:active {
+  transform: scale(.97);
+}
+
+.filter:focus-visible,
+.scroll-btn:focus-visible,
+.list-all-filter:focus-visible,
+.sort-control:focus-within {
+  outline: 2px solid #ff385c;
+  outline-offset: 2px;
+  opacity: 1;
 }
 
 .filter i {
-  font-size: 1.2rem;
+  font-size: 1.1rem;
+  color: inherit;
 }
 
 .filter p {
-  font-size: 0.9rem;
+  font-size: .78rem;
+  font-weight: 600;
   margin: 0;
+}
+
+/* ===== CONTROLS ROW & UTILITIES ===== */
+.listings-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: .35rem;
+}
+
+.listings-controls-row .filters-toolbar {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.listings-utilities {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  flex: 0 0 auto;
+}
+
+.sort-control {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  height: 2.5rem;
+  padding: 0 .85rem;
+  border: 1px solid #e3dad6;
+  border-radius: 999px;
+  color: #4d4340;
+  background: #fff;
+  font-size: .78rem;
+  font-weight: 700;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+
+.sort-control i {
+  color: #ff385c;
+  font-size: .75rem;
+}
+
+.sort-select {
+  border: 0;
+  outline: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 /* ===== SCROLL BUTTON ===== */
@@ -92,8 +170,10 @@
 }
 
 .tax-toggle {
-  border: 1px solid black;
-  border-radius: 1rem;
+  border: 1px solid #e3dad6;
+  border-radius: 999px;
+  background: #fff;
+  color: #4d4340;
 
   height: 2.5rem;
   padding: 0 1rem;
@@ -101,7 +181,21 @@
   display: flex;
   align-items: center;
 
+  font-size: .78rem;
+  font-weight: 700;
   white-space: nowrap;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+
+.tax-toggle:hover,
+.sort-control:hover {
+  border-color: #ff9aa9;
+  box-shadow: 0 4px 14px rgba(255, 56, 92, .08);
+}
+
+.tax-toggle .form-check-input,
+.tax-toggle .form-check-label {
+  cursor: pointer;
 }
 
 /* ===== TAX INFO (hidden by default) ===== */
@@ -136,18 +230,60 @@
 
 
 @media (max-width: 991.98px) {
-  .tax-toggle {
-    font-size: 0.85rem;
-    padding: 0 0.8rem;
+  .listings-controls-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: .7rem;
+  }
+
+  .listings-utilities {
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+
+  .tax-toggle,
+  .sort-control {
+    font-size: .75rem;
+    padding: 0 .8rem;
   }
 }
 
 .filter.active {
-  background: #e7f1ff;
-  border-radius: 1.5rem;
-  font-weight: bold;
+  color: #c92344;
+  border-color: #ffb8c4;
+  background: #fff0f3;
+  border-radius: .95rem;
+  font-weight: 700;
   opacity: 1;
-  box-shadow: 0 2px 8px #e7f1ff80;
+  box-shadow: 0 4px 12px rgba(255, 56, 92, .12);
+}
+
+.filter.active i {
+  color: #ff385c;
+}
+
+html.dark-mode .sort-control {
+  border-color: #4a4140;
+  color: #e8dfdb;
+  background: #2a2525;
+}
+html.dark-mode .sort-select option {
+  color: #f1ece9;
+  background: #2a2525;
+}
+html.dark-mode .filter {
+  color: #d8d0cc;
+}
+html.dark-mode .filter:hover {
+  color: #fff;
+  border-color: #7d4653;
+  background: #3a272d;
+}
+html.dark-mode .filter.active {
+  color: #fff;
+  border-color: #ff7188;
+  background: #49313a;
+  box-shadow: 0 4px 14px rgba(255, 56, 92, .18);
 }
 
 html.dark-mode .list-all-filter { border-color: #4a4140; color: #eee5e1; background: #2a2525; box-shadow: 0 5px 14px rgba(0,0,0,.18); }

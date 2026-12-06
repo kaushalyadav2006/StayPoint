@@ -1,6 +1,7 @@
 const filters = document.getElementById("filters");
 const leftBtn = document.getElementById("scrollLeft");
 const rightBtn = document.getElementById("scrollRight");
+const sortSelect = document.getElementById("listingSort");
 
 // Horizontal scroll buttons
 if (filters && leftBtn && rightBtn) {
@@ -16,7 +17,7 @@ if (filters && leftBtn && rightBtn) {
   leftBtn.addEventListener("click", () => {
     filters.scrollBy({
       left: -step,
-      behavior: "smooth"
+      behavior: "smooth",
     });
 
     setTimeout(updateButtons, 300);
@@ -25,7 +26,7 @@ if (filters && leftBtn && rightBtn) {
   rightBtn.addEventListener("click", () => {
     filters.scrollBy({
       left: step,
-      behavior: "smooth"
+      behavior: "smooth",
     });
 
     setTimeout(updateButtons, 300);
@@ -37,16 +38,16 @@ if (filters && leftBtn && rightBtn) {
   updateButtons();
 }
 
-// Filter changes update the results area and toolbar without requiring a full page reload.
+// Filter and sort changes update the results area smoothly without requiring a full page reload.
 let latestFilterRequest = 0;
 
-const syncClearFilter = (category) => {
+const syncClearFilter = (category, searchQuery = "") => {
   const toolbar = document.querySelector(".filters-toolbar");
   const filtersScrollWrap = toolbar?.querySelector(".filters-scroll-wrap");
   if (!toolbar || !filtersScrollWrap) return;
 
   const existingClearButton = toolbar.querySelector("#clearFilter");
-  if (!category) {
+  if (!category && !searchQuery) {
     existingClearButton?.remove();
     return;
   }
@@ -56,68 +57,127 @@ const syncClearFilter = (category) => {
     clearButton.href = "/listings";
     clearButton.className = "list-all-filter";
     clearButton.id = "clearFilter";
-    clearButton.innerHTML = '<i class="fa-solid fa-grip"></i><span>List All</span>';
+    clearButton.innerHTML = '<i class="fa-solid fa-grip" aria-hidden="true"></i><span>List All</span>';
     toolbar.insertBefore(clearButton, filtersScrollWrap);
   }
 };
 
-const updateListings = async (category = "") => {
+const getCurrentParams = () => {
+  const params = new URLSearchParams(window.location.search);
+  return {
+    q: params.get("q") || "",
+    category: params.get("category") || "",
+    sort: sortSelect?.value || params.get("sort") || "featured",
+  };
+};
+
+const buildQueryString = ({ q, category, sort }) => {
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  if (category) params.set("category", category);
+  if (sort && sort !== "featured") params.set("sort", sort);
+  const str = params.toString();
+  return str ? `?${str}` : "";
+};
+
+const updateListings = async (nextState) => {
   const requestId = ++latestFilterRequest;
-  const query = category ? `?category=${encodeURIComponent(category)}` : "";
-  const response = await fetch(`/listings${query}`, { headers: { "X-Requested-With": "fetch" } });
-  if (!response.ok) throw new Error("Could not load filtered listings");
+  const query = buildQueryString(nextState);
+  const currentResultsEl = document.querySelector("#listingResults");
+  currentResultsEl?.classList.add("is-loading");
 
-  const html = await response.text();
-  const nextDocument = new DOMParser().parseFromString(html, "text/html");
-  const nextHeading = nextDocument.querySelector("#explore");
-  const nextResults = nextDocument.querySelector("#listingResults");
-  const nextEmptyState = nextDocument.querySelector("#emptyListingState");
-  const currentHeading = document.querySelector("#explore");
-  const currentResults = document.querySelector("#listingResults");
-  const currentEmptyState = document.querySelector("#emptyListingState");
+  try {
+    const response = await fetch(`/listings${query}`, { headers: { "X-Requested-With": "fetch" } });
+    if (!response.ok) throw new Error("Could not load filtered listings");
 
-  if (requestId !== latestFilterRequest) return;
-  if (!nextHeading || !nextResults || !currentHeading || !currentResults) throw new Error("Listing sections missing");
-  currentHeading.replaceWith(nextHeading);
-  if (nextEmptyState && currentEmptyState) currentEmptyState.replaceWith(nextEmptyState);
-  if (nextEmptyState && !currentEmptyState) currentResults.before(nextEmptyState);
-  if (!nextEmptyState && currentEmptyState) currentEmptyState.remove();
-  currentResults.replaceWith(nextResults);
-  syncClearFilter(category);
-  history.pushState({}, "", `/listings${query}`);
-  document.querySelectorAll(".filter").forEach((item) => item.classList.toggle("active", item.querySelector("p")?.textContent.trim() === category));
-  window.initListingFavorites?.();
+    const html = await response.text();
+    const nextDocument = new DOMParser().parseFromString(html, "text/html");
+    const nextHeading = nextDocument.querySelector("#explore");
+    const nextResults = nextDocument.querySelector("#listingResults");
+    const nextEmptyState = nextDocument.querySelector("#emptyListingState");
+    const currentHeading = document.querySelector("#explore");
+    const currentResults = document.querySelector("#listingResults");
+    const currentEmptyState = document.querySelector("#emptyListingState");
+
+    if (requestId !== latestFilterRequest) return;
+    if (!nextHeading || !nextResults || !currentHeading || !currentResults) {
+      throw new Error("Listing sections missing");
+    }
+
+    currentHeading.replaceWith(nextHeading);
+    if (nextEmptyState && currentEmptyState) currentEmptyState.replaceWith(nextEmptyState);
+    if (nextEmptyState && !currentEmptyState) currentResults.before(nextEmptyState);
+    if (!nextEmptyState && currentEmptyState) currentEmptyState.remove();
+    currentResults.replaceWith(nextResults);
+
+    syncClearFilter(nextState.category, nextState.q);
+    history.pushState({}, "", `/listings${query}`);
+
+    document.querySelectorAll(".filter").forEach((item) => {
+      const itemCategory = item.dataset.category || item.querySelector("p")?.textContent.trim();
+      const isSelected = Boolean(nextState.category && itemCategory === nextState.category);
+      item.classList.toggle("active", isSelected);
+      item.setAttribute("aria-pressed", String(isSelected));
+    });
+
+    window.initListingFavorites?.();
+    window.initCardGalleries?.();
+    window.syncTaxDisplay?.();
+  } finally {
+    document.querySelector("#listingResults")?.classList.remove("is-loading");
+  }
 };
 
 document.addEventListener("click", async (event) => {
   const filter = event.target.closest(".filter");
+  const badgeFilter = event.target.closest(".listing-badge[data-filter-category]");
   const clearButton = event.target.closest("#clearFilter");
-  if (!filter && !clearButton) return;
+  if (!filter && !badgeFilter && !clearButton) return;
+
+  if (badgeFilter && !badgeFilter.dataset.filterCategory) return;
 
   event.preventDefault();
-  const category = filter?.querySelector("p")?.textContent.trim() || "";
+  event.stopPropagation();
+
+  const current = getCurrentParams();
+  let nextState;
+
+  if (clearButton) {
+    nextState = { q: "", category: "", sort: current.sort };
+  } else {
+    const clickedCategory =
+      filter?.dataset.category ||
+      filter?.querySelector("p")?.textContent.trim() ||
+      badgeFilter?.dataset.filterCategory ||
+      "";
+    const toggledCategory = current.category === clickedCategory ? "" : clickedCategory;
+    nextState = { q: current.q, category: toggledCategory, sort: current.sort };
+  }
+
   try {
-    await updateListings(category);
+    await updateListings(nextState);
   } catch {
-    window.location.href = category ? `/listings?category=${encodeURIComponent(category)}#explore` : "/listings#explore";
+    window.location.href = `/listings${buildQueryString(nextState)}#explore`;
   }
 });
 
-// Keyboard scrolling
-document.addEventListener("keydown", (e) => {
-  if (!filters) return;
+if (sortSelect) {
+  sortSelect.addEventListener("change", async () => {
+    const current = getCurrentParams();
+    const nextState = { ...current, sort: sortSelect.value };
+    try {
+      await updateListings(nextState);
+    } catch {
+      window.location.href = `/listings${buildQueryString(nextState)}#explore`;
+    }
+  });
+}
 
+// Keyboard horizontal scrolling when filters container has focus
+filters?.addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight") {
-    filters.scrollBy({
-      left: 120,
-      behavior: "smooth"
-    });
-  }
-
-  if (e.key === "ArrowLeft") {
-    filters.scrollBy({
-      left: -120,
-      behavior: "smooth"
-    });
+    filters.scrollBy({ left: 120, behavior: "smooth" });
+  } else if (e.key === "ArrowLeft") {
+    filters.scrollBy({ left: -120, behavior: "smooth" });
   }
 });
