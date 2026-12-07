@@ -64,7 +64,19 @@
                 <i class="fa-solid fa-user"></i>
               <% } %>
             </div>
-            <div><span>Hosted by</span><strong><%= listing.owner?.username || "StayPoint host" %></strong></div>
+            <div>
+              <span>Hosted by</span><strong><%= listing.owner?.username || "StayPoint host" %></strong>
+              <% if (listing.hostEmail || listing.hostPhone) { %>
+                <div class="show-owner-contacts">
+                  <% if (listing.hostPhone) { %>
+                    <a href="tel:<%= listing.hostPhone %>" class="show-owner-contact-pill"><i class="fa-solid fa-phone" aria-hidden="true"></i> <%= listing.hostPhone %></a>
+                  <% } %>
+                  <% if (listing.hostEmail) { %>
+                    <a href="mailto:<%= listing.hostEmail %>" class="show-owner-contact-pill"><i class="fa-regular fa-envelope" aria-hidden="true"></i> <%= listing.hostEmail %></a>
+                  <% } %>
+                </div>
+              <% } %>
+            </div>
           </div>
 
           <div class="show-description">

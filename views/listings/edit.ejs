@@ -1,149 +1,467 @@
-<% layout("/layouts/boilerplate")%>
+<% layout("/layouts/boilerplate") %>
+<%
+  const currentImages = listing.images?.length
+    ? listing.images
+    : listing.image?.url
+      ? [listing.image]
+      : [];
+  const coverUrl = currentImages[0]?.url || "";
+  const savedCoords =
+    Array.isArray(listing.geometry?.coordinates) &&
+    listing.geometry.coordinates.length === 2
+      ? listing.geometry.coordinates
+      : [77.209, 28.6139];
+  const basePrice = Number(listing.price || 0);
+  const gstInclPrice = Math.round(basePrice * 1.18);
+%>
 
-<div class="row mt-3">
-<div class="col-12 col-md-10 offset-md-1 col-lg-8 offset-lg-2">
-<h3>Edit your listing</h3>
-<br>
-<form method="post" action="/listings/<%= listing._id%>?_method=PUT" novalidate class="needs-validation" enctype="multipart/form-data">
-    <div class="mb-3">
-        <label for="title" class="form-label">Title <span class="required-star" aria-hidden="true">*</span></label>
-        <input type="text"
-        name="listing[title]"
-        class="form-control"
-        required
-        value="<%=listing.title%>">
-        <div class="valid-feedback">Title looks good!</div>
+<main class="new-listing-page edit-listing-page">
+  <div class="show-breadcrumb">
+    <a href="/listings/<%= listing._id %>">
+      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to listing
+    </a>
+    <a href="/profile/listings" class="show-secondary-link my-listings-all-bookings-link">
+      My listings <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+    </a>
+  </div>
+
+  <header class="show-heading new-listing-header">
+    <div>
+      <span class="section-kicker">
+        <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+        Edit stay
+      </span>
+      <h1>Update your listing</h1>
     </div>
-  
-    <div class="mb-3">
-        <label for="description" class="form-label">Description <span class="required-star" aria-hidden="true">*</span></label>
-        <textarea name="listing[description]"class="form-control" required><%=listing.description%></textarea>
-        <div class="invalid-feedback">Please enter a short description</div>
+    <div class="show-heading-mark">
+      <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+      <span>Curated by StayPoint</span>
     </div>
+  </header>
 
-    <div class="mb-3">
-        Current Listing Photos
-        <br>
-        <br> 
-        <div class="edit-image-grid">
-            <% const currentImages = listing.images?.length ? listing.images : (listing.image?.url ? [listing.image] : []); %>
-            <% currentImages.forEach((image, index) => { %>
-                <div class="edit-image-item">
-                    <img src="<%= image.url %>" class="edit-preview-img" alt="Listing photo <%= index + 1 %>">
-                    <% if (index === 0) { %><span>Cover</span><% } %>
-                </div>
-            <% }) %>
-        </div>
-    </div>
+  <div class="new-listing-layout">
+    <section class="new-listing-card">
+      <form
+        method="post"
+        action="/listings/<%= listing._id %>?_method=PUT"
+        novalidate
+        class="needs-validation new-listing-form edit-listing-form"
+        enctype="multipart/form-data"
+      >
+        <div class="new-form-section" id="step-name">
+          <div class="new-form-section-title">
+            <span>01</span>
+            <div>
+              <strong>Stay details</strong>
+              <small>Update title, category and guest description.</small>
+            </div>
+          </div>
 
-    <div class="mb-3">
-        <label for="image" class="form-label">Add More Photos</label>
-        <input type="file"
-        name="listing[images]"
-        accept="image/png,image/jpeg,image/jpg"
-        multiple
-        class="form-control" >
-        <div class="form-text">New photos are added to your current gallery. Maximum total: 8 photos.</div>
-    </div>
-  
-    <div class="row">
-        <div class="mb-3 col-md-4">
-            <label for="price" class="form-label">Price <span class="required-star" aria-hidden="true">*</span></label>
-            <input type="number"
-            name="listing[price]"
-            class="form-control"
-            required
-            value="<%=listing.price%>">
-            <div class="invalid-feedback">Please enter a valid price</div>
-        </div>
-
-        <div class="mb-3 col-md-4">
-            <label for="totalRooms" class="form-label">Rooms / Units Available <span class="required-star" aria-hidden="true">*</span></label>
-            <input id="totalRooms"
-            type="number"
-            name="listing[totalRooms]"
-            min="1"
-            max="500"
-            step="1"
-            class="form-control"
-            required
-            value="<%= listing.totalRooms || 1 %>">
-            <div class="invalid-feedback">Enter at least 1 room or unit</div>
-        </div>
-
-        <div class="mb-3 col-md-4">
-            <label for="country" class="form-label">Country <span class="required-star" aria-hidden="true">*</span></label>
-            <div class="suggest-field" data-suggest-field="country">
-                <input
-                id="country"
+          <div class="new-form-grid new-form-grid-title">
+            <div class="new-field">
+              <label for="title">
+                Listing title
+                <span class="required-star" aria-hidden="true">*</span>
+              </label>
+              <input
+                id="title"
                 type="text"
-                name="listing[country]"
+                name="listing[title]"
                 class="form-control"
                 required
-                value="<%=listing.country%>"
-                autocomplete="off"
-                autocapitalize="words"
-                autocorrect="off"
-                spellcheck="false"
-                role="combobox"
-                aria-autocomplete="list"
-                aria-expanded="false"
-                aria-controls="countrySuggestions">
-                <ul id="countrySuggestions" class="suggest-menu" role="listbox" aria-label="Country suggestions" hidden></ul>
+                value="<%= listing.title %>"
+                placeholder="e.g. A quiet cabin in the hills"
+              />
+              <div class="valid-feedback">Title looks good!</div>
+              <div class="invalid-feedback">Please enter a listing title.</div>
             </div>
-            <div class="invalid-feedback">Country name should be valid</div>
-        </div>
-    </div>
 
-<div class="row">
-    <div class="mb-3 col-md-6">
-        <label for="location" class="form-label">Location <span class="required-star" aria-hidden="true">*</span></label>
-        <div class="suggest-field" data-suggest-field="location">
+            <div class="new-field">
+              <label for="category">
+                Category <span class="optional-label">Optional</span>
+              </label>
+              <select
+                id="category"
+                name="listing[category]"
+                class="form-select"
+              >
+                <option value="">Select category</option>
+                <% categories.forEach((category) => { %>
+                  <option
+                    value="<%= category %>"
+                    <%= listing?.category === category ? "selected" : "" %>
+                  >
+                    <%= category %>
+                  </option>
+                <% }) %>
+              </select>
+            </div>
+          </div>
+
+          <div class="new-field">
+            <label for="description">
+              Description
+              <span class="required-star" aria-hidden="true">*</span>
+            </label>
+            <textarea
+              id="description"
+              name="listing[description]"
+              rows="2"
+              class="form-control"
+              required
+              placeholder="What will guests love about this place?"
+            ><%= listing.description %></textarea>
+            <div class="invalid-feedback">Please enter a short description.</div>
+          </div>
+        </div>
+
+        <div class="new-form-section" id="step-photos">
+          <div class="new-form-section-title">
+            <span>02</span>
+            <div>
+              <strong>Photos</strong>
+              <small><%= currentImages.length %> saved · Add more JPG or PNG files (up to 8 total).</small>
+            </div>
+          </div>
+
+          <% if (currentImages.length) { %>
+            <div class="edit-current-photos">
+              <span class="edit-gallery-label">Current gallery</span>
+              <div class="edit-image-grid">
+                <% currentImages.forEach((image, index) => { %>
+                  <div class="edit-image-item">
+                    <img
+                      src="<%= image.url %>"
+                      class="edit-preview-img"
+                      alt="Listing photo <%= index + 1 %>"
+                    />
+                    <% if (index === 0) { %><span>Cover</span><% } %>
+                  </div>
+                <% }) %>
+              </div>
+            </div>
+          <% } %>
+
+          <label for="listing-images" class="photo-upload-box">
+            <span class="photo-upload-icon">
+              <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
+            </span>
+            <span class="photo-upload-copy">
+              <strong id="photoUploadTitle">Add more photos</strong>
+              <small id="photoUploadSubtitle">JPG or PNG · New photos append to your gallery</small>
+            </span>
+            <span class="photo-upload-action">
+              Browse
+              <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+            </span>
             <input
-            id="location"
-            type="text"
-            name="listing[location]"
-            class="form-control"
-            required
-            value="<%=listing.location%>"
-            autocomplete="off"
-            autocapitalize="words"
-            autocorrect="off"
-            spellcheck="false"
-            role="combobox"
-            aria-autocomplete="list"
-            aria-expanded="false"
-            aria-controls="locationSuggestions">
-            <ul id="locationSuggestions" class="suggest-menu" role="listbox" aria-label="Location suggestions" hidden></ul>
+              id="listing-images"
+              type="file"
+              name="listing[images]"
+              accept="image/png,image/jpeg,image/jpg"
+              multiple
+            />
+          </label>
+          <div id="photoUploadPreview" class="photo-upload-preview" hidden></div>
         </div>
-        <div class="invalid-feedback">Location should be valid</div>
-    </div>
-    <div class="mb-3 col-md-6">
-    <label for="category" class="form-label">Category</label>
 
-    <!-- <% const categories = ["Rooms", "Iconic Cities", "Mountains", "Castles", "Amazing Pools", "Camping", "Farms", "Arctic", "Domes", "Boats", "Beach"]; %> -->
-     
-    <select name="listing[category]" class="form-select">
-    <option value="">Select Category</option>
+        <div class="new-form-section" id="step-details">
+          <div class="new-form-section-title">
+            <span>03</span>
+            <div>
+              <strong>Location, pricing &amp; rooms</strong>
+              <small>Configure capacity, nightly rate and address.</small>
+            </div>
+          </div>
 
-    <% categories.forEach(category => { %>
-        <option
-        value="<%= category %>"
-        <%= listing?.category === category ? "selected" : "" %>
-        >
-        <%= category %>
-        </option>
-    <% }) %>
-    </select>
+          <div class="new-form-grid new-form-grid-details">
+            <div class="new-field">
+              <label for="country">
+                Country
+                <span class="required-star" aria-hidden="true">*</span>
+              </label>
+              <div class="suggest-field" data-suggest-field="country">
+                <input
+                  id="country"
+                  type="text"
+                  name="listing[country]"
+                  class="form-control"
+                  required
+                  value="<%= listing.country %>"
+                  placeholder="India"
+                  autocomplete="off"
+                  autocapitalize="words"
+                  autocorrect="off"
+                  spellcheck="false"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  aria-controls="countrySuggestions"
+                />
+                <ul
+                  id="countrySuggestions"
+                  class="suggest-menu"
+                  role="listbox"
+                  aria-label="Country suggestions"
+                  hidden
+                ></ul>
+              </div>
+              <div class="invalid-feedback">Country name should be valid.</div>
+            </div>
 
-        <div class="invalid-feedback">
-            Select a category for your Listing
+            <div class="new-field">
+              <label for="location">
+                Location
+                <span class="required-star" aria-hidden="true">*</span>
+              </label>
+              <div class="input-with-prefix suggest-field" data-suggest-field="location">
+                <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+                <input
+                  id="location"
+                  type="text"
+                  name="listing[location]"
+                  class="form-control"
+                  required
+                  value="<%= listing.location %>"
+                  placeholder="Jaipur, Goa..."
+                  autocomplete="off"
+                  autocapitalize="words"
+                  autocorrect="off"
+                  spellcheck="false"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  aria-controls="locationSuggestions"
+                />
+                <ul
+                  id="locationSuggestions"
+                  class="suggest-menu"
+                  role="listbox"
+                  aria-label="Location suggestions"
+                  hidden
+                ></ul>
+              </div>
+              <div class="invalid-feedback">Please enter a location.</div>
+            </div>
+
+            <div class="new-field">
+              <label for="price">
+                Price / night
+                <span class="required-star" aria-hidden="true">*</span>
+              </label>
+              <div class="input-with-prefix">
+                <span>&#8377;</span>
+                <input
+                  id="price"
+                  type="number"
+                  min="1"
+                  name="listing[price]"
+                  class="form-control"
+                  required
+                  value="<%= listing.price %>"
+                  placeholder="1200"
+                />
+              </div>
+              <div class="invalid-feedback">Please enter a valid price.</div>
+            </div>
+
+            <div class="new-field">
+              <label for="totalRooms">
+                Rooms / Units Available
+                <span class="required-star" aria-hidden="true">*</span>
+              </label>
+              <div class="input-with-prefix">
+                <i class="fa-solid fa-door-open" aria-hidden="true"></i>
+                <input
+                  id="totalRooms"
+                  type="number"
+                  min="1"
+                  max="500"
+                  step="1"
+                  name="listing[totalRooms]"
+                  class="form-control"
+                  required
+                  value="<%= listing.totalRooms || 1 %>"
+                  placeholder="1"
+                />
+              </div>
+              <div class="invalid-feedback">Enter at least 1 room or unit.</div>
+            </div>
+          </div>
+          <div id="suggestLiveStatus" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
         </div>
-    </div>
-</div>
-    <button class="btn btn-dark edit-btn mt-3 mb-3">Save</button>
-    <div id="suggestLiveStatus" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
-</form>
-</div>
-</div>
+
+        <div class="new-form-section" id="step-map">
+          <div class="edit-map-toolbar edit-map-header-row">
+            <div class="new-form-section-title edit-map-section-title">
+              <span>04</span>
+              <div>
+                <strong>Update location on map</strong>
+                <small>Click or drag the pin to fine-tune exact coordinates.</small>
+              </div>
+            </div>
+            <span id="mapCoordsDisplay" class="edit-map-coords-pill">
+              Lat <%= Number(savedCoords[1]).toFixed(5) %>, Lng <%= Number(savedCoords[0]).toFixed(5) %>
+            </span>
+          </div>
+
+          <div class="edit-map-controls mb-2">
+            <button type="button" id="geocodeAddressBtn" class="edit-map-btn is-primary">
+              <i class="fa-solid fa-magnifying-glass-location" aria-hidden="true"></i>
+              Find address on map
+            </button>
+            <button type="button" id="reverseGeocodePinBtn" class="edit-map-btn">
+              <i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i>
+              Use address from pin
+            </button>
+            <button type="button" id="resetMapPinBtn" class="edit-map-btn">
+              <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+              Reset pin
+            </button>
+          </div>
+
+          <div
+            id="editLocationMap"
+            class="edit-location-map"
+            data-lng="<%= savedCoords[0] %>"
+            data-lat="<%= savedCoords[1] %>"
+            data-map-token="<%= typeof mapToken !== 'undefined' && mapToken ? mapToken : '' %>"
+          ></div>
+          <div id="mapPickerStatus" class="edit-map-status" aria-live="polite"></div>
+
+          <input id="listingLng" type="hidden" name="listing[longitude]" value="<%= savedCoords[0] %>" />
+          <input id="listingLat" type="hidden" name="listing[latitude]" value="<%= savedCoords[1] %>" />
+          <input id="coordsPinnedInput" type="hidden" name="listing[coordsPinned]" value="false" />
+        </div>
+
+        <div class="new-form-section" id="step-contact">
+          <div class="new-form-section-title">
+            <span>05</span>
+            <div>
+              <strong>Owner contact details</strong>
+              <small>Displayed on your stay page and guest booking receipts.</small>
+            </div>
+          </div>
+
+          <div class="new-form-grid">
+            <div class="new-field">
+              <label for="hostEmail">Owner Email Address</label>
+              <div class="input-with-prefix">
+                <i class="fa-regular fa-envelope" aria-hidden="true"></i>
+                <input
+                  id="hostEmail"
+                  type="email"
+                  name="listing[hostEmail]"
+                  class="form-control"
+                  pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$"
+                  title="Please enter a valid email address (e.g. name@example.com)"
+                  autocomplete="email"
+                  placeholder="owner@example.com"
+                  value="<%= listing.hostEmail || currUser?.email || '' %>"
+                />
+              </div>
+              <div class="invalid-feedback">Please enter a valid email address (e.g. name@example.com).</div>
+            </div>
+
+            <div class="new-field">
+              <label for="hostPhone">Owner Contact Number</label>
+              <div class="input-with-prefix">
+                <i class="fa-solid fa-phone" aria-hidden="true"></i>
+                <input
+                  id="hostPhone"
+                  type="tel"
+                  inputmode="numeric"
+                  name="listing[hostPhone]"
+                  class="form-control"
+                  minlength="10"
+                  maxlength="10"
+                  pattern="^\d{10}$"
+                  title="Enter a 10-digit contact number"
+                  autocomplete="tel-national"
+                  placeholder="10-digit mobile number"
+                  value="<%= listing.hostPhone || '' %>"
+                />
+              </div>
+              <div class="invalid-feedback">Please enter a valid 10-digit contact number.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="new-form-submit-row">
+          <a href="/listings/<%= listing._id %>" class="edit-cancel-link">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i> Cancel changes
+          </a>
+          <button class="new-listing-submit" type="submit">
+            Save changes
+            <i class="fa-solid fa-check" aria-hidden="true"></i>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <aside class="new-listing-tips">
+      <div class="price-panel new-preview-panel">
+        <div class="price-panel-top">
+          <span>Live stay preview</span>
+          <i class="fa-solid fa-eye" aria-hidden="true"></i>
+        </div>
+        <div class="new-preview-media">
+          <img
+            id="previewCoverImg"
+            src="<%= coverUrl %>"
+            data-default-src="<%= coverUrl %>"
+            alt="Cover preview"
+            <%= coverUrl ? "" : "hidden" %>
+          />
+          <div id="previewCoverPlaceholder" class="new-preview-placeholder" <%= coverUrl ? "hidden" : "" %>>
+            <i class="fa-regular fa-image" aria-hidden="true"></i>
+            <span>Cover photo appears here</span>
+          </div>
+          <span id="previewCategory" class="new-preview-badge"><%= listing.category || "Stay" %></span>
+        </div>
+        <div class="new-preview-body">
+          <h3 id="previewTitle"><%= listing.title || "Your stay title" %></h3>
+          <p id="previewLocation">
+            <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+            <span><%= [listing.location, listing.country].filter(Boolean).join(", ") || "City, Country" %></span>
+          </p>
+          <div class="new-preview-price-row">
+            <div>
+              <strong id="previewPrice">&#8377; <%= basePrice.toLocaleString("en-IN") %></strong>
+              <span> / night</span>
+            </div>
+            <small id="previewGstPrice">&#8377; <%= gstInclPrice.toLocaleString("en-IN") %> incl. GST</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="new-tips-list">
+        <div>
+          <i class="fa-solid fa-map-pin" aria-hidden="true"></i>
+          <span>
+            <strong>Fine-tune the map pin</strong>
+            <small>Drag the marker so guests see the exact neighbourhood.</small>
+          </span>
+        </div>
+        <div>
+          <i class="fa-solid fa-phone" aria-hidden="true"></i>
+          <span>
+            <strong>Direct host contact</strong>
+            <small>Add an active 10-digit phone and email for quick inquiries.</small>
+          </span>
+        </div>
+        <div>
+          <i class="fa-solid fa-door-open" aria-hidden="true"></i>
+          <span>
+            <strong>Room capacity syncs live</strong>
+            <small>Available rooms update date availability automatically.</small>
+          </span>
+        </div>
+      </div>
+    </aside>
+  </div>
+</main>
+
 <script src="/js/locationSuggestions.js"></script>
+<script src="/js/listingUploadPreview.js"></script>
+<script src="/js/editMapPicker.js"></script>

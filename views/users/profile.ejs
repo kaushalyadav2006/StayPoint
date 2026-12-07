@@ -68,7 +68,7 @@
       <div class="profile-overview-item"><span class="profile-detail-icon"><i class="fa-regular fa-user"></i></span><span><small>Username</small><strong><%= currUser.username %></strong></span></div>
       <div class="profile-overview-item"><span class="profile-detail-icon"><i class="fa-solid fa-id-badge"></i></span><span><small>Account access</small><strong><%= canHost ? 'Host & book stays' : 'Book stays' %></strong></span></div>
       <% if (canHost) { %>
-        <div class="profile-overview-item"><span class="profile-detail-icon"><i class="fa-solid fa-house-chimney-window"></i></span><span><small>Published listings</small><strong><%= listingCount %> <%= listingCount === 1 ? 'place' : 'places' %></strong></span></div>
+        <a href="/profile/listings" class="profile-overview-item profile-overview-link"><span class="profile-detail-icon"><i class="fa-solid fa-house-chimney-window"></i></span><span><small>Published listings</small><strong><%= listingCount %> <%= listingCount === 1 ? 'place' : 'places' %> <i class="fa-solid fa-arrow-right"></i></strong></span></a>
       <% } %>
       <% if (canGuest) { %>
         <a href="/listings/wishlist" class="profile-overview-item profile-overview-link"><span class="profile-detail-icon"><i class="fa-regular fa-heart"></i></span><span><small>Saved for later</small><strong>Open wishlist <i class="fa-solid fa-arrow-right"></i></strong></span></a>

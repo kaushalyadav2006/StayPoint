@@ -1,0 +1,235 @@
+<% layout("/layouts/boilerplate") %>
+
+<main class="bookings-page my-listings-page">
+  <div class="show-breadcrumb">
+    <a href="/profile"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to My profile</a>
+    <a href="/host/bookings" class="show-secondary-link my-listings-all-bookings-link">All guest bookings <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+  </div>
+
+  <header class="bookings-hero host-bookings-hero my-listings-hero">
+    <div>
+      <span class="section-kicker"><i class="fa-solid fa-house-user" aria-hidden="true"></i> Host workspace</span>
+      <h1>My listings</h1>
+      <p>Manage your published properties, nightly rates, room capacities, and incoming booking requests.</p>
+    </div>
+    <div class="my-listings-hero-actions">
+      <a href="/listings/new" class="hero-primary my-listings-add-btn">
+        <i class="fa-solid fa-plus" aria-hidden="true"></i> Add New Listing
+      </a>
+    </div>
+  </header>
+
+  <section class="my-listings-summary-strip" aria-label="Hosting summary">
+    <div class="profile-overview-item">
+      <span class="profile-detail-icon"><i class="fa-solid fa-house-chimney-window" aria-hidden="true"></i></span>
+      <span><small>Published properties</small><strong><%= hostStats.totalListings %> <%= hostStats.totalListings === 1 ? 'listing' : 'listings' %></strong></span>
+    </div>
+    <div class="profile-overview-item">
+      <span class="profile-detail-icon"><i class="fa-solid fa-clock" aria-hidden="true"></i></span>
+      <span><small>Pending requests</small><strong><%= hostStats.totalPending %> awaiting action</strong></span>
+    </div>
+    <div class="profile-overview-item">
+      <span class="profile-detail-icon"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
+      <span><small>Confirmed bookings</small><strong><%= hostStats.totalConfirmed %> confirmed</strong></span>
+    </div>
+  </section>
+
+  <% if (hostListings.length) { %>
+    <div class="bookings-heading-row">
+      <div>
+        <span class="section-kicker">Your properties</span>
+        <h2><%= hostListings.length %> <%= hostListings.length === 1 ? 'stay' : 'stays' %> listed</h2>
+      </div>
+      <a href="/listings/new" class="wishlist-explore-link">+ Add New Listing <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+    </div>
+
+    <div class="my-listings-list">
+      <% hostListings.forEach((listing) => { %>
+        <%
+          const thumbUrl = listing.images?.[0]?.url || listing.image?.url || '';
+          const nightlyPrice = Number(listing.price || 0);
+          const panelId = `requests-panel-${listing._id}`;
+        %>
+        <article class="my-listing-card" id="listing-card-<%= listing._id %>">
+          <div class="my-listing-card-main">
+            <div class="my-listing-media">
+              <% if (thumbUrl) { %>
+                <img src="<%= thumbUrl %>" alt="<%= listing.title %>" class="booking-history-image my-listing-thumb">
+              <% } else { %>
+                <div class="my-listing-thumb my-listing-thumb-fallback" aria-hidden="true"><i class="fa-regular fa-image"></i></div>
+              <% } %>
+              <% if (listing.category) { %>
+                <span class="my-listing-category-pill"><%= listing.category %></span>
+              <% } %>
+            </div>
+
+            <div class="my-listing-body">
+              <div class="my-listing-title-row">
+                <div>
+                  <h2><a href="/listings/<%= listing._id %>"><%= listing.title %></a></h2>
+                  <p class="booking-history-location">
+                    <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+                    <%= listing.location %>, <%= listing.country %>
+                  </p>
+                </div>
+                <div class="my-listing-badges">
+                  <span class="my-listing-stat-badge <%= listing.pendingCount > 0 ? 'is-pending' : '' %>">
+                    <i class="fa-solid fa-clock" aria-hidden="true"></i>
+                    <%= listing.pendingCount %> Pending
+                  </span>
+                  <span class="my-listing-stat-badge <%= listing.confirmedCount > 0 ? 'is-confirmed' : '' %>">
+                    <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+                    <%= listing.confirmedCount %> Confirmed
+                  </span>
+                </div>
+              </div>
+
+              <div class="my-listing-specs-row">
+                <div class="my-listing-spec-item">
+                  <small>Price per night</small>
+                  <div class="my-listing-price-display">
+                    <strong>&#8377; <%= nightlyPrice.toLocaleString('en-IN') %></strong>
+                    <button
+                      type="button"
+                      class="quick-price-toggle"
+                      data-price-toggle="price-form-<%= listing._id %>"
+                      aria-expanded="false"
+                      aria-controls="price-form-<%= listing._id %>"
+                      title="Quick edit nightly price"
+                    >
+                      <i class="fa-solid fa-pen" aria-hidden="true"></i> Quick edit
+                    </button>
+                  </div>
+                  <form
+                    id="price-form-<%= listing._id %>"
+                    class="quick-price-form"
+                    method="POST"
+                    action="/profile/listings/<%= listing._id %>/price"
+                    hidden
+                  >
+                    <input
+                      type="number"
+                      name="price"
+                      min="1"
+                      step="1"
+                      value="<%= nightlyPrice %>"
+                      required
+                      aria-label="Updated nightly price for <%= listing.title %>"
+                    >
+                    <button type="submit" class="quick-price-save-btn">Save</button>
+                  </form>
+                </div>
+
+                <div class="my-listing-spec-item">
+                  <small>Room capacity</small>
+                  <strong><%= listing.totalRooms %> <%= listing.totalRooms === 1 ? 'room' : 'rooms' %></strong>
+                </div>
+
+                <div class="my-listing-spec-item">
+                  <small>Total bookings</small>
+                  <strong><%= listing.totalBookingsCount %> <%= listing.totalBookingsCount === 1 ? 'booking' : 'bookings' %></strong>
+                </div>
+              </div>
+
+              <div class="my-listing-actions">
+                <a href="/listings/<%= listing._id %>" class="my-listing-btn">
+                  <i class="fa-regular fa-eye" aria-hidden="true"></i> View
+                </a>
+                <a href="/listings/<%= listing._id %>/edit" class="my-listing-btn">
+                  <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Edit
+                </a>
+                <button
+                  type="button"
+                  class="my-listing-btn is-requests <%= listing.pendingCount > 0 ? 'has-pending' : '' %>"
+                  data-requests-toggle="<%= panelId %>"
+                  aria-expanded="false"
+                  aria-controls="<%= panelId %>"
+                >
+                  <i class="fa-solid fa-calendar-check" aria-hidden="true"></i>
+                  Manage Requests
+                  <% if (listing.totalBookingsCount > 0) { %>
+                    <span class="requests-pill-count"><%= listing.pendingCount > 0 ? listing.pendingCount : listing.totalBookingsCount %></span>
+                  <% } %>
+                </button>
+                <form
+                  method="POST"
+                  action="/listings/<%= listing._id %>?_method=DELETE"
+                  onsubmit="return confirm('Are you sure you want to delete this listing? Any active bookings on it will be cancelled.');"
+                >
+                  <input type="hidden" name="redirectTo" value="/profile/listings">
+                  <button type="submit" class="my-listing-btn is-danger">
+                    <i class="fa-regular fa-trash-can" aria-hidden="true"></i> Delete
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <section id="<%= panelId %>" class="my-listing-requests-panel" hidden>
+            <div class="my-listing-requests-header">
+              <div>
+                <strong>Booking requests for <%= listing.title %></strong>
+                <small><%= listing.pendingCount %> pending &middot; <%= listing.confirmedCount %> confirmed</small>
+              </div>
+              <a href="/host/bookings?listing=<%= listing._id %>" class="show-secondary-link">
+                Open in Guest bookings <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+              </a>
+            </div>
+
+            <% if (listing.bookings.length) { %>
+              <div class="my-listing-requests-list">
+                <% listing.bookings.forEach((booking) => { %>
+                  <% const bStatus = booking.status || 'pending'; %>
+                  <div class="my-listing-request-row">
+                    <div class="my-listing-request-info">
+                      <div class="my-listing-request-top">
+                        <span class="booking-status booking-status-<%= bStatus %>">
+                          <%= bStatus === 'confirmed' ? 'Confirmed' : bStatus === 'declined' ? 'Declined' : bStatus === 'cancelled' ? 'Cancelled' : 'Pending confirmation' %>
+                        </span>
+                        <span class="booking-created">
+                          <%= new Date(booking.checkIn).toLocaleDateString('en-IN', { timeZone: 'UTC' }) %> &rarr; <%= new Date(booking.checkOut).toLocaleDateString('en-IN', { timeZone: 'UTC' }) %>
+                          &middot; <%= booking.guests %> <%= booking.guests === 1 ? 'guest' : 'guests' %>
+                          &middot; &#8377; <%= Number(booking.totalAmount).toLocaleString('en-IN') %>
+                        </span>
+                      </div>
+                      <p class="my-listing-request-guest">
+                        <strong><%= booking.guestName %></strong> &middot; <%= booking.guestEmail %> &middot; <%= booking.guestPhone %>
+                      </p>
+                    </div>
+
+                    <div class="my-listing-request-actions">
+                      <% if (bStatus === 'pending' || bStatus === 'requested') { %>
+                        <form method="POST" action="/host/bookings/<%= booking._id %>/confirm">
+                          <input type="hidden" name="redirectTo" value="/profile/listings#<%= panelId %>">
+                          <button type="submit" class="confirm-booking-btn">
+                            <i class="fa-solid fa-check" aria-hidden="true"></i> Approve
+                          </button>
+                        </form>
+                        <form method="POST" action="/host/bookings/<%= booking._id %>/decline">
+                          <input type="hidden" name="redirectTo" value="/profile/listings#<%= panelId %>">
+                          <button type="submit" class="decline-booking-btn">Reject</button>
+                        </form>
+                      <% } %>
+                      <a href="/bookings/<%= booking._id %>" class="my-listing-btn is-sm">Details</a>
+                    </div>
+                  </div>
+                <% }) %>
+              </div>
+            <% } else { %>
+              <p class="my-listing-requests-empty">No booking requests for this property yet.</p>
+            <% } %>
+          </section>
+        </article>
+      <% }) %>
+    </div>
+  <% } else { %>
+    <section class="bookings-empty">
+      <div class="bookings-empty-icon"><i class="fa-solid fa-house-chimney-window" aria-hidden="true"></i></div>
+      <h2>No listings published yet</h2>
+      <p>Share your first stay on StayPoint so travellers can discover and book it.</p>
+      <a href="/listings/new" class="hero-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add New Listing</a>
+    </section>
+  <% } %>
+</main>
+
+<script src="/js/myListings.js"></script>

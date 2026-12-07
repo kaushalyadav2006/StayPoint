@@ -150,9 +150,16 @@ function renderSelectedPhotos({ restoreFocusTo = null, focusThumbIndex = null } 
     if (uploadTitle) uploadTitle.textContent = "Choose your best photos";
     if (uploadSubtitle) uploadSubtitle.textContent = "JPG or PNG · Select multiple files";
     if (previewCoverImg && previewCoverPlaceholder) {
-      previewCoverImg.hidden = true;
-      previewCoverImg.src = "";
-      previewCoverPlaceholder.hidden = false;
+      const defaultCoverUrl = previewCoverImg.dataset.defaultSrc || "";
+      if (defaultCoverUrl) {
+        previewCoverImg.src = defaultCoverUrl;
+        previewCoverImg.hidden = false;
+        previewCoverPlaceholder.hidden = true;
+      } else {
+        previewCoverImg.hidden = true;
+        previewCoverImg.src = "";
+        previewCoverPlaceholder.hidden = false;
+      }
     }
     if (restoreFocusTo === "input") {
       imagesInput?.focus();

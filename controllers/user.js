@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const User = require("../models/user");
 const Listing = require("../models/listing");
 const Booking = require("../models/booking.js");
@@ -133,6 +134,81 @@ module.exports.removeProfilePicture = async (req, res) => {
 
   req.flash("success", "Your profile picture was removed.");
   res.redirect("/profile");
+};
+
+module.exports.renderMyListings = async (req, res) => {
+  const listings = await Listing.find({ owner: req.user._id })
+    .sort({ _id: -1 })
+    .lean();
+
+  const listingIds = listings.map((listing) => listing._id);
+  const bookings = listingIds.length
+    ? await Booking.find({ listing: { $in: listingIds } })
+        .populate("guest", "username email")
+        .sort({ createdAt: -1 })
+        .lean()
+    : [];
+
+  const bookingsByListing = new Map();
+  for (const booking of bookings) {
+    const key = String(booking.listing);
+    if (!bookingsByListing.has(key)) bookingsByListing.set(key, []);
+    bookingsByListing.get(key).push(booking);
+  }
+
+  let totalPending = 0;
+  let totalConfirmed = 0;
+
+  const hostListings = listings.map((listing) => {
+    const itemBookings = bookingsByListing.get(String(listing._id)) || [];
+    const pendingBookings = itemBookings.filter(
+      (b) => (b.status || "pending") === "pending" || b.status === "requested",
+    );
+    const confirmedBookings = itemBookings.filter(
+      (b) => b.status === "confirmed",
+    );
+    totalPending += pendingBookings.length;
+    totalConfirmed += confirmedBookings.length;
+
+    const orderedBookings = [
+      ...pendingBookings,
+      ...itemBookings.filter(
+        (b) => (b.status || "pending") !== "pending" && b.status !== "requested",
+      ),
+    ];
+
+    return {
+      ...listing,
+      totalRooms: Math.max(1, Math.floor(Number(listing.totalRooms) || 1)),
+      pendingCount: pendingBookings.length,
+      confirmedCount: confirmedBookings.length,
+      totalBookingsCount: itemBookings.length,
+      bookings: orderedBookings,
+    };
+  });
+
+  res.render("users/my-listings.ejs", {
+    hostListings,
+    hostStats: {
+      totalListings: hostListings.length,
+      totalPending,
+      totalConfirmed,
+    },
+  });
+};
+
+module.exports.updateListingQuickPrice = async (req, res) => {
+  const { id } = req.params;
+  const nextPrice = Number(req.body?.price);
+
+  if (!Number.isFinite(nextPrice) || nextPrice < 1) {
+    req.flash("error", "Please enter a valid nightly price of at least ₹1.");
+    return res.redirect("/profile/listings");
+  }
+
+  await Listing.findByIdAndUpdate(id, { price: Math.round(nextPrice) });
+  req.flash("success", "Nightly price updated.");
+  res.redirect("/profile/listings");
 };
 
 module.exports.renderBookings = async (req, res) => {

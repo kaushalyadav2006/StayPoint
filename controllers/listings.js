@@ -149,6 +149,10 @@ function formatMapboxSuggestion(feature) {
     subtitle: subtitle || country,
     country,
     countryCode,
+    coordinates:
+      Array.isArray(feature?.center) && feature.center.length === 2
+        ? feature.center
+        : null,
   };
 }
 
@@ -324,6 +328,43 @@ module.exports.showListing = async (req, res) => {
   });
 };
 
+function parseSubmittedCoordinates(bodyListing) {
+  const rawLng = bodyListing?.longitude;
+  const rawLat = bodyListing?.latitude;
+  const lng = rawLng !== undefined && rawLng !== "" ? Number(rawLng) : NaN;
+  const lat = rawLat !== undefined && rawLat !== "" ? Number(rawLat) : NaN;
+  if (
+    !Number.isFinite(lng) ||
+    !Number.isFinite(lat) ||
+    lng < -180 ||
+    lng > 180 ||
+    lat < -90 ||
+    lat > 90
+  ) {
+    return null;
+  }
+  return [Number(lng.toFixed(6)), Number(lat.toFixed(6))];
+}
+
+function buildSanitizedListingFields(bodyListing, { totalRooms, location, country }) {
+  const {
+    longitude: _lng,
+    latitude: _lat,
+    coordsPinned: _pinned,
+    ...rest
+  } = bodyListing || {};
+  return {
+    ...rest,
+    ...(location !== undefined ? { location } : {}),
+    ...(country !== undefined ? { country } : {}),
+    totalRooms,
+    hostEmail: String(bodyListing?.hostEmail || "")
+      .trim()
+      .toLowerCase(),
+    hostPhone: String(bodyListing?.hostPhone || "").trim(),
+  };
+}
+
 module.exports.createNewListing = async (req, res, next) => {
   const rawLocation = (req.body.listing?.location || "").trim();
   const rawCountry = (req.body.listing?.country || "").trim();
@@ -341,7 +382,9 @@ module.exports.createNewListing = async (req, res, next) => {
     1,
     Math.min(500, Math.floor(Number(req.body.listing?.totalRooms) || 1)),
   );
-  const listingData = { ...req.body.listing, totalRooms };
+  const listingData = buildSanitizedListingFields(req.body.listing, {
+    totalRooms,
+  });
   if (!listingData.category?.trim()) {
     listingData.category = buildDefaultCategory(listingData.title, rawLocation);
   }
@@ -350,19 +393,24 @@ module.exports.createNewListing = async (req, res, next) => {
   newListing.images = uploadedImages;
   newListing.image = uploadedImages[0];
 
-  const feature = await geocodeBestMatch({
-    location: rawLocation,
-    country: rawCountry,
-  });
-  if (!feature?.geometry?.coordinates) {
-    req.flash(
-      "error",
-      "Could not find that location on the map. Please enter a more specific location (e.g. City, State, Country).",
-    );
-    return res.redirect("/listings/new");
-  }
+  const submittedCoords = parseSubmittedCoordinates(req.body.listing);
+  if (submittedCoords && req.body.listing?.coordsPinned === "true") {
+    newListing.geometry = { type: "Point", coordinates: submittedCoords };
+  } else {
+    const feature = await geocodeBestMatch({
+      location: rawLocation,
+      country: rawCountry,
+    });
+    if (!feature?.geometry?.coordinates) {
+      req.flash(
+        "error",
+        "Could not find that location on the map. Please enter a more specific location (e.g. City, State, Country).",
+      );
+      return res.redirect("/listings/new");
+    }
 
-  newListing.geometry = feature.geometry; // from mapbox
+    newListing.geometry = feature.geometry; // from mapbox
+  }
   let savedListing = await newListing.save();
 
   console.log(savedListing);
@@ -374,7 +422,7 @@ module.exports.editListing = async (req, res) => {
   const { id } = req.params;
   if (!isValidListingIdOrRedirect(id, req, res)) return;
 
-  const listing = await Listing.findById(id);
+  const listing = await Listing.findById(id).populate("owner", "username email");
   if (!listing) {
     req.flash("error", "The listing you requested does not exist!");
     return res.redirect("/listings");
@@ -386,8 +434,23 @@ module.exports.editListing = async (req, res) => {
       : [];
   const originalImageUrl = currentImages[0]?.url || "";
 
-  // Fetch distinct categories from the database
-  const categories = await Listing.distinct("category");
+  const baseCategories = [
+    "Rooms",
+    "Iconic Cities",
+    "Mountains",
+    "Castles",
+    "Amazing Pools",
+    "Camping",
+    "Farms",
+    "Arctic",
+    "Domes",
+    "Boats",
+    "Beach",
+  ];
+  const distinctCategories = await Listing.distinct("category");
+  const categories = [
+    ...new Set([...baseCategories, ...distinctCategories.filter(Boolean)]),
+  ];
   res.render("listings/edit.ejs", { listing, originalImageUrl, categories });
 };
 
@@ -413,22 +476,37 @@ module.exports.updateListing = async (req, res) => {
       Math.floor(Number(req.body.listing?.totalRooms) || listing.totalRooms || 1),
     ),
   );
-  listing.set({
-    ...req.body.listing,
-    location: nextLocation,
-    country: nextCountry,
-    totalRooms: nextTotalRooms,
-  });
+  listing.set(
+    buildSanitizedListingFields(req.body.listing, {
+      totalRooms: nextTotalRooms,
+      location: nextLocation,
+      country: nextCountry,
+    }),
+  );
   if (!listing.category?.trim()) {
     listing.category = buildDefaultCategory(listing.title, nextLocation);
   }
 
-  // If location changed, update geometry for Mapbox
+  const submittedCoords = parseSubmittedCoordinates(req.body.listing);
+  const prevCoords = Array.isArray(listing.geometry?.coordinates)
+    ? listing.geometry.coordinates
+    : [];
+  const didCoordsChange = Boolean(
+    submittedCoords &&
+      (req.body.listing?.coordsPinned === "true" ||
+        prevCoords.length !== 2 ||
+        Math.abs(Number(prevCoords[0]) - submittedCoords[0]) > 1e-6 ||
+        Math.abs(Number(prevCoords[1]) - submittedCoords[1]) > 1e-6),
+  );
+
+  // Use pinned/updated coordinates directly when set on map; otherwise geocode updated address text.
   const didLocationChange =
     (nextLocation && nextLocation !== prevLocation) ||
     (nextCountry && nextCountry !== prevCountry);
 
-  if (nextLocation && didLocationChange) {
+  if (didCoordsChange) {
+    listing.geometry = { type: "Point", coordinates: submittedCoords };
+  } else if (nextLocation && didLocationChange) {
     const feature = await geocodeBestMatch({
       location: nextLocation,
       country: nextCountry,
@@ -466,15 +544,21 @@ module.exports.updateListing = async (req, res) => {
 
 module.exports.destoryListing = async (req, res) => {
   const { id } = req.params;
+  const fromMyListings =
+    req.body?.redirectTo === "/profile/listings" ||
+    (typeof req.get === "function" &&
+      (req.get("Referrer") || "").includes("/profile/listings"));
+  const redirectTarget = fromMyListings ? "/profile/listings" : "/listings";
+
   if (!isValidListingIdOrRedirect(id, req, res)) return;
 
   const deletedListing = await Listing.findByIdAndDelete(id);
   if (!deletedListing) {
     req.flash("error", "Listing you requested does not exist or was removed.");
-    return res.redirect("/listings");
+    return res.redirect(redirectTarget);
   }
   req.flash("success", "Listing deleted!");
-  res.redirect("/listings");
+  res.redirect(redirectTarget);
 };
 
 module.exports.index = async (req, res) => {

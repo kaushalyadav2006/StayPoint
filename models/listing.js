@@ -22,6 +22,25 @@ const listingSchema = new Schema({
     default: 1,
     min: 1,
   },
+  hostEmail: {
+    type: String,
+    trim: true,
+    lowercase: true,
+    default: "",
+    validate: {
+      validator: (v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v),
+      message: "Please enter a valid owner email address.",
+    },
+  },
+  hostPhone: {
+    type: String,
+    trim: true,
+    default: "",
+    validate: {
+      validator: (v) => !v || /^\d{10}$/.test(v),
+      message: "Owner contact number must be exactly 10 digits.",
+    },
+  },
   location: String,
   country: String,
  category: String,
@@ -50,6 +69,14 @@ const listingSchema = new Schema({
 listingSchema.post("findOneAndDelete", async (listing) => {
   if (listing) {
     await Review.deleteMany({ _id: { $in: listing.reviews } });
+    const BookingModel = mongoose.models.Booking || require("./booking.js");
+    await BookingModel.updateMany(
+      {
+        listing: listing._id,
+        status: { $in: ["pending", "requested", "confirmed"] },
+      },
+      { $set: { status: "cancelled" } },
+    );
   }
 });
 

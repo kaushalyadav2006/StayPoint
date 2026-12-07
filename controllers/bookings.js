@@ -296,15 +296,50 @@ module.exports.renderBookingPage = async (req, res) => {
 };
 
 module.exports.renderHostBookings = async (req, res) => {
-  const listings = await Listing.find({ owner: req.user._id }).select("_id");
-  const listingIds = listings.map((listing) => listing._id);
-  const bookings = await Booking.find({ listing: { $in: listingIds } })
-    .populate("listing")
-    .populate("guest")
-    .sort({ createdAt: -1 });
+  const listings = await Listing.find({ owner: req.user._id })
+    .select("_id title")
+    .lean();
+  const filterListingId = String(req.query?.listing || "").trim();
+  const selectedListing =
+    filterListingId && mongoose.isValidObjectId(filterListingId)
+      ? listings.find((l) => String(l._id) === filterListingId) || null
+      : null;
 
-  res.render("users/host-bookings.ejs", { bookings });
+  const targetIds = selectedListing
+    ? [selectedListing._id]
+    : listings.map((listing) => listing._id);
+
+  const bookings = targetIds.length
+    ? await Booking.find({ listing: { $in: targetIds } })
+        .populate("listing")
+        .populate("guest")
+        .sort({ createdAt: -1 })
+    : [];
+
+  res.render("users/host-bookings.ejs", {
+    bookings,
+    selectedListing,
+    hostListingsCount: listings.length,
+  });
 };
+
+function resolveHostBookingRedirect(req, booking) {
+  const candidate = String(req.body?.redirectTo || "").trim();
+  if (candidate === "/profile/listings") return "/profile/listings";
+  if (candidate.startsWith("/profile/listings#") && !/\s/.test(candidate)) {
+    return candidate;
+  }
+  if (candidate === "/host/bookings") return "/host/bookings";
+  if (
+    booking?.listing?._id &&
+    candidate === `/host/bookings?listing=${booking.listing._id}`
+  ) {
+    return candidate;
+  }
+  const referrer = typeof req.get === "function" ? req.get("Referrer") || "" : "";
+  if (referrer.includes("/profile/listings")) return "/profile/listings";
+  return "/host/bookings";
+}
 
 module.exports.updateBookingStatus = async (req, res) => {
   const { id } = req.params;
@@ -321,9 +356,16 @@ module.exports.updateBookingStatus = async (req, res) => {
     return res.redirect("/host/bookings");
   }
 
+  const redirectTarget = resolveHostBookingRedirect(req, booking);
+
   if (!booking.listing.owner.equals(req.user._id)) {
     req.flash("error", "You can only manage bookings for your own listings.");
-    return res.redirect("/host/bookings");
+    return res.redirect(redirectTarget);
+  }
+
+  if (booking.status === "cancelled") {
+    req.flash("error", "This booking was already cancelled by the guest.");
+    return res.redirect(redirectTarget);
   }
 
   if (status === "confirmed") {
@@ -349,7 +391,7 @@ module.exports.updateBookingStatus = async (req, res) => {
         "error",
         "Cannot confirm: all rooms are already confirmed for these dates.",
       );
-      return res.redirect("/host/bookings");
+      return res.redirect(redirectTarget);
     }
   }
 
@@ -362,7 +404,7 @@ module.exports.updateBookingStatus = async (req, res) => {
     "success",
     `Booking ${status === "confirmed" ? "confirmed" : "declined"}.`,
   );
-  res.redirect("/host/bookings");
+  res.redirect(redirectTarget);
 };
 
 module.exports.createBooking = async (req, res) => {

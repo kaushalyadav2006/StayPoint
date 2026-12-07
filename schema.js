@@ -1,6 +1,9 @@
 const Joi = require("joi");
 const review = require("./models/review");
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const PHONE_10_DIGIT_REGEX = /^\d{10}$/;
+
 module.exports.listingSchema = Joi.object({
   listing: Joi.object({
     title: Joi.string().required(),
@@ -9,6 +12,35 @@ module.exports.listingSchema = Joi.object({
     country: Joi.string().required(),
     price: Joi.number().required().min(0),
     totalRooms: Joi.number().integer().min(1).max(500).empty("").default(1),
+    hostEmail: Joi.string()
+      .trim()
+      .lowercase()
+      .allow("", null)
+      .custom((value, helpers) => {
+        if (!value) return "";
+        if (!EMAIL_REGEX.test(value)) return helpers.error("string.email");
+        return value;
+      })
+      .messages({
+        "string.email":
+          "Please enter a valid owner email address (e.g. name@example.com).",
+      }),
+    hostPhone: Joi.string()
+      .trim()
+      .allow("", null)
+      .custom((value, helpers) => {
+        if (!value) return "";
+        if (!PHONE_10_DIGIT_REGEX.test(value))
+          return helpers.error("string.pattern.base");
+        return value;
+      })
+      .messages({
+        "string.pattern.base":
+          "Owner contact number must be exactly 10 digits.",
+      }),
+    longitude: Joi.number().min(-180).max(180).empty("").optional(),
+    latitude: Joi.number().min(-90).max(90).empty("").optional(),
+    coordsPinned: Joi.string().valid("true", "false", "").optional(),
     image: Joi.string().allow("", null),
     category: Joi.string().allow("", null),
   }).required(),
@@ -20,9 +52,6 @@ module.exports.reviewSchema = Joi.object({
     comment: Joi.string().required(),
   }).required(),
 });
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const PHONE_10_DIGIT_REGEX = /^\d{10}$/;
 
 module.exports.EMAIL_REGEX = EMAIL_REGEX;
 module.exports.PHONE_10_DIGIT_REGEX = PHONE_10_DIGIT_REGEX;

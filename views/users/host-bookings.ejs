@@ -10,10 +10,23 @@
     <div class="bookings-hero-icon"><i class="fa-solid fa-calendar-check"></i></div>
   </header>
 
+  <% const filteredListing = typeof selectedListing !== 'undefined' ? selectedListing : null; %>
+  <% const redirectBackTo = filteredListing ? `/host/bookings?listing=${filteredListing._id}` : '/host/bookings'; %>
+
+  <% if (filteredListing) { %>
+    <div class="host-filter-banner">
+      <span><i class="fa-solid fa-filter" aria-hidden="true"></i> Showing requests for <strong><%= filteredListing.title %></strong></span>
+      <div class="host-filter-banner-links">
+        <a href="/host/bookings">Show all bookings</a>
+        <a href="/profile/listings">Back to My listings</a>
+      </div>
+    </div>
+  <% } %>
+
   <% if (bookings.length) { %>
     <div class="bookings-heading-row">
       <div><span class="section-kicker">Incoming requests</span><h2><%= bookings.length %> <%= bookings.length === 1 ? 'request' : 'requests' %></h2></div>
-      <a href="/listings/new" class="wishlist-explore-link">Add another stay <i class="fa-solid fa-arrow-right"></i></a>
+      <a href="/profile/listings" class="wishlist-explore-link">Manage My listings <i class="fa-solid fa-arrow-right"></i></a>
     </div>
 
     <div class="bookings-list">
@@ -32,7 +45,7 @@
                 <div><small>Total</small><strong>&#8377; <%= booking.totalAmount.toLocaleString('en-IN') %></strong></div>
               </div>
               <% if ((booking.status || 'pending') === 'pending') { %>
-                <div class="host-booking-actions"><form method="POST" action="/host/bookings/<%= booking._id %>/confirm"><button type="submit" class="confirm-booking-btn"><i class="fa-solid fa-check"></i> Confirm booking</button></form><form method="POST" action="/host/bookings/<%= booking._id %>/decline"><button type="submit" class="decline-booking-btn">Decline</button></form></div>
+                <div class="host-booking-actions"><form method="POST" action="/host/bookings/<%= booking._id %>/confirm"><input type="hidden" name="redirectTo" value="<%= redirectBackTo %>"><button type="submit" class="confirm-booking-btn"><i class="fa-solid fa-check"></i> Confirm booking</button></form><form method="POST" action="/host/bookings/<%= booking._id %>/decline"><input type="hidden" name="redirectTo" value="<%= redirectBackTo %>"><button type="submit" class="decline-booking-btn">Decline</button></form></div>
               <% } %>
             </div>
           <% } %>

@@ -285,6 +285,12 @@
       }
       closeMenu();
       onSelect?.(item);
+      input.dispatchEvent(
+        new CustomEvent("staypoint:suggest-select", {
+          bubbles: true,
+          detail: item,
+        }),
+      );
       input.dataset.suppressSuggest = "1";
       input.dispatchEvent(new Event("input", { bubbles: true }));
     }

@@ -38,6 +38,16 @@ listing.images?.length ? listing.images : (listing.image?.url ? [listing.image]
           <i class="fa-solid fa-user"></i> Hosted by
           <strong><%= listing.owner?.username || 'StayPoint host' %></strong>
         </p>
+        <% if (listing.hostPhone || listing.hostEmail) { %>
+          <div class="show-owner-contacts">
+            <% if (listing.hostPhone) { %>
+              <a href="tel:<%= listing.hostPhone %>" class="show-owner-contact-pill"><i class="fa-solid fa-phone" aria-hidden="true"></i> <%= listing.hostPhone %></a>
+            <% } %>
+            <% if (listing.hostEmail) { %>
+              <a href="mailto:<%= listing.hostEmail %>" class="show-owner-contact-pill"><i class="fa-regular fa-envelope" aria-hidden="true"></i> <%= listing.hostEmail %></a>
+            <% } %>
+          </div>
+        <% } %>
       </div>
       <div class="booking-price-summary">
         <div>

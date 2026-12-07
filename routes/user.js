@@ -8,6 +8,7 @@ const {
   isloggedIn,
   isHost,
   isGuest,
+  isOwner,
 } = require("../middleware.js");
 const userController = require("../controllers/user.js");
 const bookingController = require("../controllers/bookings.js");
@@ -36,6 +37,17 @@ router
 
 router.get("/logout", userController.logout);
 router.get("/profile", isloggedIn, wrapAsyc(userController.renderProfile));
+router.get(
+  "/profile/listings",
+  isHost,
+  wrapAsyc(userController.renderMyListings),
+);
+router.post(
+  "/profile/listings/:id/price",
+  isHost,
+  isOwner,
+  wrapAsyc(userController.updateListingQuickPrice),
+);
 router
   .route("/profile/avatar")
   .post(

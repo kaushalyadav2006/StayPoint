@@ -265,6 +265,53 @@
                 Enter at least 1 room or unit.
               </div>
             </div>
+            <div class="new-field">
+              <label for="hostEmail"
+                >Owner Contact Email
+                <span class="optional-label">Optional</span></label
+              >
+              <div class="input-with-prefix">
+                <i class="fa-regular fa-envelope" aria-hidden="true"></i>
+                <input
+                  id="hostEmail"
+                  type="email"
+                  name="listing[hostEmail]"
+                  class="form-control"
+                  pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$"
+                  title="Please enter a valid email address (e.g. name@example.com)"
+                  autocomplete="email"
+                  value="<%= currUser?.email || '' %>"
+                  placeholder="owner@example.com"
+                />
+              </div>
+              <div class="invalid-feedback">
+                Enter a valid email address (e.g. name@example.com).
+              </div>
+            </div>
+            <div class="new-field">
+              <label for="hostPhone"
+                >Owner Contact Number
+                <span class="optional-label">Optional</span></label
+              >
+              <div class="input-with-prefix">
+                <i class="fa-solid fa-phone" aria-hidden="true"></i>
+                <input
+                  id="hostPhone"
+                  type="tel"
+                  inputmode="numeric"
+                  minlength="10"
+                  maxlength="10"
+                  pattern="^\d{10}$"
+                  name="listing[hostPhone]"
+                  class="form-control"
+                  autocomplete="tel-national"
+                  placeholder="10-digit mobile number"
+                />
+              </div>
+              <div class="invalid-feedback">
+                Enter a valid 10-digit contact number.
+              </div>
+            </div>
           </div>
           <div
             id="suggestLiveStatus"
@@ -345,3 +392,4 @@
 </main>
 <script src="/js/locationSuggestions.js"></script>
 <script src="/js/listingUploadPreview.js"></script>
+<script src="/js/editMapPicker.js"></script>
