@@ -1,10 +1,16 @@
 const mongoose = require("mongoose");
 const Schema = mongoose.Schema;
 const passportLocalMongoose = require("passport-local-mongoose").default;
+
+function escapeRegex(value) {
+    return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 const userSchema = new Schema({
     email: {
         type: String,
         required: true,
+        unique: true,
         trim: true,
         lowercase: true,
     },
@@ -30,7 +36,24 @@ userSchema.pre("validate", function normalizeLegacyRole() {
     }
 });
 
-// apply plugin correctly
-userSchema.plugin(passportLocalMongoose);
+// Support signing in with either registered email (case-insensitive) or username.
+userSchema.plugin(passportLocalMongoose, {
+    usernameQueryFields: ["email"],
+    findByUsername: (model, queryParameters) => {
+        const normalizedOr = (queryParameters.$or || []).map((param) => {
+            if (typeof param.email === "string") {
+                const cleanEmail = param.email.trim();
+                return { email: new RegExp(`^${escapeRegex(cleanEmail)}$`, "i") };
+            }
+            return param;
+        });
+        return model.findOne({ $or: normalizedOr });
+    },
+    errorMessages: {
+        IncorrectPasswordError: "Incorrect email, username, or password.",
+        IncorrectUsernameError: "Incorrect email, username, or password.",
+        UserExistsError: "A user with that username is already registered.",
+    },
+});
 
 module.exports = mongoose.model("User", userSchema);

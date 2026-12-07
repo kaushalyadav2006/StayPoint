@@ -4,6 +4,10 @@ const Booking = require("../models/booking.js");
 const { cloudinary } = require("../cloudConfig.js");
 const { EMAIL_REGEX } = require("../schema.js");
 
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 module.exports.renderSignUpform = (req, res) => {
   res.render("users/signup");
 };
@@ -11,7 +15,14 @@ module.exports.renderSignUpform = (req, res) => {
 module.exports.signUp = async (req, res, next) => {
   try {
     const { username, email, password, role } = req.body;
+    const cleanUsername = String(username || "").trim();
     const cleanEmail = String(email || "").trim().toLowerCase();
+
+    if (!cleanUsername) {
+      req.flash("error", "Please choose a username.");
+      return res.redirect("/signup");
+    }
+
     if (!EMAIL_REGEX.test(cleanEmail)) {
       req.flash(
         "error",
@@ -20,10 +31,18 @@ module.exports.signUp = async (req, res, next) => {
       return res.redirect("/signup");
     }
 
+    const existingEmailUser = await User.findOne({
+      email: new RegExp(`^${escapeRegex(cleanEmail)}$`, "i"),
+    });
+    if (existingEmailUser) {
+      req.flash("error", "Email already registered. Please log in.");
+      return res.redirect("/signup");
+    }
+
     const allowedRoles = ["guest", "host"];
     const newUser = new User({
       email: cleanEmail,
-      username: String(username || "").trim(),
+      username: cleanUsername,
       role: allowedRoles.includes(role) ? role : "guest",
     });
     const registeredUser = await User.register(newUser, password);
@@ -35,9 +54,29 @@ module.exports.signUp = async (req, res, next) => {
       res.redirect("/listings");
     });
   } catch (err) {
-    req.flash("error", err.message);
+    const isDuplicateKey = err?.code === 11000;
+    const isDuplicateEmail =
+      isDuplicateKey &&
+      (err?.keyPattern?.email || /\bemail\b/i.test(err?.message || ""));
+    if (isDuplicateEmail) {
+      req.flash("error", "Email already registered. Please log in.");
+    } else if (isDuplicateKey) {
+      req.flash("error", "A user with that username is already registered.");
+    } else {
+      req.flash("error", err.message);
+    }
     res.redirect("/signup");
   }
+};
+
+module.exports.normalizeLoginInput = (req, res, next) => {
+  if (req.body) {
+    const rawIdentifier = req.body.username ?? req.body.email;
+    if (typeof rawIdentifier === "string") {
+      req.body.username = rawIdentifier.trim();
+    }
+  }
+  next();
 };
 
 module.exports.renderLoginForm = (req, res) => {

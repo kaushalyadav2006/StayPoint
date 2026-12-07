@@ -3,7 +3,12 @@ const passport = require("passport");
 const router = express.Router();
 const User = require("../models/user");
 const wrapAsyc = require("../utils/wrapAsyc");
-const { saveRedirectUrl, isloggedIn, isHost, isGuest } = require("../middleware.js");
+const {
+  saveRedirectUrl,
+  isloggedIn,
+  isHost,
+  isGuest,
+} = require("../middleware.js");
 const userController = require("../controllers/user.js");
 const bookingController = require("../controllers/bookings.js");
 const multer = require("multer");
@@ -18,8 +23,10 @@ router
 router
   .route("/login")
   .get(userController.renderLoginForm)
-  .post(//passport provide an authentcate() function, which is used as route middlewares to authenticate request
+  .post(
+    //passport provide an authentcate() function, which is used as route middlewares to authenticate request
     saveRedirectUrl,
+    userController.normalizeLoginInput,
     passport.authenticate("local", {
       failureRedirect: "/login",
       failureFlash: true,
@@ -38,8 +45,20 @@ router
   )
   .delete(isloggedIn, wrapAsyc(userController.removeProfilePicture));
 router.get("/bookings", isGuest, wrapAsyc(userController.renderBookings));
-router.get("/host/bookings", isHost, wrapAsyc(bookingController.renderHostBookings));
-router.post("/host/bookings/:id/confirm", isHost, wrapAsyc(bookingController.updateBookingStatus));
-router.post("/host/bookings/:id/decline", isHost, wrapAsyc(bookingController.updateBookingStatus));
+router.get(
+  "/host/bookings",
+  isHost,
+  wrapAsyc(bookingController.renderHostBookings),
+);
+router.post(
+  "/host/bookings/:id/confirm",
+  isHost,
+  wrapAsyc(bookingController.updateBookingStatus),
+);
+router.post(
+  "/host/bookings/:id/decline",
+  isHost,
+  wrapAsyc(bookingController.updateBookingStatus),
+);
 
 module.exports = router;
