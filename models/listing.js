@@ -17,6 +17,11 @@ const listingSchema = new Schema({
     },
   ],
   price: Number,
+  totalRooms: {
+    type: Number,
+    default: 1,
+    min: 1,
+  },
   location: String,
   country: String,
  category: String,

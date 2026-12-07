@@ -3,6 +3,7 @@ const Listing = require("../models/listing");
 const Booking = require("../models/booking.js");
 const { cloudinary } = require("../cloudConfig.js");
 const { EMAIL_REGEX } = require("../schema.js");
+const { canGuestCancelBooking } = require("./bookings.js");
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -138,7 +139,7 @@ module.exports.renderBookings = async (req, res) => {
   const bookings = await Booking.find({ guest: req.user._id })
     .populate("listing")
     .sort({ createdAt: -1 });
-  res.render("users/bookings.ejs", { bookings });
+  res.render("users/bookings.ejs", { bookings, canGuestCancelBooking });
 };
 
 module.exports.afterLoginMsg = async (req, res) => {

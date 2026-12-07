@@ -50,6 +50,10 @@ router.get(
   isGuest,
   wrapAsyc(bookingController.renderBookingDetails),
 );
+router
+  .route("/bookings/:id/cancel")
+  .post(isGuest, wrapAsyc(bookingController.cancelBooking))
+  .patch(isGuest, wrapAsyc(bookingController.cancelBooking));
 router.get(
   "/host/bookings",
   isHost,

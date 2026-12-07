@@ -3327,6 +3327,90 @@ html.dark-mode .flash-wishlist .flash-close {
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
+.booked-date-pill.is-sold-out {
+  border-color: #f3c4cb;
+  background: #fff4f5;
+}
+.booked-date-pill.is-sold-out small {
+  color: #b42338;
+}
+.booked-date-pill.is-partial {
+  border-color: #cde6da;
+  background: #f2fbf7;
+}
+.booked-date-pill.is-partial small {
+  color: #167a56;
+}
+.booking-rooms-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.7rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #d9ece4;
+  border-radius: 0.72rem;
+  color: #166549;
+  background: #f2fbf7;
+  font-size: 0.64rem;
+}
+.booking-rooms-badge i {
+  color: #18825c;
+}
+.show-user-booking-card {
+  margin-bottom: 0.8rem;
+  padding: 0.8rem 0.85rem;
+  border: 1px solid #e7ddd7;
+  border-radius: 0.9rem;
+  background: #fcf9f7;
+}
+.show-user-booking-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.show-user-booking-head h3 {
+  margin: 0.14rem 0 0;
+  color: #302927;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+.show-user-booking-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem 0.75rem;
+  margin: 0.65rem 0;
+  padding: 0.55rem 0;
+  border-top: 1px solid #efe4de;
+  border-bottom: 1px solid #efe4de;
+}
+.show-user-booking-dates div {
+  display: grid;
+  gap: 0.12rem;
+}
+.show-user-booking-dates small {
+  color: #988b86;
+  font-size: 0.56rem;
+}
+.show-user-booking-dates strong {
+  color: #443a37;
+  font-size: 0.66rem;
+}
+.show-user-booking-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+.show-user-booking-actions .show-secondary-link {
+  width: auto;
+  margin-top: 0;
+  font-size: 0.62rem;
+}
+.show-user-booking-actions form {
+  margin: 0;
+}
 .booking-conflict-alert {
   display: flex;
   align-items: flex-start;
@@ -3926,6 +4010,36 @@ html.dark-mode .booked-date-pill {
 }
 html.dark-mode .booked-date-pill small {
   color: #ffb2ae;
+}
+html.dark-mode .booked-date-pill.is-sold-out {
+  border-color: #703239;
+  background: #362023;
+}
+html.dark-mode .booked-date-pill.is-sold-out small {
+  color: #fca5a5;
+}
+html.dark-mode .booked-date-pill.is-partial {
+  border-color: #2b5947;
+  background: #1c2e27;
+}
+html.dark-mode .booked-date-pill.is-partial small {
+  color: #7ee0ba;
+}
+html.dark-mode .booking-rooms-badge {
+  border-color: #295443;
+  color: #8ee6c2;
+  background: #1a2d25;
+}
+html.dark-mode .show-user-booking-card {
+  border-color: #433938;
+  background: #272222;
+}
+html.dark-mode .show-user-booking-head h3,
+html.dark-mode .show-user-booking-dates strong {
+  color: #f1ece9;
+}
+html.dark-mode .show-user-booking-dates {
+  border-color: #433938;
 }
 html.dark-mode .booking-conflict-alert {
   border-color: #7f2929;
@@ -4628,6 +4742,70 @@ html.dark-mode .bookings-hero {
 .booking-status-cancelled {
   color: #bd4b58;
 }
+.booking-history-card.is-cancelled {
+  border-color: #f0dfe1;
+  background: #fffcfc;
+}
+.booking-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  margin-top: 0.8rem;
+}
+.booking-card-actions form {
+  margin: 0;
+}
+.booking-card-details-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #5d514d;
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.booking-card-details-link:hover {
+  color: #ff385c;
+}
+.cancel-booking-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.44rem 0.72rem;
+  border: 1px solid #f1c6cc;
+  border-radius: 0.55rem;
+  color: #b42338;
+  background: #fff1f2;
+  font: inherit;
+  font-size: 0.62rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.cancel-booking-btn:hover {
+  border-color: #dc2626;
+  color: #fff;
+  background: #dc2626;
+}
+html.dark-mode .booking-history-card.is-cancelled {
+  border-color: #543439;
+  background: #231b1c;
+}
+html.dark-mode .booking-card-details-link {
+  color: #d6ccc8;
+}
+html.dark-mode .cancel-booking-btn {
+  border-color: #703239;
+  color: #fecaca;
+  background: #3a1f23;
+}
+html.dark-mode .cancel-booking-btn:hover {
+  border-color: #dc2626;
+  color: #fff;
+  background: #dc2626;
+}
 .host-booking-actions {
   display: flex;
   align-items: center;
@@ -4980,9 +5158,21 @@ html.dark-mode .booking-listing-copy .listing-badge {
   word-break: break-word;
 }
 .booking-detail-footer-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
   margin-top: 1.15rem;
   padding-top: 1rem;
   border-top: 1px solid #f0e6e1;
+}
+.booking-detail-footer-links .show-secondary-link {
+  width: auto;
+  margin-top: 0;
+}
+.booking-detail-footer-links form {
+  margin: 0;
 }
 html.dark-mode .booking-detail-status-banner {
   border-color: #4a3c3c;
@@ -5451,8 +5641,12 @@ html.dark-mode .required-star {
 .new-form-grid-three {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+.new-form-grid-details {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .new-form-grid-title .new-field,
-.new-form-grid-three .new-field {
+.new-form-grid-three .new-field,
+.new-form-grid-details .new-field {
   margin-bottom: 0;
 }
 .input-with-prefix {
@@ -6037,15 +6231,18 @@ html.dark-mode .new-preview-placeholder {
 @media (max-width: 767.98px) {
   .new-form-grid,
   .new-form-grid-title,
-  .new-form-grid-three {
+  .new-form-grid-three,
+  .new-form-grid-details {
     grid-template-columns: 1fr;
   }
   .new-form-grid-title .new-field,
-  .new-form-grid-three .new-field {
+  .new-form-grid-three .new-field,
+  .new-form-grid-details .new-field {
     margin-bottom: 0.5rem;
   }
   .new-form-grid-title .new-field:last-child,
-  .new-form-grid-three .new-field:last-child {
+  .new-form-grid-three .new-field:last-child,
+  .new-form-grid-details .new-field:last-child {
     margin-bottom: 0;
   }
   .profile-overview-grid {

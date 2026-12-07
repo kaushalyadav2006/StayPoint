@@ -3,8 +3,10 @@ const mongoose = require("mongoose");
 const mbxGeocoding = require("@mapbox/mapbox-sdk/services/geocoding");
 const { isHostUser } = require("../middleware.js");
 const {
-  getUpcomingBookedRanges,
+  getListingAvailability,
   getUserUpcomingBookedRanges,
+  getUserActiveBookingForListing,
+  canGuestCancelBooking,
 } = require("./bookings.js");
 const mapToken = process.env.MAP_TOKEN;
 const geocodingClient = mbxGeocoding({ accessToken: mapToken });
@@ -302,16 +304,23 @@ module.exports.showListing = async (req, res) => {
     req.flash("error", "Listing you requested does not exist or was removed.");
     return res.redirect("/listings");
   }
-  const [bookedRanges, userBookedRanges] = await Promise.all([
-    getUpcomingBookedRanges(listing._id),
+  const [availability, userBookedRanges, userListingBooking] = await Promise.all([
+    getListingAvailability(listing._id, listing.totalRooms),
     req.user ? getUserUpcomingBookedRanges(req.user._id) : Promise.resolve([]),
+    req.user
+      ? getUserActiveBookingForListing(listing._id, req.user._id)
+      : Promise.resolve(null),
   ]);
 
   res.render("listings/show.ejs", {
     listing,
     reviews: listing.reviews,
-    bookedRanges,
+    bookedRanges: availability.soldOutRanges,
+    availabilityRanges: availability.availabilityRanges,
+    totalRooms: availability.totalRooms,
     userBookedRanges,
+    userListingBooking,
+    canCancelUserListingBooking: canGuestCancelBooking(userListingBooking),
   });
 };
 
@@ -328,7 +337,11 @@ module.exports.createNewListing = async (req, res, next) => {
     return res.redirect("/listings/new");
   }
 
-  const listingData = { ...req.body.listing };
+  const totalRooms = Math.max(
+    1,
+    Math.min(500, Math.floor(Number(req.body.listing?.totalRooms) || 1)),
+  );
+  const listingData = { ...req.body.listing, totalRooms };
   if (!listingData.category?.trim()) {
     listingData.category = buildDefaultCategory(listingData.title, rawLocation);
   }
@@ -393,10 +406,18 @@ module.exports.updateListing = async (req, res) => {
   const prevLocation = (listing.location || "").trim();
   const prevCountry = (listing.country || "").trim();
 
+  const nextTotalRooms = Math.max(
+    1,
+    Math.min(
+      500,
+      Math.floor(Number(req.body.listing?.totalRooms) || listing.totalRooms || 1),
+    ),
+  );
   listing.set({
     ...req.body.listing,
     location: nextLocation,
     country: nextCountry,
+    totalRooms: nextTotalRooms,
   });
   if (!listing.category?.trim()) {
     listing.category = buildDefaultCategory(listing.title, nextLocation);

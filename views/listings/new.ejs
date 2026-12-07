@@ -153,7 +153,7 @@
               >
             </div>
           </div>
-          <div class="new-form-grid new-form-grid-three">
+          <div class="new-form-grid new-form-grid-details">
             <div class="new-field">
               <label for="country"
                 >Country
@@ -240,6 +240,30 @@
                 />
               </div>
               <div class="invalid-feedback">Please enter a valid price.</div>
+            </div>
+            <div class="new-field">
+              <label for="totalRooms"
+                >Number of Rooms / Units Available
+                <span class="required-star" aria-hidden="true">*</span></label
+              >
+              <div class="input-with-prefix">
+                <i class="fa-solid fa-door-open" aria-hidden="true"></i>
+                <input
+                  id="totalRooms"
+                  type="number"
+                  min="1"
+                  max="500"
+                  step="1"
+                  name="listing[totalRooms]"
+                  class="form-control"
+                  required
+                  value="1"
+                  placeholder="1"
+                />
+              </div>
+              <div class="invalid-feedback">
+                Enter at least 1 room or unit.
+              </div>
             </div>
           </div>
           <div

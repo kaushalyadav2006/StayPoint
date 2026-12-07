@@ -241,11 +241,25 @@
         </div>
       </dl>
 
+      <%
+        const showCancelBtn = typeof canCancelBooking !== "undefined"
+          ? canCancelBooking
+          : (!isListingHost && (status === "pending" || status === "requested" || (status === "confirmed" && checkInDate > new Date(new Date().toISOString().slice(0, 10) + "T00:00:00.000Z"))));
+      %>
       <div class="booking-detail-footer-links">
         <a href="<%= isListingHost ? '/host/bookings' : '/bookings' %>" class="show-secondary-link">
           <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
           <%= isListingHost ? "All guest bookings" : "Back to My bookings" %>
         </a>
+        <% if (showCancelBtn) { %>
+          <form method="POST" action="/bookings/<%= booking._id %>/cancel" onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+            <input type="hidden" name="redirectTo" value="/bookings/<%= booking._id %>">
+            <button type="submit" class="cancel-booking-btn">
+              <i class="fa-solid fa-ban" aria-hidden="true"></i>
+              Cancel Booking
+            </button>
+          </form>
+        <% } %>
       </div>
     </aside>
   </div>

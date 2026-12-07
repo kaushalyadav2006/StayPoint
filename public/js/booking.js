@@ -97,12 +97,15 @@ function setConflictState(message) {
 }
 
 function formatRangeNotice(range, source) {
-  const statusText =
-    range.status === "confirmed" ? "confirmed booking" : "pending request";
   const rangeText = `${range.startLabel || range.start} to ${range.endLabel || range.end}`;
   if (source === "user") {
-    return `You already have an active or pending booking (${rangeText}). Please pick non-overlapping dates.`;
+    return `You already have an active booking during ${rangeText}. Please pick non-overlapping dates.`;
   }
+  if (Number(range.totalRooms || 1) > 1) {
+    return `Sold out: all ${range.totalRooms} rooms for this stay are booked from ${rangeText}. Please select different dates.`;
+  }
+  const statusText =
+    range.status === "confirmed" ? "confirmed booking" : "pending request";
   return `Unavailable dates: this stay already has a ${statusText} from ${rangeText}. Please select different dates.`;
 }
 

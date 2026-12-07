@@ -22,12 +22,12 @@
           <% if (booking.listing) { %>
             <img src="<%= booking.listing.image?.url || '' %>" alt="<%= booking.listing.title %>" class="booking-history-image">
             <div class="booking-history-main">
-              <div class="booking-history-top"><span class="booking-status booking-status-<%= booking.status || 'pending' %>"><i class="fa-solid fa-circle"></i> <%= booking.status === 'confirmed' ? 'Confirmed' : booking.status === 'declined' ? 'Declined' : 'Pending confirmation' %></span><span class="booking-created">Requested <%= booking.createdAt.toLocaleDateString('en-IN') %></span></div>
+              <div class="booking-history-top"><span class="booking-status booking-status-<%= booking.status || 'pending' %>"><i class="fa-solid fa-circle"></i> <%= booking.status === 'confirmed' ? 'Confirmed' : booking.status === 'declined' ? 'Declined' : booking.status === 'cancelled' ? 'Cancelled' : 'Pending confirmation' %></span><span class="booking-created">Requested <%= booking.createdAt.toLocaleDateString('en-IN') %></span></div>
               <h2><a href="/listings/<%= booking.listing._id %>"><%= booking.listing.title %></a></h2>
               <p class="booking-history-location"><i class="fa-solid fa-user"></i> <strong><%= booking.guestName %></strong> · <%= booking.guestEmail %> · <%= booking.guestPhone %></p>
               <div class="booking-history-details">
-                <div><small>Check-in</small><strong><%= booking.checkIn.toLocaleDateString('en-IN') %></strong></div>
-                <div><small>Check-out</small><strong><%= booking.checkOut.toLocaleDateString('en-IN') %></strong></div>
+                <div><small>Check-in</small><strong><%= booking.checkIn.toLocaleDateString('en-IN', { timeZone: 'UTC' }) %></strong></div>
+                <div><small>Check-out</small><strong><%= booking.checkOut.toLocaleDateString('en-IN', { timeZone: 'UTC' }) %></strong></div>
                 <div><small>Guests</small><strong><%= booking.guests %></strong></div>
                 <div><small>Total</small><strong>&#8377; <%= booking.totalAmount.toLocaleString('en-IN') %></strong></div>
               </div>

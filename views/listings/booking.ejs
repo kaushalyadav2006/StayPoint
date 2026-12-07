@@ -65,20 +65,40 @@ listing.images?.length ? listing.images : (listing.image?.url ? [listing.image]
         <a href="/listings/<%= listing._id %>" class="show-secondary-link">Return to listing details <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
       <% } else { %>
         <p class="booking-note">All fields are required so the host can contact you about this booking request.</p>
-        <% const activeBookedRanges = Array.isArray(typeof bookedRanges !== 'undefined' ? bookedRanges : null) ? bookedRanges : []; %>
-        <% const activeUserBookedRanges = Array.isArray(typeof userBookedRanges !== 'undefined' ? userBookedRanges : null) ? userBookedRanges : []; %>
-        <% if (activeBookedRanges.length) { %>
+        <%
+          const roomsCount = Math.max(1, Number(typeof totalRooms !== 'undefined' ? totalRooms : listing.totalRooms) || 1);
+          const activeBookedRanges = Array.isArray(typeof bookedRanges !== 'undefined' ? bookedRanges : null) ? bookedRanges : [];
+          const activeAvailabilityRanges = Array.isArray(typeof availabilityRanges !== 'undefined' ? availabilityRanges : null)
+            ? availabilityRanges
+            : activeBookedRanges.map((r) => ({ ...r, isSoldOut: true, totalRooms: roomsCount, remainingRooms: 0 }));
+          const activeUserBookedRanges = Array.isArray(typeof userBookedRanges !== 'undefined' ? userBookedRanges : null) ? userBookedRanges : [];
+          const hasSoldOut = activeAvailabilityRanges.some((r) => r.isSoldOut);
+        %>
+        <% if (roomsCount > 1) { %>
+          <div class="booking-rooms-badge">
+            <i class="fa-solid fa-door-open" aria-hidden="true"></i>
+            <span>This property has <strong><%= roomsCount %> rooms</strong> available for overlapping stays.</span>
+          </div>
+        <% } %>
+        <% if (activeAvailabilityRanges.length) { %>
           <div class="booking-availability-box" aria-live="polite">
             <div class="booking-availability-header">
               <i class="fa-solid fa-calendar-xmark" aria-hidden="true"></i>
-              <span>Unavailable dates for this stay</span>
+              <span><%= roomsCount > 1 ? (hasSoldOut ? 'Room availability & sold-out dates' : 'Room availability (' + roomsCount + ' rooms total)') : 'Unavailable dates for this stay' %></span>
             </div>
             <div class="booked-dates-list">
-              <% activeBookedRanges.forEach((range) => { %>
-                <span class="booked-date-pill" title="<%= range.status === 'confirmed' ? 'Confirmed booking' : 'Pending booking request' %>">
-                  <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
-                  <small><%= range.status === 'confirmed' ? 'Confirmed' : 'Pending' %></small>
-                </span>
+              <% activeAvailabilityRanges.forEach((range) => { %>
+                <% if (range.isSoldOut) { %>
+                  <span class="booked-date-pill is-sold-out" title="<%= roomsCount > 1 ? 'All ' + range.totalRooms + ' rooms booked' : (range.status === 'confirmed' ? 'Confirmed booking' : 'Pending booking request') %>">
+                    <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
+                    <small><%= roomsCount > 1 ? 'Sold out' : (range.status === 'confirmed' ? 'Confirmed' : 'Pending') %></small>
+                  </span>
+                <% } else if (roomsCount > 1) { %>
+                  <span class="booked-date-pill is-partial" title="Rooms still available on these dates">
+                    <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
+                    <small><%= range.remainingRooms %> of <%= range.totalRooms %> rooms left</small>
+                  </span>
+                <% } %>
               <% }) %>
             </div>
           </div>

@@ -68,8 +68,135 @@ function serializeBookedRanges(bookings) {
     .filter(Boolean);
 }
 
-async function getUpcomingBookedRanges(listingId) {
-  if (!mongoose.isValidObjectId(listingId)) return [];
+function getListingCapacity(listing) {
+  return Math.max(1, Math.floor(Number(listing?.totalRooms) || 1));
+}
+
+function getPeakConcurrentBookings(overlappingBookings, rangeStart, rangeEnd) {
+  const rangeStartMs = rangeStart.getTime();
+  const rangeEndMs = rangeEnd.getTime();
+  const events = [];
+
+  for (const booking of overlappingBookings) {
+    const start = parseUtcDateOnly(booking.checkIn);
+    const end = parseUtcDateOnly(booking.checkOut);
+    if (!start || !end) continue;
+    const clampedStart = Math.max(start.getTime(), rangeStartMs);
+    const clampedEnd = Math.min(end.getTime(), rangeEndMs);
+    if (clampedEnd <= clampedStart) continue;
+    events.push({ time: clampedStart, delta: 1 });
+    events.push({ time: clampedEnd, delta: -1 });
+  }
+
+  // Process check-outs (-1) before check-ins (+1) on identical days for same-day turnover.
+  events.sort((a, b) => a.time - b.time || a.delta - b.delta);
+
+  let current = 0;
+  let peak = 0;
+  for (const event of events) {
+    current += event.delta;
+    if (current > peak) peak = current;
+  }
+  return peak;
+}
+
+function buildCapacitySegments(bookings, totalRooms) {
+  const rooms = getListingCapacity({ totalRooms });
+  const todayMs = getTodayUtc().getTime();
+  const intervals = [];
+  const boundarySet = new Set();
+
+  for (const booking of bookings) {
+    const rawStart = parseUtcDateOnly(booking.checkIn);
+    const rawEnd = parseUtcDateOnly(booking.checkOut);
+    if (!rawStart || !rawEnd || rawEnd <= rawStart) continue;
+    const startMs = Math.max(rawStart.getTime(), todayMs);
+    const endMs = rawEnd.getTime();
+    if (endMs <= startMs) continue;
+    intervals.push({
+      startMs,
+      endMs,
+      confirmed: booking.status === "confirmed",
+    });
+    boundarySet.add(startMs);
+    boundarySet.add(endMs);
+  }
+
+  if (!intervals.length) return [];
+
+  const boundaries = [...boundarySet].sort((a, b) => a - b);
+  const segments = [];
+
+  for (let i = 0; i < boundaries.length - 1; i += 1) {
+    const segStart = boundaries[i];
+    const segEnd = boundaries[i + 1];
+    if (segEnd <= segStart) continue;
+
+    let occupiedCount = 0;
+    let confirmedCount = 0;
+    for (const item of intervals) {
+      if (item.startMs < segEnd && item.endMs > segStart) {
+        occupiedCount += 1;
+        if (item.confirmed) confirmedCount += 1;
+      }
+    }
+    if (occupiedCount === 0) continue;
+
+    const isSoldOut = occupiedCount >= rooms;
+    const status = confirmedCount >= rooms || confirmedCount > 0 ? "confirmed" : "pending";
+    const prev = segments[segments.length - 1];
+    if (
+      prev &&
+      prev.endMs === segStart &&
+      prev.occupiedCount === occupiedCount &&
+      prev.isSoldOut === isSoldOut &&
+      prev.status === status
+    ) {
+      prev.endMs = segEnd;
+    } else {
+      segments.push({
+        startMs: segStart,
+        endMs: segEnd,
+        occupiedCount,
+        isSoldOut,
+        status,
+      });
+    }
+  }
+
+  return segments.map((seg) => {
+    const startDate = new Date(seg.startMs);
+    const endDate = new Date(seg.endMs);
+    return {
+      start: formatIsoUtcDate(startDate),
+      end: formatIsoUtcDate(endDate),
+      startLabel: formatDisplayUtcDate(startDate),
+      endLabel: formatDisplayUtcDate(endDate),
+      occupiedCount: seg.occupiedCount,
+      totalRooms: rooms,
+      remainingRooms: Math.max(0, rooms - seg.occupiedCount),
+      isSoldOut: seg.isSoldOut,
+      status: seg.status,
+    };
+  });
+}
+
+function canGuestCancelBooking(booking) {
+  if (!booking) return false;
+  const status = booking.status || "pending";
+  if (status === "pending" || status === "requested") return true;
+  if (status === "confirmed") {
+    const checkInDate = parseUtcDateOnly(booking.checkIn);
+    return Boolean(checkInDate && getTodayUtc() < checkInDate);
+  }
+  return false;
+}
+
+async function getListingAvailability(listingId, totalRooms = 1) {
+  const rooms = getListingCapacity({ totalRooms });
+  if (!mongoose.isValidObjectId(listingId)) {
+    return { totalRooms: rooms, availabilityRanges: [], soldOutRanges: [] };
+  }
   const bookings = await Booking.find({
     listing: listingId,
     status: { $nin: INACTIVE_BOOKING_STATUSES },
@@ -78,7 +205,17 @@ async function getUpcomingBookedRanges(listingId) {
     .select("checkIn checkOut status")
     .sort({ checkIn: 1 })
     .lean();
-  return serializeBookedRanges(bookings);
+  const availabilityRanges = buildCapacitySegments(bookings, rooms);
+  return {
+    totalRooms: rooms,
+    availabilityRanges,
+    soldOutRanges: availabilityRanges.filter((range) => range.isSoldOut),
+  };
+}
+
+async function getUpcomingBookedRanges(listingId, totalRooms = 1) {
+  const { soldOutRanges } = await getListingAvailability(listingId, totalRooms);
+  return soldOutRanges;
 }
 
 async function getUserUpcomingBookedRanges(userId) {
@@ -94,11 +231,34 @@ async function getUserUpcomingBookedRanges(userId) {
   return serializeBookedRanges(bookings);
 }
 
+async function getUserActiveBookingForListing(listingId, userId) {
+  if (
+    !userId ||
+    !mongoose.isValidObjectId(listingId) ||
+    !mongoose.isValidObjectId(userId)
+  ) {
+    return null;
+  }
+  return Booking.findOne({
+    listing: listingId,
+    guest: userId,
+    status: { $nin: INACTIVE_BOOKING_STATUSES },
+    checkOut: { $gt: getTodayUtc() },
+  })
+    .sort({ checkIn: 1, createdAt: -1 })
+    .lean();
+}
+
 module.exports.INACTIVE_BOOKING_STATUSES = INACTIVE_BOOKING_STATUSES;
 module.exports.parseUtcDateOnly = parseUtcDateOnly;
 module.exports.getTodayUtc = getTodayUtc;
+module.exports.getListingCapacity = getListingCapacity;
+module.exports.getPeakConcurrentBookings = getPeakConcurrentBookings;
+module.exports.getListingAvailability = getListingAvailability;
 module.exports.getUpcomingBookedRanges = getUpcomingBookedRanges;
 module.exports.getUserUpcomingBookedRanges = getUserUpcomingBookedRanges;
+module.exports.getUserActiveBookingForListing = getUserActiveBookingForListing;
+module.exports.canGuestCancelBooking = canGuestCancelBooking;
 
 module.exports.renderBookingPage = async (req, res) => {
   const { id } = req.params;
@@ -120,14 +280,16 @@ module.exports.renderBookingPage = async (req, res) => {
     return res.redirect(`/listings/${id}`);
   }
 
-  const [bookedRanges, userBookedRanges] = await Promise.all([
-    getUpcomingBookedRanges(listing._id),
+  const [availability, userBookedRanges] = await Promise.all([
+    getListingAvailability(listing._id, listing.totalRooms),
     req.user ? getUserUpcomingBookedRanges(req.user._id) : Promise.resolve([]),
   ]);
 
   res.render("listings/booking.ejs", {
     listing,
-    bookedRanges,
+    bookedRanges: availability.soldOutRanges,
+    availabilityRanges: availability.availabilityRanges,
+    totalRooms: availability.totalRooms,
     userBookedRanges,
     todayUtc: formatIsoUtcDate(getTodayUtc()),
   });
@@ -165,18 +327,27 @@ module.exports.updateBookingStatus = async (req, res) => {
   }
 
   if (status === "confirmed") {
-    const overlappingConfirmed = await Booking.findOne({
+    const totalRooms = getListingCapacity(booking.listing);
+    const overlappingConfirmed = await Booking.find({
       _id: { $ne: booking._id },
       listing: booking.listing._id,
       status: "confirmed",
       checkIn: { $lt: booking.checkOut },
       checkOut: { $gt: booking.checkIn },
-    }).select("_id");
+    })
+      .select("checkIn checkOut")
+      .lean();
 
-    if (overlappingConfirmed) {
+    const peakConfirmed = getPeakConcurrentBookings(
+      overlappingConfirmed,
+      parseUtcDateOnly(booking.checkIn),
+      parseUtcDateOnly(booking.checkOut),
+    );
+
+    if (peakConfirmed >= totalRooms) {
       req.flash(
         "error",
-        "Cannot confirm: another confirmed booking already overlaps these dates.",
+        "Cannot confirm: all rooms are already confirmed for these dates.",
       );
       return res.redirect("/host/bookings");
     }
@@ -247,21 +418,6 @@ module.exports.createBooking = async (req, res) => {
     return res.redirect(`/listings/${id}/book`);
   }
 
-  const overlappingListingBooking = await Booking.findOne({
-    listing: listing._id,
-    status: { $nin: INACTIVE_BOOKING_STATUSES },
-    checkIn: { $lt: endDate },
-    checkOut: { $gt: startDate },
-  }).select("_id checkIn checkOut status");
-
-  if (overlappingListingBooking) {
-    req.flash(
-      "error",
-      "This property is already booked or has a pending request for the selected dates.",
-    );
-    return res.redirect(`/listings/${id}/book`);
-  }
-
   const overlappingGuestBooking = await Booking.findOne({
     guest: req.user._id,
     status: { $nin: INACTIVE_BOOKING_STATUSES },
@@ -272,7 +428,31 @@ module.exports.createBooking = async (req, res) => {
   if (overlappingGuestBooking) {
     req.flash(
       "error",
-      "You already have an active or pending booking during these dates.",
+      "You already have an active booking during these dates.",
+    );
+    return res.redirect(`/listings/${id}/book`);
+  }
+
+  const totalRooms = getListingCapacity(listing);
+  const overlappingListingBookings = await Booking.find({
+    listing: listing._id,
+    status: { $nin: INACTIVE_BOOKING_STATUSES },
+    checkIn: { $lt: endDate },
+    checkOut: { $gt: startDate },
+  })
+    .select("checkIn checkOut status")
+    .lean();
+
+  const overlappingBookingsCount = getPeakConcurrentBookings(
+    overlappingListingBookings,
+    startDate,
+    endDate,
+  );
+
+  if (overlappingBookingsCount >= totalRooms) {
+    req.flash(
+      "error",
+      "Sorry, all rooms for this property are fully booked for the selected dates.",
     );
     return res.redirect(`/listings/${id}/book`);
   }
@@ -336,5 +516,70 @@ module.exports.renderBookingDetails = async (req, res) => {
   res.render("users/booking-details.ejs", {
     booking,
     isListingHost,
+    canCancelBooking: isBookingGuest && canGuestCancelBooking(booking),
   });
+};
+
+function resolveCancelRedirectTarget(req, booking) {
+  const candidate = String(req.body?.redirectTo || "").trim();
+  if (candidate === "/bookings") return "/bookings";
+  if (candidate === `/bookings/${booking._id}`) return `/bookings/${booking._id}`;
+  if (booking.listing && candidate === `/listings/${booking.listing}`) {
+    return `/listings/${booking.listing}`;
+  }
+  const referrer = typeof req.get === "function" ? req.get("Referrer") || "" : "";
+  if (booking.listing && referrer.includes(`/listings/${booking.listing}`)) {
+    return `/listings/${booking.listing}`;
+  }
+  if (referrer.includes(`/bookings/${booking._id}`)) {
+    return `/bookings/${booking._id}`;
+  }
+  return "/bookings";
+}
+
+module.exports.cancelBooking = async (req, res) => {
+  const { id } = req.params;
+
+  if (!mongoose.isValidObjectId(id)) {
+    req.flash("error", "Invalid booking link.");
+    return res.redirect("/bookings");
+  }
+
+  const booking = await Booking.findById(id);
+  if (!booking) {
+    req.flash("error", "Booking not found.");
+    return res.redirect("/bookings");
+  }
+
+  const guestId = booking.guest?._id || booking.guest;
+  if (!guestId || !guestId.equals(req.user._id)) {
+    req.flash("error", "You can only cancel your own bookings.");
+    return res.redirect("/bookings");
+  }
+
+  const redirectTarget = resolveCancelRedirectTarget(req, booking);
+
+  if (booking.status === "cancelled") {
+    req.flash("error", "This booking has already been cancelled.");
+    return res.redirect(redirectTarget);
+  }
+
+  if (booking.status === "declined") {
+    req.flash("error", "Declined bookings cannot be cancelled.");
+    return res.redirect(redirectTarget);
+  }
+
+  if (!canGuestCancelBooking(booking)) {
+    req.flash(
+      "error",
+      "Confirmed bookings can only be cancelled before the check-in date.",
+    );
+    return res.redirect(redirectTarget);
+  }
+
+  booking.status = "cancelled";
+  await booking.save();
+
+  req.flash("success", "Your booking has been cancelled.");
+  res.redirect(redirectTarget);
 };

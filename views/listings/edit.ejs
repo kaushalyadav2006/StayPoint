@@ -57,7 +57,21 @@
             <div class="invalid-feedback">Please enter a valid price</div>
         </div>
 
-        <div class="mb-3 col-md-8">
+        <div class="mb-3 col-md-4">
+            <label for="totalRooms" class="form-label">Rooms / Units Available <span class="required-star" aria-hidden="true">*</span></label>
+            <input id="totalRooms"
+            type="number"
+            name="listing[totalRooms]"
+            min="1"
+            max="500"
+            step="1"
+            class="form-control"
+            required
+            value="<%= listing.totalRooms || 1 %>">
+            <div class="invalid-feedback">Enter at least 1 room or unit</div>
+        </div>
+
+        <div class="mb-3 col-md-4">
             <label for="country" class="form-label">Country <span class="required-star" aria-hidden="true">*</span></label>
             <div class="suggest-field" data-suggest-field="country">
                 <input

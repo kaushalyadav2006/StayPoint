@@ -105,9 +105,10 @@
 
     <aside class="show-side-panel show-right-column" id="booking">
       <div class="price-panel show-booking-card">
+        <% const roomsCount = Math.max(1, Number(typeof totalRooms !== 'undefined' ? totalRooms : listing.totalRooms) || 1); %>
         <div class="price-panel-top">
           <span><i class="fa-solid fa-tag" aria-hidden="true"></i> StayPoint booking</span>
-          <span class="show-rate-meta"><%= listing.category || "Stay" %> &middot; <%= listing.country %></span>
+          <span class="show-rate-meta"><%= listing.category || "Stay" %><% if (roomsCount > 1) { %> &middot; <%= roomsCount %> rooms<% } else { %> &middot; <%= listing.country %><% } %></span>
         </div>
         <div class="show-price show-price-compact">
           <span>&#8377;</span><strong><%= totalPrice.toLocaleString("en-IN") %></strong><small> / night</small>
@@ -135,20 +136,63 @@
             <div><strong>Rate unavailable</strong><small>Bookings are paused until the host sets a valid nightly price.</small></div>
           </div>
         <% } else { %>
-          <% const activeBookedRanges = Array.isArray(typeof bookedRanges !== 'undefined' ? bookedRanges : null) ? bookedRanges : []; %>
-          <% const activeUserBookedRanges = Array.isArray(typeof userBookedRanges !== 'undefined' ? userBookedRanges : null) ? userBookedRanges : []; %>
-          <% if (activeBookedRanges.length) { %>
+          <% if (typeof userListingBooking !== 'undefined' && userListingBooking) { %>
+            <% const userBookingStatus = userListingBooking.status || 'pending'; %>
+            <div class="show-user-booking-card">
+              <div class="show-user-booking-head">
+                <div>
+                  <span class="booking-status-kicker">Your Booking Details</span>
+                  <h3>Reservation #<%= String(userListingBooking._id).slice(-6).toUpperCase() %></h3>
+                </div>
+                <span class="booking-detail-status-pill booking-status-<%= userBookingStatus %>">
+                  <%= userBookingStatus === 'confirmed' ? 'Confirmed' : userBookingStatus === 'cancelled' ? 'Cancelled' : userBookingStatus === 'declined' ? 'Declined' : 'Pending' %>
+                </span>
+              </div>
+              <div class="show-user-booking-dates">
+                <div><small>Check-in</small><strong><%= new Date(userListingBooking.checkIn).toLocaleDateString('en-IN', { timeZone: 'UTC' }) %></strong></div>
+                <div><small>Check-out</small><strong><%= new Date(userListingBooking.checkOut).toLocaleDateString('en-IN', { timeZone: 'UTC' }) %></strong></div>
+                <div><small>Guests</small><strong><%= userListingBooking.guests %></strong></div>
+                <div><small>Total</small><strong>&#8377; <%= Number(userListingBooking.totalAmount).toLocaleString('en-IN') %></strong></div>
+              </div>
+              <div class="show-user-booking-actions">
+                <a href="/bookings/<%= userListingBooking._id %>" class="show-secondary-link">View details <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+                <% if (typeof canCancelUserListingBooking !== 'undefined' && canCancelUserListingBooking) { %>
+                  <form method="POST" action="/bookings/<%= userListingBooking._id %>/cancel" onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+                    <input type="hidden" name="redirectTo" value="/listings/<%= listing._id %>">
+                    <button type="submit" class="cancel-booking-btn">Cancel Booking</button>
+                  </form>
+                <% } %>
+              </div>
+            </div>
+          <% } %>
+
+          <%
+            const activeBookedRanges = Array.isArray(typeof bookedRanges !== 'undefined' ? bookedRanges : null) ? bookedRanges : [];
+            const activeAvailabilityRanges = Array.isArray(typeof availabilityRanges !== 'undefined' ? availabilityRanges : null)
+              ? availabilityRanges
+              : activeBookedRanges.map((r) => ({ ...r, isSoldOut: true, totalRooms: roomsCount, remainingRooms: 0 }));
+            const activeUserBookedRanges = Array.isArray(typeof userBookedRanges !== 'undefined' ? userBookedRanges : null) ? userBookedRanges : [];
+            const hasSoldOut = activeAvailabilityRanges.some((r) => r.isSoldOut);
+          %>
+          <% if (activeAvailabilityRanges.length) { %>
             <div class="booking-availability-box booking-availability-compact" aria-live="polite">
               <div class="booking-availability-header">
                 <i class="fa-solid fa-calendar-xmark" aria-hidden="true"></i>
-                <span>Unavailable dates</span>
+                <span><%= roomsCount > 1 ? (hasSoldOut ? 'Room availability & sold-out dates' : 'Room availability (' + roomsCount + ' rooms)') : 'Unavailable dates' %></span>
               </div>
               <div class="booked-dates-list">
-                <% activeBookedRanges.forEach((range) => { %>
-                  <span class="booked-date-pill" title="<%= range.status === 'confirmed' ? 'Confirmed booking' : 'Pending booking request' %>">
-                    <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
-                    <small><%= range.status === 'confirmed' ? 'Confirmed' : 'Pending' %></small>
-                  </span>
+                <% activeAvailabilityRanges.forEach((range) => { %>
+                  <% if (range.isSoldOut) { %>
+                    <span class="booked-date-pill is-sold-out" title="<%= roomsCount > 1 ? 'All ' + range.totalRooms + ' rooms booked' : (range.status === 'confirmed' ? 'Confirmed booking' : 'Pending booking request') %>">
+                      <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
+                      <small><%= roomsCount > 1 ? 'Sold out' : (range.status === 'confirmed' ? 'Confirmed' : 'Pending') %></small>
+                    </span>
+                  <% } else if (roomsCount > 1) { %>
+                    <span class="booked-date-pill is-partial" title="Rooms still available on these dates">
+                      <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
+                      <small><%= range.remainingRooms %> of <%= range.totalRooms %> rooms left</small>
+                    </span>
+                  <% } %>
                 <% }) %>
               </div>
             </div>
