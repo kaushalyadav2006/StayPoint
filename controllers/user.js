@@ -839,3 +839,125 @@ module.exports.logout = (req, res, next) => {
     res.redirect("/listings");
   });
 };
+
+const LEGAL_PAGES = {
+  privacy: {
+    activeDoc: "privacy",
+    title: "Privacy Policy",
+    kicker: "StayPoint Trust & Privacy",
+    heroIcon: "fa-shield-halved",
+    lastUpdated: "December 2026",
+    subtitle:
+      "How StayPoint collects, uses, and protects your account, booking, and payment information.",
+    sections: [
+      {
+        id: "information-we-collect",
+        heading: "Information We Collect",
+        paragraphs: [
+          "When you create an account, list a stay, leave a review, or request a booking on StayPoint, we store only the information needed to run the platform safely.",
+        ],
+        bullets: [
+          "Account details: username, email address, 10-digit mobile number, optional profile bio, and profile photo.",
+          "Booking details: guest name, contact email, phone number, selected dates, guest count, and stay totals.",
+          "Listing & review content: property descriptions, locations, uploaded photos, nightly rates, and guest reviews.",
+        ],
+      },
+      {
+        id: "payment-security",
+        heading: "Payments & Razorpay Security",
+        paragraphs: [
+          "All booking payments on StayPoint are processed through Razorpay Checkout. StayPoint never stores your debit/credit card numbers, CVV, UPI PINs, or netbanking passwords.",
+          "After payment signature verification, StayPoint retains only transaction identifiers (Razorpay Order ID, Payment ID, Refund ID, and payment status) to confirm reservations, issue GST receipts, and process refunds.",
+        ],
+      },
+      {
+        id: "how-we-use-data",
+        heading: "How We Use Your Information",
+        paragraphs: [
+          "Your details are used strictly to operate StayPoint features:",
+        ],
+        bullets: [
+          "Connecting guests and hosts for booking requests, confirmations, cancellations, and refunds.",
+          "Sending booking confirmation emails and generating downloadable PDF payment or cancellation receipts.",
+          "Preventing overlapping room double-bookings, duplicate payments, and unauthorized account access.",
+        ],
+      },
+      {
+        id: "third-party-services",
+        heading: "Service Providers & Storage",
+        paragraphs: [
+          "StayPoint relies on trusted infrastructure services for core capabilities, including MongoDB Atlas for encrypted database storage, Cloudinary for uploaded images, Mapbox for property location maps, and Razorpay for payment & refund processing.",
+        ],
+      },
+      {
+        id: "cookies-and-controls",
+        heading: "Cookies, Preferences & Account Control",
+        paragraphs: [
+          "StayPoint uses an HTTP-only session cookie to keep you signed in securely, and stores your light/dark theme preference locally in your browser.",
+          "You can update your profile details, email address, password, wishlist, and profile photo anytime from your Profile & Settings page.",
+        ],
+      },
+    ],
+  },
+  terms: {
+    activeDoc: "terms",
+    title: "Terms of Service",
+    kicker: "StayPoint Platform Terms",
+    heroIcon: "fa-file-contract",
+    lastUpdated: "December 2026",
+    subtitle:
+      "Rules and policies governing property listings, reservations, Razorpay payments, cancellations, and refunds on StayPoint.",
+    sections: [
+      {
+        id: "accounts-and-roles",
+        heading: "Accounts & Eligibility",
+        paragraphs: [
+          "By registering on StayPoint, you agree to provide accurate account details (including a valid email address and 10-digit mobile number) and keep your login credentials secure.",
+          "Users can browse and book stays as Guests, or enable Host access to publish and manage property listings.",
+        ],
+      },
+      {
+        id: "bookings-and-payments",
+        heading: "Booking Requests, GST & Payments",
+        paragraphs: [
+          "Stay totals are calculated from the host's nightly rate multiplied by the number of nights plus 18% GST.",
+          "Payment via Razorpay must be confirmed before your booking request is sent to the listing host. Once verified, you receive an official confirmation email and downloadable PDF receipt.",
+        ],
+      },
+      {
+        id: "cancellation-and-refunds",
+        heading: "Cancellations & Refund Policy",
+        paragraphs: [
+          "Clear refund rules apply depending on who initiates the cancellation:",
+        ],
+        bullets: [
+          "Guest cancellation: Pending bookings and confirmed bookings cancelled on or before the check-in date are eligible for cancellation. A ₹200 cancellation charge is deducted from paid bookings, and the remaining balance is refunded via Razorpay.",
+          "Host decline: If a host declines a paid booking request, no cancellation fee is charged and the full amount is refunded automatically via Razorpay.",
+          "Refund receipts: A downloadable Cancellation & Refund PDF receipt showing the deducted fee and refunded total is available from My bookings.",
+        ],
+      },
+      {
+        id: "host-responsibilities",
+        heading: "Host Responsibilities",
+        paragraphs: [
+          "Hosts are responsible for keeping property descriptions, room counts, nightly pricing, photos, and contact details accurate, and for promptly reviewing incoming paid booking requests.",
+        ],
+      },
+      {
+        id: "acceptable-use",
+        heading: "Acceptable Use & Updates",
+        paragraphs: [
+          "You agree not to submit fraudulent bookings, manipulate payment verification, upload misleading listings or abusive reviews, or interfere with platform availability. StayPoint may update these terms as new platform features are introduced.",
+        ],
+      },
+    ],
+  },
+};
+
+function renderLegalPage(res, key) {
+  const pageData = LEGAL_PAGES[key];
+  return res.render("legal.ejs", pageData);
+}
+
+module.exports.renderPrivacyPage = (req, res) => renderLegalPage(res, "privacy");
+module.exports.renderTermsPage = (req, res) => renderLegalPage(res, "terms");

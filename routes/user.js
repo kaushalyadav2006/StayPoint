@@ -127,4 +127,7 @@ router.post(
   wrapAsyc(bookingController.updateBookingStatus),
 );
 
+router.get("/privacy", userController.renderPrivacyPage);
+router.get("/terms", userController.renderTermsPage);
+
 module.exports = router;

@@ -1,0 +1,69 @@
+<% layout("/layouts/boilerplate") %>
+
+<main class="legal-page">
+  <div class="legal-topbar">
+    <a href="/listings" class="booking-topbar-back">
+      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+      <span>Explore stays</span>
+    </a>
+    <nav class="legal-switcher" aria-label="Legal documents">
+      <a href="/privacy" class="legal-switch-link <%= activeDoc === 'privacy' ? 'is-active' : '' %>">
+        <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+        <span>Privacy Policy</span>
+      </a>
+      <a href="/terms" class="legal-switch-link <%= activeDoc === 'terms' ? 'is-active' : '' %>">
+        <i class="fa-solid fa-file-contract" aria-hidden="true"></i>
+        <span>Terms of Service</span>
+      </a>
+    </nav>
+  </div>
+
+  <header class="legal-hero">
+    <div class="legal-hero-icon" aria-hidden="true">
+      <i class="fa-solid <%= heroIcon %>"></i>
+    </div>
+    <div class="legal-hero-copy">
+      <span class="section-kicker"><%= kicker %></span>
+      <h1><%= title %></h1>
+      <p><%= subtitle %></p>
+      <span class="legal-updated-pill">
+        <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+        Last updated: <%= lastUpdated %>
+      </span>
+    </div>
+  </header>
+
+  <div class="legal-layout">
+    <aside class="legal-toc" aria-label="Table of contents">
+      <h2>On this page</h2>
+      <ul>
+        <% sections.forEach((sec, idx) => { %>
+          <li>
+            <a href="#<%= sec.id %>">
+              <span><%= idx + 1 %>.</span>
+              <span><%= sec.heading %></span>
+            </a>
+          </li>
+        <% }) %>
+      </ul>
+    </aside>
+
+    <div class="legal-sections">
+      <% sections.forEach((sec, idx) => { %>
+        <section class="legal-card" id="<%= sec.id %>">
+          <h2><span class="legal-num"><%= idx + 1 %></span><%= sec.heading %></h2>
+          <% sec.paragraphs.forEach((para) => { %>
+            <p><%= para %></p>
+          <% }) %>
+          <% if (sec.bullets && sec.bullets.length) { %>
+            <ul>
+              <% sec.bullets.forEach((item) => { %>
+                <li><%= item %></li>
+              <% }) %>
+            </ul>
+          <% } %>
+        </section>
+      <% }) %>
+    </div>
+  </div>
+</main>
