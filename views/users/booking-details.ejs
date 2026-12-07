@@ -104,38 +104,40 @@
   <div class="booking-page-layout booking-details-layout">
     <section class="booking-listing-summary booking-detail-listing-card">
       <% if (listing) { %>
-        <% if (galleryImages[0]?.url) { %>
-          <img
-            src="<%= galleryImages[0].url %>"
-            alt="<%= listing.title %>"
-            class="booking-listing-image"
-          />
-        <% } %>
-        <div class="booking-listing-copy">
-          <span class="listing-badge"><%= listing.category || "Stay" %></span>
-          <h2><%= listing.title %></h2>
-          <p>
-            <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
-            <%= listing.location %>, <%= listing.country %>
-          </p>
-          <p class="booking-host">
-            <i class="fa-solid fa-user" aria-hidden="true"></i>
-            Hosted by <strong><%= listing.owner?.username || "StayPoint host" %></strong>
-          </p>
-          <% if (listing.hostPhone || listing.hostEmail) { %>
-            <div class="show-owner-contacts">
-              <% if (listing.hostPhone) { %>
-                <a href="tel:<%= listing.hostPhone %>" class="show-owner-contact-pill"><i class="fa-solid fa-phone" aria-hidden="true"></i> <%= listing.hostPhone %></a>
-              <% } %>
-              <% if (listing.hostEmail) { %>
-                <a href="mailto:<%= listing.hostEmail %>" class="show-owner-contact-pill"><i class="fa-regular fa-envelope" aria-hidden="true"></i> <%= listing.hostEmail %></a>
-              <% } %>
-            </div>
+        <div class="booking-detail-listing-head">
+          <% if (galleryImages[0]?.url) { %>
+            <img
+              src="<%= galleryImages[0].url %>"
+              alt="<%= listing.title %>"
+              class="booking-listing-image"
+            />
           <% } %>
-          <% if (listing.description) { %>
-            <p class="booking-detail-description"><%= listing.description %></p>
-          <% } %>
+          <div class="booking-listing-copy">
+            <span class="listing-badge"><%= listing.category || "Stay" %></span>
+            <h2><%= listing.title %></h2>
+            <p>
+              <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+              <%= listing.location %>, <%= listing.country %>
+            </p>
+            <p class="booking-host">
+              <i class="fa-solid fa-user" aria-hidden="true"></i>
+              Hosted by <strong><%= listing.owner?.username || "StayPoint host" %></strong>
+            </p>
+            <% if (listing.hostPhone || listing.hostEmail) { %>
+              <div class="show-owner-contacts">
+                <% if (listing.hostPhone) { %>
+                  <a href="tel:<%= listing.hostPhone %>" class="show-owner-contact-pill"><i class="fa-solid fa-phone" aria-hidden="true"></i> <%= listing.hostPhone %></a>
+                <% } %>
+                <% if (listing.hostEmail) { %>
+                  <a href="mailto:<%= listing.hostEmail %>" class="show-owner-contact-pill"><i class="fa-regular fa-envelope" aria-hidden="true"></i> <%= listing.hostEmail %></a>
+                <% } %>
+              </div>
+            <% } %>
+          </div>
         </div>
+        <% if (listing.description) { %>
+          <p class="booking-detail-description"><%= listing.description %></p>
+        <% } %>
 
         <div class="booking-price-summary">
           <% if (listingNightly > 0) { %>

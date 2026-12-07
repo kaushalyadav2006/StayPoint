@@ -2,35 +2,88 @@
 
 <main class="wishlist-page">
   <header class="wishlist-hero">
-    <div>
-      <span class="section-kicker"><i class="fa-solid fa-heart"></i> Saved for later</span>
-      <h1>Your wishlist</h1>
-      <p>Keep the stays you love close until you are ready to make the trip.</p>
+    <div class="wishlist-hero-main">
+      <div class="wishlist-hero-icon" aria-hidden="true"><i class="fa-solid fa-heart"></i></div>
+      <div class="wishlist-hero-copy">
+        <span class="section-kicker">Saved for later</span>
+        <h1>Your wishlist</h1>
+        <p>Keep the stays you love close until you’re ready to book.</p>
+      </div>
     </div>
-    <div class="wishlist-hero-icon"><i class="fa-solid fa-heart"></i></div>
+    <a href="/listings" class="wishlist-explore-link">Explore stays <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
   </header>
 
   <div class="wishlist-heading-row">
-    <div><span class="section-kicker">Your saved places</span><h2><span id="wishlistCount">0</span> stays to explore</h2></div>
-    <a href="/listings" class="wishlist-explore-link">Explore more stays <i class="fa-solid fa-arrow-right"></i></a>
+    <h2><span id="wishlistCount">0</span> <span id="wishlistCountLabel">stays</span> saved</h2>
+    <span class="wishlist-hint">Tap the heart icon to remove a stay</span>
   </div>
 
   <div id="wishlistResults" class="row row-cols-2 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-3 g-md-4 wishlist-results">
     <% for (let listing of allListings) { %>
+      <% const galleryImages = listing.images?.length ? listing.images : (listing.image?.url ? [listing.image] : []); %>
+      <% const ratingValues = (listing.reviews || []).map((r) => Number(r.rating)).filter((n) => Number.isFinite(n) && n > 0); %>
+      <% const avgRating = ratingValues.length ? (ratingValues.reduce((sum, n) => sum + n, 0) / ratingValues.length).toFixed(1) : null; %>
       <div class="col wishlist-item" data-listing-id="<%= listing._id %>">
-        <a href="/listings/<%= listing._id %>" class="listing-link"><div class="card listing-card">
-          <div class="listing-image-wrap"><img src="<%= listing.image?.url || '' %>" class="card-img-top" alt="<%= listing.title %>" /><span class="listing-badge"><%= listing.category || 'Stay' %></span><button class="favorite-btn" type="button" aria-label="Remove <%= listing.title %> from wishlist" data-listing-id="<%= listing._id %>"><i class="fa-regular fa-heart"></i></button><span class="image-shade"></span></div>
-          <div class="card-body"><div class="listing-title-row"><h3><%= listing.title %></h3><span class="listing-rating"><i class="fa-solid fa-star"></i> 4.9</span></div><p class="listing-location"><i class="fa-solid fa-location-dot"></i> <%= listing.location %>, <%= listing.country %></p><p class="listing-price tax-enabled"><strong class="price-after-tax">&#8377; <%= Math.round((listing.price || 0) * 1.18).toLocaleString("en-IN") %></strong><span> / night</span><small class="tax-info">includes 18% GST</small></p></div>
-        </div></a>
+        <article class="card listing-card" data-listing-id="<%= listing._id %>">
+          <div class="listing-image-wrap">
+            <img
+              src="<%= galleryImages[0]?.url || '' %>"
+              class="card-img-top"
+              alt="<%= listing.title %>"
+              data-gallery='<%- JSON.stringify(galleryImages.map((img) => img.url)) %>'
+              data-index="0"
+            />
+            <span class="listing-badge"><%= listing.category || 'Stay' %></span>
+            <button
+              class="favorite-btn"
+              type="button"
+              aria-label="Remove <%= listing.title %> from wishlist"
+              data-listing-id="<%= listing._id %>"
+            >
+              <i class="fa-regular fa-heart" aria-hidden="true"></i>
+            </button>
+
+            <% if (galleryImages.length > 1) { %>
+              <button type="button" class="card-gallery-btn prev" aria-label="Previous photo of <%= listing.title %>" data-dir="-1">
+                <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+              </button>
+              <button type="button" class="card-gallery-btn next" aria-label="Next photo of <%= listing.title %>" data-dir="1">
+                <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+              </button>
+              <div class="card-gallery-dots" aria-hidden="true">
+                <% galleryImages.slice(0, 5).forEach((_, dotIndex) => { %>
+                  <span class="card-gallery-dot <%= dotIndex === 0 ? 'active' : '' %>"></span>
+                <% }) %>
+              </div>
+            <% } %>
+
+            <span class="image-shade" aria-hidden="true"></span>
+          </div>
+
+          <div class="card-body">
+            <div class="listing-title-row">
+              <h3><a href="/listings/<%= listing._id %>" class="listing-card-link"><%= listing.title %></a></h3>
+              <span class="listing-rating">
+                <i class="fa-solid fa-star" aria-hidden="true"></i>
+                <%= avgRating ? `${avgRating}` : 'New' %>
+              </span>
+            </div>
+            <p class="listing-location"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <%= listing.location %>, <%= listing.country %></p>
+            <p class="listing-price">
+              <strong class="price-before-tax">&#8377; <%= Number(listing.price || 0).toLocaleString("en-IN") %></strong>
+              <span> / night</span>
+            </p>
+          </div>
+        </article>
       </div>
     <% } %>
   </div>
 
   <section id="wishlistEmpty" class="wishlist-empty" hidden>
-    <div class="wishlist-empty-icon"><i class="fa-regular fa-heart"></i></div>
-    <h2>Your wishlist is waiting</h2>
-    <p>Tap the heart on any stay that catches your eye and it will appear here.</p>
-    <a href="/listings" class="hero-primary">Explore stays <i class="fa-solid fa-arrow-right"></i></a>
+    <div class="wishlist-empty-icon"><i class="fa-regular fa-heart" aria-hidden="true"></i></div>
+    <h2>Your wishlist is empty</h2>
+    <p>Tap the heart on any stay that catches your eye and it will appear right here.</p>
+    <a href="/listings" class="btn hero-primary wishlist-empty-btn">Explore stays <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
   </section>
 </main>
 

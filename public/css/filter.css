@@ -236,7 +236,7 @@
 .country-control::after {
   content: "";
   position: absolute;
-  right: .75rem;
+  right: 0.75rem;
   top: 50%;
   width: 6px;
   height: 6px;
@@ -501,24 +501,24 @@
   .listing-heading-actions {
     width: 100%;
     justify-content: flex-start;
-    gap: .42rem;
+    gap: 0.42rem;
   }
 
   .country-control,
   .sort-control {
     height: 34px;
-    padding: .22rem .68rem;
-    gap: .36rem;
-    font-size: .74rem;
+    padding: 0.22rem 0.68rem;
+    gap: 0.36rem;
+    font-size: 0.74rem;
   }
 
   .country-control::after {
-    right: .64rem;
+    right: 0.64rem;
   }
 
   .country-control i,
   .sort-control i {
-    font-size: .7rem;
+    font-size: 0.7rem;
   }
 
   .country-select {
@@ -543,44 +543,44 @@
     left: 0;
     right: auto;
     width: min(204px, calc(100vw - 1.5rem));
-    padding: .42rem;
-    border-radius: .9rem;
-    box-shadow: 0 14px 32px rgba(24, 24, 27, .16);
+    padding: 0.42rem;
+    border-radius: 0.9rem;
+    box-shadow: 0 14px 32px rgba(24, 24, 27, 0.16);
   }
 
   .featured-menu-heading {
-    margin-bottom: .24rem;
-    padding: 0 .32rem;
-    font-size: .58rem;
+    margin-bottom: 0.24rem;
+    padding: 0 0.32rem;
+    font-size: 0.58rem;
   }
 
   .featured-sort-list {
-    gap: .12rem;
+    gap: 0.12rem;
   }
 
   .featured-sort-option {
     min-height: 32px;
-    padding: .28rem .48rem;
-    border-radius: .52rem;
-    font-size: .72rem;
+    padding: 0.28rem 0.48rem;
+    border-radius: 0.52rem;
+    font-size: 0.72rem;
   }
 
   .featured-sort-option i {
-    font-size: .66rem;
+    font-size: 0.66rem;
   }
 
   .featured-menu-divider {
-    margin: .32rem .2rem;
+    margin: 0.32rem 0.2rem;
   }
 
   .featured-tax-row {
-    padding: .28rem .38rem;
-    gap: .48rem;
-    border-radius: .52rem;
+    padding: 0.28rem 0.38rem;
+    gap: 0.48rem;
+    border-radius: 0.52rem;
   }
 
   .featured-tax-row strong {
-    font-size: .71rem;
+    font-size: 0.71rem;
   }
 
   .featured-tax-row small {
@@ -588,7 +588,7 @@
   }
 
   .featured-tax-row .form-check-input {
-    transform: scale(.86);
+    transform: scale(0.86);
     transform-origin: right center;
   }
 }
@@ -597,46 +597,50 @@
 @media (max-width: 767.98px) {
   .listing-heading-actions {
     position: relative;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-start;
-    gap: .42rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0.6rem;
     width: 100%;
   }
 
   .listing-heading-actions .result-count {
-    flex: 1 0 100%;
-    margin-bottom: .04rem;
-    font-size: .72rem;
+    grid-column: 1 / -1;
+    margin: -0.22rem 0 0.12rem;
+    font-size: 0.78rem;
   }
 
   .sort-menu-wrap {
-    flex: 0 0 auto;
+    width: 100%;
     position: static;
     min-width: 0;
   }
 
   .country-control,
   .sort-control {
-    width: auto;
+    width: 100%;
     max-width: 100%;
-    height: 34px;
-    min-height: 34px;
-    padding: .22rem .66rem;
-    gap: .34rem;
-    font-size: .73rem;
+    height: 40px;
+    min-height: 40px;
+    padding: 0 0.8rem;
+    gap: 0.45rem;
+    border-color: #eeeeee;
+    border-radius: 12px;
+    background: #ffffff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+    font-size: 0.84rem;
   }
 
   .country-control::after {
-    right: .62rem;
-    width: 5.5px;
-    height: 5.5px;
+    right: 0.8rem;
+    width: 6px;
+    height: 6px;
   }
 
   .country-control i,
   .sort-control i {
-    font-size: .68rem;
+    font-size: 0.78rem;
+    color: #717171;
   }
 
   .sort-menu-trigger {
@@ -644,8 +648,10 @@
   }
 
   .sort-menu-trigger > span:not(.featured-gst-badge) {
-    max-width: 8.5rem;
+    flex: 1 1 auto;
+    max-width: none;
     min-width: 0;
+    text-align: left;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -653,27 +659,29 @@
 
   .featured-gst-badge {
     padding: .08rem .36rem;
-    font-size: .56rem;
+    font-size: .58rem;
   }
 
   .sort-menu-caret {
-    margin-left: .12rem;
-    font-size: .6rem;
+    margin-left: auto;
+    font-size: .68rem;
   }
 
   .country-select {
-    width: auto;
-    max-width: 8.2rem;
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: none;
     min-width: 0;
-    padding-right: 1rem;
-    font-size: .73rem;
+    padding-right: 1.15rem;
+    font-size: 0.84rem;
+    color: #222222;
   }
 
   .featured-menu-panel {
-    left: 0;
-    right: auto;
-    top: calc(100% + .35rem);
-    width: min(204px, calc(100vw - 1.5rem));
+    left: auto;
+    right: 0;
+    top: calc(100% + 0.4rem);
+    width: min(240px, calc(100vw - 44px));
   }
 
   .filters-toolbar {
@@ -717,10 +725,10 @@
 /* ===== MOBILE PHONES (<= 575.98px) ===== */
 @media (max-width: 575.98px) {
   .listings-controls-row {
-    padding: 0.24rem 0;
-    margin-bottom: 0.6rem;
+    padding: 0.35rem 0;
+    margin-bottom: 0.85rem;
     border-width: 1px 0;
-    border-color: #efece9;
+    border-color: #eeeeee;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
@@ -758,20 +766,20 @@
 @media (max-width: 380px) {
   .country-control,
   .sort-control {
-    height: 32px;
-    min-height: 32px;
-    padding: .2rem .56rem;
-    font-size: .7rem;
+    height: 38px;
+    min-height: 38px;
+    padding: 0 0.65rem;
+    font-size: 0.78rem;
   }
 
   .country-control::after {
-    right: .54rem;
+    right: 0.65rem;
   }
 
   .country-select {
-    max-width: 7.2rem;
-    padding-right: .9rem;
-    font-size: .7rem;
+    max-width: none;
+    padding-right: 1rem;
+    font-size: 0.78rem;
   }
 }
 

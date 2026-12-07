@@ -2,18 +2,21 @@
 
 <main class="bookings-page">
   <header class="bookings-hero">
-    <div>
-      <span class="section-kicker"><i class="fa-solid fa-calendar-check"></i> Your travel plans</span>
-      <h1>My bookings</h1>
-      <p>Keep track of the stays you have requested through StayPoint.</p>
+    <div class="bookings-hero-main">
+      <div class="bookings-hero-icon" aria-hidden="true"><i class="fa-solid fa-suitcase-rolling"></i></div>
+      <div class="bookings-hero-copy">
+        <span class="section-kicker">Your travel plans</span>
+        <h1>My bookings</h1>
+        <p>Keep track of the stays you have requested through StayPoint.</p>
+      </div>
     </div>
-    <div class="bookings-hero-icon"><i class="fa-solid fa-suitcase-rolling"></i></div>
+    <a href="/listings" class="wishlist-explore-link">Explore stays <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
   </header>
 
   <% if (bookings.length) { %>
     <div class="bookings-heading-row">
-      <div><span class="section-kicker">Your reservations</span><h2><%= bookings.length %> <%= bookings.length === 1 ? 'stay' : 'stays' %> booked</h2></div>
-      <a href="/listings" class="wishlist-explore-link">Explore more stays <i class="fa-solid fa-arrow-right"></i></a>
+      <h2><%= bookings.length %> <%= bookings.length === 1 ? 'stay' : 'stays' %> booked</h2>
+      <span class="bookings-hint">Select a booking to view itinerary &amp; receipt</span>
     </div>
 
     <div class="bookings-list">
@@ -38,14 +41,24 @@
               : bookingStatus === 'cancelled'
                 ? 'Cancelled'
                 : 'Booking requested';
+          const cardImageUrl = booking.listing?.images?.[0]?.url || booking.listing?.image?.url || '';
         %>
         <article class="booking-history-card <%= bookingStatus === 'cancelled' ? 'is-cancelled' : '' %>">
           <% if (booking.listing) { %>
-            <img src="<%= booking.listing.image?.url || '' %>" alt="<%= booking.listing.title %>" class="booking-history-image">
+            <div class="booking-history-header">
+              <a href="/bookings/<%= booking._id %>" class="booking-history-media">
+                <img src="<%= cardImageUrl %>" alt="<%= booking.listing.title %>" class="booking-history-image">
+              </a>
+              <div class="booking-history-summary">
+                <div class="booking-history-top">
+                  <span class="booking-status booking-status-<%= bookingStatus %>"><i class="fa-solid <%= statusIcon %>" aria-hidden="true"></i> <%= statusLabel %></span>
+                  <span class="booking-created"><%= bookingStatus === 'confirmed' ? 'Confirmed ' + (booking.confirmedAt || booking.updatedAt || booking.createdAt).toLocaleDateString('en-IN') : 'Booked ' + booking.createdAt.toLocaleDateString('en-IN') %></span>
+                </div>
+                <h2><a href="/bookings/<%= booking._id %>"><%= booking.listing.title %></a></h2>
+                <p class="booking-history-location"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <%= booking.listing.location %>, <%= booking.listing.country %></p>
+              </div>
+            </div>
             <div class="booking-history-main">
-              <div class="booking-history-top"><span class="booking-status booking-status-<%= bookingStatus %>"><i class="fa-solid <%= statusIcon %>"></i> <%= statusLabel %></span><span class="booking-created"><%= bookingStatus === 'confirmed' ? 'Confirmed ' + (booking.confirmedAt || booking.updatedAt || booking.createdAt).toLocaleDateString('en-IN') : 'Booked ' + booking.createdAt.toLocaleDateString('en-IN') %></span></div>
-              <h2><a href="/bookings/<%= booking._id %>"><%= booking.listing.title %></a></h2>
-              <p class="booking-history-location"><i class="fa-solid fa-location-dot"></i> <%= booking.listing.location %>, <%= booking.listing.country %></p>
               <div class="booking-history-details">
                 <div class="booking-detail-item"><small>Check-in</small><strong><%= booking.checkIn.toLocaleDateString('en-IN', { timeZone: 'UTC' }) %></strong></div>
                 <div class="booking-detail-item"><small>Check-out</small><strong><%= booking.checkOut.toLocaleDateString('en-IN', { timeZone: 'UTC' }) %></strong></div>
@@ -53,41 +66,42 @@
                 <div class="booking-detail-item"><small>Total</small><strong>&#8377; <%= booking.totalAmount.toLocaleString('en-IN') %></strong></div>
               </div>
               <div class="booking-card-actions">
-                <a href="/bookings/<%= booking._id %>" class="booking-card-details-link">View booking details <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+                <a href="/bookings/<%= booking._id %>" class="booking-card-details-link">View details <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
                 <% if (canCancel) { %>
                   <form method="POST" action="/bookings/<%= booking._id %>/cancel" onsubmit="return confirm('Are you sure you want to cancel this booking?');">
                     <input type="hidden" name="redirectTo" value="/bookings">
-                    <button type="submit" class="cancel-booking-btn"><i class="fa-solid fa-ban" aria-hidden="true"></i> Cancel Booking</button>
+                    <button type="submit" class="cancel-booking-btn"><i class="fa-solid fa-ban" aria-hidden="true"></i> Cancel</button>
                   </form>
                 <% } %>
               </div>
             </div>
-            <a href="/bookings/<%= booking._id %>" class="booking-history-arrow" aria-label="View booking details for <%= booking.listing.title %>"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
           <% } else { %>
             <div class="booking-history-main booking-removed-listing">
-              <span class="booking-status booking-status-<%= bookingStatus %>"><i class="fa-solid <%= statusIcon %>"></i> <%= bookingStatus === 'cancelled' ? 'Cancelled' : 'Listing unavailable' %></span>
+              <div class="booking-history-top">
+                <span class="booking-status booking-status-<%= bookingStatus %>"><i class="fa-solid <%= statusIcon %>" aria-hidden="true"></i> <%= bookingStatus === 'cancelled' ? 'Cancelled' : 'Listing unavailable' %></span>
+              </div>
               <h2><a href="/bookings/<%= booking._id %>">Reservation #<%= String(booking._id).slice(-8).toUpperCase() %></a></h2>
               <p>This listing is no longer available, but your booking details remain saved.</p>
-              <% if (canCancel) { %>
-                <div class="booking-card-actions">
+              <div class="booking-card-actions">
+                <a href="/bookings/<%= booking._id %>" class="booking-card-details-link">View details <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+                <% if (canCancel) { %>
                   <form method="POST" action="/bookings/<%= booking._id %>/cancel" onsubmit="return confirm('Are you sure you want to cancel this booking?');">
                     <input type="hidden" name="redirectTo" value="/bookings">
-                    <button type="submit" class="cancel-booking-btn"><i class="fa-solid fa-ban" aria-hidden="true"></i> Cancel Booking</button>
+                    <button type="submit" class="cancel-booking-btn"><i class="fa-solid fa-ban" aria-hidden="true"></i> Cancel</button>
                   </form>
-                </div>
-              <% } %>
+                <% } %>
+              </div>
             </div>
-            <a href="/bookings/<%= booking._id %>" class="booking-history-arrow" aria-label="View booking details"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
           <% } %>
         </article>
       <% }) %>
     </div>
   <% } else { %>
     <section class="bookings-empty">
-      <div class="bookings-empty-icon"><i class="fa-regular fa-calendar"></i></div>
+      <div class="bookings-empty-icon"><i class="fa-regular fa-calendar" aria-hidden="true"></i></div>
       <h2>No bookings yet</h2>
       <p>When you book a stay, it will appear here so you can find all your travel plans in one place.</p>
-      <a href="/listings" class="hero-primary">Explore stays <i class="fa-solid fa-arrow-right"></i></a>
+      <a href="/listings" class="btn hero-primary wishlist-empty-btn">Explore stays <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
     </section>
   <% } %>
 </main>

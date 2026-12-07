@@ -288,7 +288,9 @@ module.exports.renderNewForm = (req, res) => {
 };
 
 module.exports.renderWishlist = async (req, res) => {
-  const allListings = await Listing.find({}).populate("owner");
+  const allListings = await Listing.find({})
+    .populate("owner")
+    .populate("reviews", "rating");
   res.render("listings/wishlist", { allListings });
 };
 
