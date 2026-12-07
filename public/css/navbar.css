@@ -524,17 +524,17 @@ html.dark-mode .search-btn:focus-visible {
 
   #rightMenu {
     position: absolute;
-    top: calc(100% + .4rem);
+    top: calc(100% + 0.4rem);
     right: 0;
     left: auto;
     width: min(148px, calc(100vw - 2rem));
     min-width: 0;
     margin: 0 !important;
-    padding: .35rem;
+    padding: 0.35rem;
     border: 1px solid #ece3de;
-    border-radius: .85rem;
+    border-radius: 0.85rem;
     background: #ffffff;
-    box-shadow: 0 12px 28px rgba(24, 24, 27, .13);
+    box-shadow: 0 12px 28px rgba(24, 24, 27, 0.13);
     z-index: 1100;
   }
 
@@ -542,7 +542,7 @@ html.dark-mode .search-btn:focus-visible {
     padding-top: 0;
     flex-direction: column;
     align-items: stretch;
-    gap: .25rem !important;
+    gap: 0.25rem !important;
   }
 
   #rightMenu .nav-link {
@@ -551,9 +551,9 @@ html.dark-mode .search-btn:focus-visible {
     justify-content: center;
     width: 100%;
     min-height: 34px;
-    padding: .36rem .65rem !important;
-    border-radius: .55rem;
-    font-size: .78rem;
+    padding: 0.36rem 0.65rem !important;
+    border-radius: 0.55rem;
+    font-size: 0.78rem;
     font-weight: 600;
     line-height: 1.2;
   }
@@ -563,11 +563,11 @@ html.dark-mode .search-btn:focus-visible {
   }
   #rightMenu .nav-link.login-link {
     margin-top: 0;
-    padding: .38rem .7rem !important;
-    border-radius: .55rem;
+    padding: 0.38rem 0.7rem !important;
+    border-radius: 0.55rem;
     color: #ffffff !important;
     background: linear-gradient(135deg, #ff385c 0%, #e02454 100%);
-    font-size: .78rem;
+    font-size: 0.78rem;
     font-weight: 700;
     text-align: center;
     box-shadow: 0 4px 12px rgba(255, 56, 92, 0.22);
