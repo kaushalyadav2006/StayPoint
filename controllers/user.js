@@ -317,7 +317,10 @@ module.exports.renderProfile = async (req, res) => {
 
   const [hostBookingsRaw, reviewedListings] = await Promise.all([
     hostEnabled && hostListingIds.length
-      ? Booking.find({ listing: { $in: hostListingIds } })
+      ? Booking.find({
+          listing: { $in: hostListingIds },
+          status: { $ne: "awaiting_payment" },
+        })
           .populate("guest", "username email")
           .populate({
             path: "listing",
@@ -740,7 +743,10 @@ module.exports.renderMyListings = async (req, res) => {
 
   const listingIds = listings.map((listing) => listing._id);
   const bookings = listingIds.length
-    ? await Booking.find({ listing: { $in: listingIds } })
+    ? await Booking.find({
+        listing: { $in: listingIds },
+        status: { $ne: "awaiting_payment" },
+      })
         .populate("guest", "username email")
         .sort({ createdAt: -1 })
         .lean()
@@ -809,7 +815,10 @@ module.exports.updateListingQuickPrice = async (req, res) => {
 };
 
 module.exports.renderBookings = async (req, res) => {
-  const bookings = await Booking.find({ guest: req.user._id })
+  const bookings = await Booking.find({
+    guest: req.user._id,
+    status: { $ne: "awaiting_payment" },
+  })
     .populate("listing")
     .sort({ createdAt: -1 });
   res.render("users/bookings.ejs", { bookings, canGuestCancelBooking });

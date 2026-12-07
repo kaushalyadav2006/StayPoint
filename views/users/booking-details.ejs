@@ -1,6 +1,7 @@
 <% layout("/layouts/boilerplate") %>
 <%
   const status = booking.status || "pending";
+  const paymentStatus = booking.paymentStatus || "unpaid";
   const listing = booking.listing;
   const galleryImages = listing?.images?.length
     ? listing.images
@@ -46,60 +47,34 @@
       ? Math.round(nights * listingNightly)
       : Math.round(booking.totalAmount / 1.18);
   const gstAmount = Math.max(0, Number(booking.totalAmount) - subtotal);
+  const statusPillLabel =
+    status === "confirmed"
+      ? "Confirmed"
+      : status === "declined"
+        ? "Declined"
+        : status === "cancelled"
+          ? "Cancelled"
+          : status === "awaiting_payment"
+            ? "Awaiting payment"
+            : "Pending review";
 %>
 
 <main class="booking-page booking-details-page">
-  <div class="show-breadcrumb">
-    <a href="<%= isListingHost ? '/host/bookings' : '/bookings' %>">
+  <div class="booking-details-topbar">
+    <a href="<%= isListingHost ? '/host/bookings' : '/bookings' %>" class="booking-topbar-back">
       <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-      <%= isListingHost ? 'Back to Guest bookings' : 'Back to My bookings' %>
+      <span><%= isListingHost ? 'Back to Guest bookings' : 'Back to My bookings' %></span>
     </a>
-    <span><i class="fa-solid fa-receipt" aria-hidden="true"></i> Booking #<%= bookingRef %></span>
+    <div class="booking-topbar-meta">
+      <span class="booking-ref-chip">
+        <i class="fa-solid fa-receipt" aria-hidden="true"></i>
+        Booking #<%= bookingRef %>
+      </span>
+      <span class="booking-pay-badge booking-pay-badge-<%= paymentStatus %>">
+        <%= paymentStatus === "paid" ? "Paid" : paymentStatus === "refunded" ? "Refunded" : "Unpaid" %>
+      </span>
+    </div>
   </div>
-
-  <section class="booking-detail-status-banner is-<%= status %>" role="status">
-    <div class="booking-status-banner-icon" aria-hidden="true">
-      <% if (status === "confirmed") { %>
-        <i class="fa-solid fa-circle-check"></i>
-      <% } else if (status === "declined") { %>
-        <i class="fa-solid fa-circle-xmark"></i>
-      <% } else if (status === "cancelled") { %>
-        <i class="fa-solid fa-ban"></i>
-      <% } else { %>
-        <i class="fa-solid fa-clock"></i>
-      <% } %>
-    </div>
-    <div class="booking-status-banner-copy">
-      <span class="booking-status-kicker">Reservation #<%= bookingRef %></span>
-      <h1>
-        <% if (status === "confirmed") { %>
-          Your booking has been confirmed!
-        <% } else if (status === "declined") { %>
-          Booking request was declined
-        <% } else if (status === "cancelled") { %>
-          Booking has been cancelled
-        <% } else { %>
-          Booking request sent — pending confirmation
-        <% } %>
-      </h1>
-      <p>
-        <% if (status === "confirmed") { %>
-          Confirmed on <strong><%= confirmedOnLabel %></strong> for stays from
-          <strong><%= checkInLong %></strong> to <strong><%= checkOutLong %></strong>
-          (<%= nights %> <%= nights === 1 ? "night" : "nights" %>).
-        <% } else if (status === "declined") { %>
-          Updated on <strong><%= updatedOnLabel %></strong> for requested dates
-          <strong><%= checkInLong %></strong> to <strong><%= checkOutLong %></strong>.
-        <% } else if (status === "cancelled") { %>
-          Cancelled for <strong><%= checkInLong %></strong> to <strong><%= checkOutLong %></strong>.
-        <% } else { %>
-          Requested on <strong><%= bookedOnLabel %></strong> for
-          <strong><%= checkInLong %></strong> to <strong><%= checkOutLong %></strong>.
-          You will see confirmation status here as soon as the host reviews it.
-        <% } %>
-      </p>
-    </div>
-  </section>
 
   <div class="booking-page-layout booking-details-layout">
     <section class="booking-listing-summary booking-detail-listing-card">
@@ -115,13 +90,13 @@
           <div class="booking-listing-copy">
             <span class="listing-badge"><%= listing.category || "Stay" %></span>
             <h2><%= listing.title %></h2>
-            <p>
+            <p class="booking-detail-location">
               <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
-              <%= listing.location %>, <%= listing.country %>
+              <span><%= listing.location %>, <%= listing.country %></span>
             </p>
             <p class="booking-host">
               <i class="fa-solid fa-user" aria-hidden="true"></i>
-              Hosted by <strong><%= listing.owner?.username || "StayPoint host" %></strong>
+              <span>Hosted by <strong><%= listing.owner?.username || "StayPoint host" %></strong></span>
             </p>
             <% if (listing.hostPhone || listing.hostEmail) { %>
               <div class="show-owner-contacts">
@@ -139,52 +114,70 @@
           <p class="booking-detail-description"><%= listing.description %></p>
         <% } %>
 
-        <div class="booking-price-summary">
-          <% if (listingNightly > 0) { %>
-            <div>
-              <span>&#8377; <%= listingNightly.toLocaleString("en-IN") %> &times; <%= nights %> <%= nights === 1 ? "night" : "nights" %></span>
-              <strong>&#8377; <%= subtotal.toLocaleString("en-IN") %></strong>
-            </div>
-          <% } else { %>
-            <div>
-              <span>Stay subtotal (<%= nights %> <%= nights === 1 ? "night" : "nights" %>)</span>
-              <strong>&#8377; <%= subtotal.toLocaleString("en-IN") %></strong>
-            </div>
-          <% } %>
-          <div>
-            <span>GST (18%)</span>
-            <strong>&#8377; <%= gstAmount.toLocaleString("en-IN") %></strong>
+        <div class="booking-detail-fare-box">
+          <div class="booking-detail-fare-head">
+            <span>Price breakdown</span>
+            <span class="booking-pay-badge booking-pay-badge-<%= paymentStatus %>">
+              <%= paymentStatus === "paid" ? "Paid via Razorpay" : paymentStatus === "refunded" ? "Refunded" : "Payment pending" %>
+            </span>
           </div>
-          <div class="booking-total">
-            <span>Total amount</span>
-            <strong>&#8377; <%= Number(booking.totalAmount).toLocaleString("en-IN") %></strong>
+          <div class="booking-price-summary">
+            <% if (listingNightly > 0) { %>
+              <div>
+                <span>&#8377; <%= listingNightly.toLocaleString("en-IN") %> &times; <%= nights %> <%= nights === 1 ? "night" : "nights" %></span>
+                <strong>&#8377; <%= subtotal.toLocaleString("en-IN") %></strong>
+              </div>
+            <% } else { %>
+              <div>
+                <span>Stay subtotal (<%= nights %> <%= nights === 1 ? "night" : "nights" %>)</span>
+                <strong>&#8377; <%= subtotal.toLocaleString("en-IN") %></strong>
+              </div>
+            <% } %>
+            <div>
+              <span>GST (18%)</span>
+              <strong>&#8377; <%= gstAmount.toLocaleString("en-IN") %></strong>
+            </div>
+            <div class="booking-total">
+              <span><%= paymentStatus === "paid" ? "Total paid" : "Total amount" %></span>
+              <strong>&#8377; <%= Number(booking.totalAmount).toLocaleString("en-IN") %></strong>
+            </div>
           </div>
         </div>
 
         <div class="booking-detail-listing-actions">
-          <a href="/listings/<%= listing._id %>" class="booking-submit-btn booking-detail-primary-link">
+          <a href="/listings/<%= listing._id %>" class="booking-detail-outline-btn">
             <span>View property listing</span>
             <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
           </a>
         </div>
       <% } else { %>
-        <div class="booking-listing-copy">
-          <span class="listing-badge">Unavailable</span>
-          <h2>This listing is no longer available</h2>
-          <p>The host removed this property listing, but your reservation details remain saved here.</p>
+        <div class="booking-detail-listing-head">
+          <div class="booking-listing-copy">
+            <span class="listing-badge">Unavailable</span>
+            <h2>This listing is no longer available</h2>
+            <p>The host removed this property listing, but your reservation details remain saved here.</p>
+          </div>
         </div>
-        <div class="booking-price-summary">
-          <div>
-            <span>Stay subtotal (<%= nights %> <%= nights === 1 ? "night" : "nights" %>)</span>
-            <strong>&#8377; <%= subtotal.toLocaleString("en-IN") %></strong>
+        <div class="booking-detail-fare-box">
+          <div class="booking-detail-fare-head">
+            <span>Price breakdown</span>
+            <span class="booking-pay-badge booking-pay-badge-<%= paymentStatus %>">
+              <%= paymentStatus === "paid" ? "Paid" : paymentStatus === "refunded" ? "Refunded" : "Unpaid" %>
+            </span>
           </div>
-          <div>
-            <span>GST (18%)</span>
-            <strong>&#8377; <%= gstAmount.toLocaleString("en-IN") %></strong>
-          </div>
-          <div class="booking-total">
-            <span>Total amount</span>
-            <strong>&#8377; <%= Number(booking.totalAmount).toLocaleString("en-IN") %></strong>
+          <div class="booking-price-summary">
+            <div>
+              <span>Stay subtotal (<%= nights %> <%= nights === 1 ? "night" : "nights" %>)</span>
+              <strong>&#8377; <%= subtotal.toLocaleString("en-IN") %></strong>
+            </div>
+            <div>
+              <span>GST (18%)</span>
+              <strong>&#8377; <%= gstAmount.toLocaleString("en-IN") %></strong>
+            </div>
+            <div class="booking-total">
+              <span>Total amount</span>
+              <strong>&#8377; <%= Number(booking.totalAmount).toLocaleString("en-IN") %></strong>
+            </div>
           </div>
         </div>
       <% } %>
@@ -197,17 +190,17 @@
           <h2>Dates &amp; guest summary</h2>
         </div>
         <span class="booking-detail-status-pill booking-status-<%= status %>">
-          <%= status === "confirmed" ? "Confirmed" : status === "declined" ? "Declined" : status === "cancelled" ? "Cancelled" : "Pending" %>
+          <%= statusPillLabel %>
         </span>
       </div>
 
       <div class="booking-detail-dates-box">
-        <div>
+        <div class="booking-detail-date-col">
           <small>Check-in</small>
           <strong><%= checkInLong %></strong>
           <span><%= checkInShort %></span>
         </div>
-        <div>
+        <div class="booking-detail-date-col">
           <small>Check-out</small>
           <strong><%= checkOutLong %></strong>
           <span><%= checkOutShort %></span>
@@ -215,29 +208,30 @@
       </div>
 
       <dl class="booking-detail-meta-list">
-        <% const paymentStatus = booking.paymentStatus || "unpaid"; %>
         <div>
           <dt>Booking status</dt>
           <dd class="booking-status-<%= status %>">
-            <%= status === "confirmed" ? "Confirmed" : status === "declined" ? "Declined" : status === "cancelled" ? "Cancelled" : "Pending host confirmation" %>
+            <%= status === "confirmed" ? "Confirmed" : status === "declined" ? "Declined" : status === "cancelled" ? "Cancelled" : status === "awaiting_payment" ? "Awaiting payment" : "Pending host confirmation" %>
           </dd>
         </div>
         <div>
           <dt>Payment status</dt>
-          <dd class="booking-payment-status-<%= paymentStatus %>">
-            <%= paymentStatus === "paid" ? "Paid" : paymentStatus === "refunded" ? "Refunded" : "Unpaid" %>
+          <dd>
+            <span class="booking-pay-badge booking-pay-badge-<%= paymentStatus %>">
+              <%= paymentStatus === "paid" ? "Paid" : paymentStatus === "refunded" ? "Refunded" : "Unpaid" %>
+            </span>
           </dd>
         </div>
         <% if (booking.razorpayPaymentId) { %>
           <div>
             <dt>Payment ID</dt>
-            <dd><%= booking.razorpayPaymentId %></dd>
+            <dd><code class="booking-id-code"><%= booking.razorpayPaymentId %></code></dd>
           </div>
         <% } %>
         <% if (booking.refundId) { %>
           <div>
             <dt>Refund ID</dt>
-            <dd><%= booking.refundId %></dd>
+            <dd><code class="booking-id-code"><%= booking.refundId %></code></dd>
           </div>
         <% } %>
         <% if (status === "confirmed") { %>
@@ -299,7 +293,7 @@
           <% if (showReceiptBtn) { %>
             <a href="/bookings/<%= booking._id %>/receipt" class="booking-receipt-btn">
               <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
-              <span>Download PDF Receipt</span>
+              <span><%= paymentStatus === "refunded" ? "Download Cancellation & Refund PDF" : "Download PDF Receipt" %></span>
             </a>
           <% } %>
         </div>
@@ -308,12 +302,12 @@
       <%
         const showCancelBtn = typeof canCancelBooking !== "undefined"
           ? canCancelBooking
-          : (!isListingHost && (status === "pending" || status === "requested" || (status === "confirmed" && checkInDate > new Date(new Date().toISOString().slice(0, 10) + "T00:00:00.000Z"))));
+          : (!isListingHost && (status === "awaiting_payment" || status === "pending" || status === "requested" || (status === "confirmed" && checkInDate > new Date(new Date().toISOString().slice(0, 10) + "T00:00:00.000Z"))));
       %>
       <div class="booking-detail-footer-links">
         <a href="<%= isListingHost ? '/host/bookings' : '/bookings' %>" class="show-secondary-link">
           <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-          <%= isListingHost ? "All guest bookings" : "Back to My bookings" %>
+          <span><%= isListingHost ? "All guest bookings" : "Back to My bookings" %></span>
         </a>
         <% if (showCancelBtn) { %>
           <form method="POST" action="/bookings/<%= booking._id %>/cancel" onsubmit="return confirm('Are you sure you want to cancel this booking?');">

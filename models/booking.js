@@ -51,7 +51,7 @@ const bookingSchema = new Schema(
     },
     status: {
       type: String,
-      enum: ["pending", "confirmed", "declined", "cancelled"],
+      enum: ["awaiting_payment", "pending", "confirmed", "declined", "cancelled"],
       default: "pending",
     },
     confirmedAt: {

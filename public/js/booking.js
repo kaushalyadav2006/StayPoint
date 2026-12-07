@@ -304,6 +304,36 @@ if (checkInInput && checkOutInput) {
   updateBookingEstimate();
 }
 
+const bookingPaymentAlert = document.getElementById("bookingPaymentAlert");
+const defaultSubmitBtnHtml = submitButton?.innerHTML || "";
+let isCheckoutProcessing = false;
+
+function showBookingPaymentAlert(message, type = "error") {
+  if (!bookingPaymentAlert) return;
+  bookingPaymentAlert.textContent = message;
+  bookingPaymentAlert.className = `booking-payment-alert is-${type}`;
+  bookingPaymentAlert.hidden = false;
+}
+
+function resetBookingSubmitBtn() {
+  isCheckoutProcessing = false;
+  if (!submitButton) return;
+  submitButton.disabled = false;
+  submitButton.innerHTML = defaultSubmitBtnHtml;
+}
+
+async function reportPreBookingFailure(listingId, payload) {
+  try {
+    await fetch(`/listings/${listingId}/bookings/payment/failed`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // Non-blocking telemetry
+  }
+}
+
 if (bookingForm) {
   // Capture phase ensures custom validity runs before script.js checks form.checkValidity().
   bookingForm.addEventListener(
@@ -320,6 +350,149 @@ if (bookingForm) {
     },
     true,
   );
+
+  bookingForm.addEventListener("submit", async (event) => {
+    if (!bookingForm.checkValidity()) return;
+
+    const listingId = bookingForm.dataset.listingId;
+    if (!listingId) return;
+
+    event.preventDefault();
+    if (isCheckoutProcessing) return;
+    isCheckoutProcessing = true;
+
+    if (bookingPaymentAlert) bookingPaymentAlert.hidden = true;
+    if (submitButton) {
+      submitButton.disabled = true;
+      submitButton.textContent = "Preparing payment...";
+    }
+
+    const bookingPayload = {
+      guestName: document.getElementById("guestName")?.value?.trim() || "",
+      guestEmail: guestEmailInput?.value?.trim() || "",
+      guestPhone: guestPhoneInput?.value?.trim() || "",
+      checkIn: checkInInput?.value || "",
+      checkOut: checkOutInput?.value || "",
+      guests: document.getElementById("guests")?.value || "1",
+    };
+
+    try {
+      const orderRes = await fetch(`/listings/${listingId}/bookings/payment/order`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ booking: bookingPayload }),
+      });
+
+      const orderData = await orderRes.json();
+      if (orderRes.status === 401) {
+        window.location.assign("/login");
+        return;
+      }
+      if (!orderRes.ok || !orderData.ok) {
+        showBookingPaymentAlert(
+          orderData.message || "Could not start payment checkout.",
+        );
+        resetBookingSubmitBtn();
+        return;
+      }
+
+      if (typeof window.Razorpay !== "function") {
+        showBookingPaymentAlert(
+          "Razorpay Checkout failed to load. Check your network connection and try again.",
+        );
+        resetBookingSubmitBtn();
+        return;
+      }
+
+      const rzp = new window.Razorpay({
+        key: orderData.keyId,
+        amount: orderData.amount,
+        currency: orderData.currency || "INR",
+        name: "StayPoint",
+        description: orderData.listingTitle || "Stay booking payment",
+        order_id: orderData.orderId,
+        prefill: orderData.prefill || {},
+        theme: { color: "#FF385C" },
+        modal: {
+          ondismiss: async () => {
+            await reportPreBookingFailure(listingId, {
+              reason: "Payment cancelled before completion.",
+              code: "CHECKOUT_DISMISSED",
+              orderId: orderData.orderId,
+            });
+            showBookingPaymentAlert(
+              "Payment was cancelled. Your booking request was not sent to the host.",
+            );
+            resetBookingSubmitBtn();
+          },
+        },
+        handler: async (response) => {
+          if (submitButton) {
+            submitButton.textContent = "Confirming payment & sending request...";
+          }
+          try {
+            const verifyRes = await fetch(
+              `/listings/${listingId}/bookings/payment/verify`,
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Accept: "application/json",
+                },
+                body: JSON.stringify({
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                }),
+              },
+            );
+            const verifyData = await verifyRes.json();
+            if (!verifyRes.ok || !verifyData.ok) {
+              showBookingPaymentAlert(
+                verifyData.message ||
+                  "Payment verification failed. Your booking request was not sent.",
+              );
+              resetBookingSubmitBtn();
+              return;
+            }
+
+            window.location.assign(
+              verifyData.redirectUrl || `/bookings/${verifyData.bookingId}`,
+            );
+          } catch {
+            showBookingPaymentAlert(
+              "Unable to verify payment right now. Check My bookings before retrying.",
+            );
+            resetBookingSubmitBtn();
+          }
+        },
+      });
+
+      rzp.on("payment.failed", async (failResponse) => {
+        const err = failResponse?.error || {};
+        await reportPreBookingFailure(listingId, {
+          reason: err.description || "Payment failed.",
+          code: err.code || "PAYMENT_FAILED",
+          orderId: err.metadata?.order_id || orderData.orderId,
+          paymentId: err.metadata?.payment_id || "",
+        });
+        showBookingPaymentAlert(
+          `${err.description || "Payment failed."} Your booking request was not sent to the host.`,
+        );
+        resetBookingSubmitBtn();
+      });
+
+      rzp.open();
+    } catch {
+      showBookingPaymentAlert(
+        "Unable to reach payment service. Please try again.",
+      );
+      resetBookingSubmitBtn();
+    }
+  });
 }
 
 const shareButton = document.querySelector(".show-share-btn");

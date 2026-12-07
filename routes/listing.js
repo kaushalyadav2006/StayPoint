@@ -41,6 +41,25 @@ router.get(
 );
 
 router.post(
+  "/:id/bookings/payment/order",
+  isGuest,
+  validateBooking,
+  wrapAsync(bookingController.createPreBookingPaymentOrder),
+);
+
+router.post(
+  "/:id/bookings/payment/verify",
+  isGuest,
+  wrapAsync(bookingController.verifyPreBookingPayment),
+);
+
+router.post(
+  "/:id/bookings/payment/failed",
+  isGuest,
+  wrapAsync(bookingController.recordPreBookingPaymentFailure),
+);
+
+router.post(
   "/:id/bookings",
   isGuest,
   validateBooking,

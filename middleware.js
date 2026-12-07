@@ -104,6 +104,12 @@ module.exports.validateBooking = (req, res, next) => {
 
   if (error) {
     const errorMsg = error.details.map((el) => el.message).join(" ");
+    if (
+      req.originalUrl.includes("/payment/") ||
+      req.is("application/json")
+    ) {
+      return res.status(400).json({ ok: false, message: errorMsg });
+    }
     const listingId = req.params?.id;
     if (listingId && mongoose.isValidObjectId(listingId)) {
       req.flash("error", errorMsg);

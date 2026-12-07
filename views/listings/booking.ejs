@@ -117,6 +117,7 @@ listing.images?.length ? listing.images : (listing.image?.url ? [listing.image]
           action="/listings/<%= listing._id %>/bookings"
           method="POST"
           class="booking-form needs-validation"
+          data-listing-id="<%= listing._id %>"
           data-booked-ranges="<%= JSON.stringify(activeBookedRanges) %>"
           data-user-booked-ranges="<%= JSON.stringify(activeUserBookedRanges) %>"
           novalidate
@@ -157,11 +158,13 @@ listing.images?.length ? listing.images : (listing.image?.url ? [listing.image]
           <label for="guests">Guests <span class="required-star" aria-hidden="true">*</span></label>
           <input id="guests" name="booking[guests]" type="number" required min="1" max="50" value="1">
           <div class="invalid-feedback">Enter between 1 and 50 guests.</div>
-          <button class="booking-submit-btn" type="submit">Request to book <i class="fa-solid fa-arrow-right"></i></button>
+          <div id="bookingPaymentAlert" class="booking-payment-alert" role="alert" hidden></div>
+          <button class="booking-submit-btn" type="submit">Pay &amp; request to book <i class="fa-solid fa-lock" aria-hidden="true"></i></button>
         </form>
       <% } %>
     </section>
   </div>
 </main>
 
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script src="/js/booking.js"></script>

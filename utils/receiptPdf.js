@@ -23,6 +23,10 @@ function generatePaymentReceiptPdf(booking) {
       computeBookingBreakdown(booking);
     const bookingRef = formatBookingRef(booking._id);
     const paymentStatusLabel = String(booking.paymentStatus || "unpaid").toUpperCase();
+    const bookingStatusLabel = String(booking.status || "pending")
+      .replace(/_/g, " ")
+      .toUpperCase();
+    const isRefunded = paymentStatusLabel === "REFUNDED";
     const locationText = [listing.location, listing.country]
       .filter(Boolean)
       .join(", ") || "StayPoint Property";
@@ -38,20 +42,29 @@ function generatePaymentReceiptPdf(booking) {
       .fillColor("#717171")
       .font("Helvetica")
       .fontSize(10)
-      .text("Official Payment Receipt", 48, 76);
+      .text(
+        isRefunded ? "Cancellation & Refund Receipt" : "Official Payment Receipt",
+        48,
+        76,
+      );
 
     doc
       .fillColor("#222222")
       .font("Helvetica-Bold")
       .fontSize(13)
-      .text(`Receipt #${bookingRef}`, 340, 50, { align: "right", width: 207 });
+      .text(
+        `${isRefunded ? "Refund Receipt" : "Receipt"} #${bookingRef}`,
+        340,
+        50,
+        { align: "right", width: 207 },
+      );
 
     doc
       .fillColor("#717171")
       .font("Helvetica")
       .fontSize(9.5)
       .text(
-        `Date: ${formatUtcDisplayDate(booking.paidAt || booking.updatedAt || booking.createdAt)}`,
+        `Date: ${formatUtcDisplayDate((isRefunded ? booking.refundedAt : booking.paidAt) || booking.updatedAt || booking.createdAt)}`,
         340,
         69,
         { align: "right", width: 207 },
@@ -88,7 +101,11 @@ function generatePaymentReceiptPdf(booking) {
       .fillColor(badgeColor)
       .font("Helvetica-Bold")
       .fontSize(13)
-      .text(paymentStatusLabel, 64, 145);
+      .text(
+        isRefunded ? `${paymentStatusLabel} (${bookingStatusLabel})` : paymentStatusLabel,
+        64,
+        145,
+      );
 
     doc
       .fillColor("#717171")
@@ -181,14 +198,14 @@ function generatePaymentReceiptPdf(booking) {
       .fillColor("#222222")
       .font("Helvetica-Bold")
       .fontSize(12.5)
-      .text("Total Paid", 48, y)
-      .fillColor("#FF385C")
+      .text(isRefunded ? "Total Refunded" : "Total Paid", 48, y)
+      .fillColor(isRefunded ? "#B42338" : "#FF385C")
       .text(formatInr(totalAmount), 340, y, { align: "right", width: 207 });
 
     // Razorpay Transaction Metadata
     y += 36;
     doc
-      .roundedRect(48, y, 499, booking.refundId ? 78 : 58, 8)
+      .roundedRect(48, y, 499, booking.refundId ? 92 : 58, 8)
       .fillColor("#FAF7F5")
       .fill();
 
@@ -207,6 +224,11 @@ function generatePaymentReceiptPdf(booking) {
 
     if (booking.refundId) {
       doc.text(`Refund ID: ${booking.refundId}`, 64, y + 56);
+      doc.text(
+        `Refunded On: ${formatUtcDisplayDate(booking.refundedAt || booking.updatedAt || new Date())}`,
+        64,
+        y + 70,
+      );
     }
 
     // Footer
@@ -215,7 +237,9 @@ function generatePaymentReceiptPdf(booking) {
       .font("Helvetica")
       .fontSize(8.5)
       .text(
-        "This is a computer-generated receipt from StayPoint. Thank you for booking with us.",
+        isRefunded
+          ? "This is a computer-generated cancellation and refund receipt from StayPoint."
+          : "This is a computer-generated receipt from StayPoint. Thank you for booking with us.",
         48,
         755,
         { align: "center", width: 499 },
