@@ -1,12 +1,16 @@
 const Listing = require("../models/listing");
+const Booking = require("../models/booking");
+const User = require("../models/user");
 const mongoose = require("mongoose");
 const mbxGeocoding = require("@mapbox/mapbox-sdk/services/geocoding");
+const { cloudinary } = require("../cloudConfig.js");
 const { isHostUser } = require("../middleware.js");
 const {
   getListingAvailability,
   getUserUpcomingBookedRanges,
   getUserActiveBookingForListing,
   canGuestCancelBooking,
+  processPaidBookingRefund,
 } = require("./bookings.js");
 const mapToken = process.env.MAP_TOKEN;
 const geocodingClient = mbxGeocoding({ accessToken: mapToken });
@@ -605,6 +609,21 @@ module.exports.updateListing = async (req, res) => {
   res.redirect(`/listings/${id}`);
 };
 
+function collectListingFilenames(listing) {
+  const filenames = new Set();
+  if (Array.isArray(listing?.images)) {
+    for (const img of listing.images) {
+      const fn = String(img?.filename || "").trim();
+      if (fn && fn !== "listingimage") filenames.add(fn);
+    }
+  }
+  const primaryFn = String(listing?.image?.filename || "").trim();
+  if (primaryFn && primaryFn !== "listingimage") {
+    filenames.add(primaryFn);
+  }
+  return [...filenames];
+}
+
 module.exports.destoryListing = async (req, res) => {
   const { id } = req.params;
   const fromMyListings =
@@ -615,12 +634,66 @@ module.exports.destoryListing = async (req, res) => {
 
   if (!isValidListingIdOrRedirect(id, req, res)) return;
 
+  const listing = await Listing.findById(id);
+  if (!listing) {
+    req.flash("error", "Listing you requested does not exist or was removed.");
+    return res.redirect(redirectTarget);
+  }
+
+  // Refund active paid bookings in full before deleting the listing so guests are never stranded.
+  const activePaidBookings = await Booking.find({
+    listing: listing._id,
+    status: { $in: ["pending", "requested", "confirmed"] },
+    paymentStatus: "paid",
+  });
+
+  let refundedBookingsCount = 0;
+  for (const activeBooking of activePaidBookings) {
+    try {
+      const refundResult = await processPaidBookingRefund(
+        activeBooking,
+        "Listing deleted by host",
+        { cancellationFee: 0 },
+      );
+      activeBooking.status = "cancelled";
+      await activeBooking.save();
+      if (refundResult.refunded) {
+        refundedBookingsCount += 1;
+      }
+    } catch (err) {
+      req.flash(
+        "error",
+        err?.error?.description ||
+          err?.message ||
+          "Unable to refund an active paid booking on this listing right now. Listing was not deleted.",
+      );
+      return res.redirect(redirectTarget);
+    }
+  }
+
   const deletedListing = await Listing.findByIdAndDelete(id);
   if (!deletedListing) {
     req.flash("error", "Listing you requested does not exist or was removed.");
     return res.redirect(redirectTarget);
   }
-  req.flash("success", "Listing deleted!");
+
+  // Clean up Cloudinary photos and stale wishlist entries without blocking deletion response.
+  const filenames = collectListingFilenames(deletedListing);
+  const cleanupTasks = [
+    User.updateMany(
+      { wishlist: deletedListing._id },
+      { $pull: { wishlist: deletedListing._id } },
+    ),
+    ...filenames.map((filename) => cloudinary.uploader.destroy(filename)),
+  ];
+  await Promise.allSettled(cleanupTasks);
+
+  req.flash(
+    "success",
+    refundedBookingsCount > 0
+      ? `Listing deleted, and ${refundedBookingsCount} paid ${refundedBookingsCount === 1 ? "booking was" : "bookings were"} cancelled and refunded.`
+      : "Listing deleted!",
+  );
   res.redirect(redirectTarget);
 };
 

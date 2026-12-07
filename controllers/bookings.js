@@ -273,6 +273,7 @@ module.exports.getUpcomingBookedRanges = getUpcomingBookedRanges;
 module.exports.getUserUpcomingBookedRanges = getUserUpcomingBookedRanges;
 module.exports.getUserActiveBookingForListing = getUserActiveBookingForListing;
 module.exports.canGuestCancelBooking = canGuestCancelBooking;
+module.exports.processPaidBookingRefund = processPaidBookingRefund;
 
 module.exports.renderBookingPage = async (req, res) => {
   const { id } = req.params;

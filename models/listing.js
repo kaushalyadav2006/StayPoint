@@ -70,6 +70,10 @@ listingSchema.post("findOneAndDelete", async (listing) => {
   if (listing) {
     await Review.deleteMany({ _id: { $in: listing.reviews } });
     const BookingModel = mongoose.models.Booking || require("./booking.js");
+    await BookingModel.deleteMany({
+      listing: listing._id,
+      status: "awaiting_payment",
+    });
     await BookingModel.updateMany(
       {
         listing: listing._id,
