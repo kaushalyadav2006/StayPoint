@@ -1,10 +1,11 @@
+const crypto = require("crypto");
 const mongoose = require("mongoose");
 const User = require("../models/user");
 const Listing = require("../models/listing");
 const Booking = require("../models/booking.js");
 const Review = require("../models/review.js");
 const { cloudinary } = require("../cloudConfig.js");
-const { EMAIL_REGEX } = require("../schema.js");
+const { EMAIL_REGEX, PHONE_10_DIGIT_REGEX } = require("../schema.js");
 const { isHostUser } = require("../middleware.js");
 const { canGuestCancelBooking } = require("./bookings.js");
 
@@ -43,9 +44,10 @@ module.exports.renderSignUpform = (req, res) => {
 
 module.exports.signUp = async (req, res, next) => {
   try {
-    const { username, email, password, role } = req.body;
+    const { username, email, phone, password, role } = req.body;
     const cleanUsername = String(username || "").trim();
     const cleanEmail = String(email || "").trim().toLowerCase();
+    const cleanPhone = User.normalizePhoneDigits(phone);
 
     if (!cleanUsername) {
       req.flash("error", "Please choose a username.");
@@ -60,6 +62,11 @@ module.exports.signUp = async (req, res, next) => {
       return res.redirect("/signup");
     }
 
+    if (!PHONE_10_DIGIT_REGEX.test(cleanPhone)) {
+      req.flash("error", "Please enter a valid 10-digit mobile number.");
+      return res.redirect("/signup");
+    }
+
     const existingEmailUser = await User.findOne({
       email: new RegExp(`^${escapeRegex(cleanEmail)}$`, "i"),
     });
@@ -68,9 +75,16 @@ module.exports.signUp = async (req, res, next) => {
       return res.redirect("/signup");
     }
 
+    const existingPhoneUser = await User.findOne({ phone: cleanPhone });
+    if (existingPhoneUser) {
+      req.flash("error", "Phone number already registered. Please log in.");
+      return res.redirect("/signup");
+    }
+
     const allowedRoles = ["guest", "host"];
     const newUser = new User({
       email: cleanEmail,
+      phone: cleanPhone,
       username: cleanUsername,
       role: allowedRoles.includes(role) ? role : "guest",
     });
@@ -87,8 +101,13 @@ module.exports.signUp = async (req, res, next) => {
     const isDuplicateEmail =
       isDuplicateKey &&
       (err?.keyPattern?.email || /\bemail\b/i.test(err?.message || ""));
+    const isDuplicatePhone =
+      isDuplicateKey &&
+      (err?.keyPattern?.phone || /\bphone\b/i.test(err?.message || ""));
     if (isDuplicateEmail) {
       req.flash("error", "Email already registered. Please log in.");
+    } else if (isDuplicatePhone) {
+      req.flash("error", "Phone number already registered. Please log in.");
     } else if (isDuplicateKey) {
       req.flash("error", "A user with that username is already registered.");
     } else {
@@ -100,16 +119,174 @@ module.exports.signUp = async (req, res, next) => {
 
 module.exports.normalizeLoginInput = (req, res, next) => {
   if (req.body) {
-    const rawIdentifier = req.body.username ?? req.body.email;
+    const rawIdentifier = req.body.username ?? req.body.email ?? req.body.phone;
     if (typeof rawIdentifier === "string") {
-      req.body.username = rawIdentifier.trim();
+      const trimmed = rawIdentifier.trim();
+      const hasLettersOrAt = /[a-zA-Z@]/.test(trimmed);
+      const normalizedPhone = !hasLettersOrAt ? User.normalizePhoneDigits(trimmed) : "";
+      req.body.username = normalizedPhone || trimmed;
     }
   }
   next();
 };
 
 module.exports.renderLoginForm = (req, res) => {
-  res.render("users/login");
+  const prefillUsername = String(req.query?.username || "").trim();
+  res.render("users/login", { prefillUsername });
+};
+
+function hashResetToken(token) {
+  return crypto.createHash("sha256").update(String(token)).digest("hex");
+}
+
+module.exports.renderForgotForm = (req, res) => {
+  const mode = req.query.mode === "username" ? "username" : "password";
+  const recoveredAccount = req.session?.recoveredAccount || null;
+  if (req.session?.recoveredAccount) {
+    delete req.session.recoveredAccount;
+  }
+  res.render("users/forgot", { mode, recoveredAccount });
+};
+
+module.exports.recoverUsername = async (req, res) => {
+  const cleanEmail = String(req.body?.email || "").trim().toLowerCase();
+  const cleanPhone = User.normalizePhoneDigits(req.body?.phone);
+
+  if (!EMAIL_REGEX.test(cleanEmail) || !PHONE_10_DIGIT_REGEX.test(cleanPhone)) {
+    req.flash(
+      "error",
+      "Please enter your registered email address and 10-digit phone number.",
+    );
+    return res.redirect("/forgot?mode=username");
+  }
+
+  const user = await User.findOne({
+    email: new RegExp(`^${escapeRegex(cleanEmail)}$`, "i"),
+    phone: cleanPhone,
+  }).select("username email");
+
+  if (!user) {
+    req.flash("error", "No account matched that email address and phone number.");
+    return res.redirect("/forgot?mode=username");
+  }
+
+  req.session.recoveredAccount = {
+    username: user.username,
+    email: user.email,
+  };
+  return res.redirect("/forgot?mode=username");
+};
+
+module.exports.requestPasswordReset = async (req, res) => {
+  const cleanIdentifier = String(req.body?.identifier || "").trim();
+  const cleanVerification = String(req.body?.verification || "").trim();
+
+  if (!cleanIdentifier || !cleanVerification) {
+    req.flash("error", "Please enter both your account identifier and verification detail.");
+    return res.redirect("/forgot?mode=password");
+  }
+
+  const identifierPhone = !/[a-zA-Z@]/.test(cleanIdentifier)
+    ? User.normalizePhoneDigits(cleanIdentifier)
+    : "";
+  const queryClauses = [
+    { username: cleanIdentifier },
+    { email: new RegExp(`^${escapeRegex(cleanIdentifier)}$`, "i") },
+  ];
+  if (identifierPhone) {
+    queryClauses.push({ phone: identifierPhone });
+  }
+
+  const user = await User.findOne({ $or: queryClauses });
+  if (!user) {
+    req.flash("error", "We could not verify an account matching those details.");
+    return res.redirect("/forgot?mode=password");
+  }
+
+  const verificationPhone = !/[a-zA-Z@]/.test(cleanVerification)
+    ? User.normalizePhoneDigits(cleanVerification)
+    : "";
+  const matchesPhone = Boolean(user.phone && verificationPhone && user.phone === verificationPhone);
+  const matchesEmail =
+    Boolean(user.email) && cleanVerification.toLowerCase() === user.email.toLowerCase();
+  const matchesUsername = Boolean(user.username) && cleanVerification === user.username;
+
+  let isVerified = false;
+  if (identifierPhone && user.phone === identifierPhone) {
+    // Identifier was phone: verify with registered email or username.
+    isVerified = matchesEmail || matchesUsername;
+  } else if (cleanIdentifier.toLowerCase() === String(user.email || "").toLowerCase()) {
+    // Identifier was email: verify with registered phone (or username for legacy accounts without phone).
+    isVerified = user.phone ? matchesPhone : matchesUsername;
+  } else if (cleanIdentifier === user.username) {
+    // Identifier was username: verify with registered phone (or email for legacy accounts without phone).
+    isVerified = user.phone ? matchesPhone : matchesEmail;
+  }
+
+  if (!isVerified) {
+    req.flash("error", "We could not verify an account matching those details.");
+    return res.redirect("/forgot?mode=password");
+  }
+
+  const rawToken = crypto.randomBytes(24).toString("hex");
+  user.resetPasswordTokenHash = hashResetToken(rawToken);
+  user.resetPasswordExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
+  await user.save();
+
+  return res.redirect(`/reset-password/${rawToken}`);
+};
+
+module.exports.renderResetPasswordForm = async (req, res) => {
+  const token = String(req.params.token || "").trim();
+  const user = token
+    ? await User.findOne({
+        resetPasswordTokenHash: hashResetToken(token),
+        resetPasswordExpiresAt: { $gt: new Date() },
+      }).select("username")
+    : null;
+
+  if (!user) {
+    req.flash("error", "That password reset link is invalid or has expired.");
+    return res.redirect("/forgot?mode=password");
+  }
+
+  res.render("users/reset-password", { token, accountLabel: user.username });
+};
+
+module.exports.resetPasswordWithToken = async (req, res) => {
+  const token = String(req.params.token || "").trim();
+  const newPassword = String(req.body?.password || "");
+  const confirmPassword = String(req.body?.confirmPassword || "");
+
+  const user = token
+    ? await User.findOne({
+        resetPasswordTokenHash: hashResetToken(token),
+        resetPasswordExpiresAt: { $gt: new Date() },
+      })
+    : null;
+
+  if (!user) {
+    req.flash("error", "That password reset link is invalid or has expired.");
+    return res.redirect("/forgot?mode=password");
+  }
+
+  if (newPassword.length < 6) {
+    req.flash("error", "Password must be at least 6 characters long.");
+    return res.redirect(`/reset-password/${token}`);
+  }
+
+  if (newPassword !== confirmPassword) {
+    req.flash("error", "Passwords do not match.");
+    return res.redirect(`/reset-password/${token}`);
+  }
+
+  await user.setPassword(newPassword);
+  user.resetPasswordTokenHash = undefined;
+  user.resetPasswordExpiresAt = undefined;
+  await user.save();
+
+  req.flash("success", "Your password has been reset! Log in with your new password.");
+  return res.redirect("/login");
 };
 
 module.exports.renderProfile = async (req, res) => {

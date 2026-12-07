@@ -35,6 +35,14 @@ router
     userController.afterLoginMsg,
   );
 
+router.get("/forgot", userController.renderForgotForm);
+router.post("/forgot/username", wrapAsyc(userController.recoverUsername));
+router.post("/forgot/password", wrapAsyc(userController.requestPasswordReset));
+router
+  .route("/reset-password/:token")
+  .get(wrapAsyc(userController.renderResetPasswordForm))
+  .post(wrapAsyc(userController.resetPasswordWithToken));
+
 router.get("/logout", userController.logout);
 router.get("/profile", isloggedIn, wrapAsyc(userController.renderProfile));
 router.post("/profile/update", isloggedIn, wrapAsyc(userController.updateProfile));

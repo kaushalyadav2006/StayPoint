@@ -20,12 +20,15 @@
       <div class="auth-card-heading"><span class="section-kicker">Member access</span><h2>Log in to StayPoint</h2><p>Continue planning your next escape.</p></div>
       <form action="/login" method="post" class="needs-validation auth-form" novalidate>
         <div class="auth-field">
-          <label for="username">Email or username <span class="required-star" aria-hidden="true">*</span></label>
-          <div class="auth-input-wrap"><i class="fa-regular fa-user"></i><input type="text" name="username" id="username" placeholder="Enter your email or username" autocomplete="username" required></div>
-          <div class="invalid-feedback">Please enter your email or username.</div>
+          <label for="username">Username, email or phone <span class="required-star" aria-hidden="true">*</span></label>
+          <div class="auth-input-wrap"><i class="fa-regular fa-user"></i><input type="text" name="username" id="username" value="<%= typeof prefillUsername !== 'undefined' ? prefillUsername : '' %>" placeholder="Username, email or phone" autocomplete="username" required></div>
+          <div class="invalid-feedback">Please enter your username, email, or phone number.</div>
         </div>
         <div class="auth-field">
-          <label for="password">Password <span class="required-star" aria-hidden="true">*</span></label>
+          <div class="auth-field-head">
+            <label for="password">Password <span class="required-star" aria-hidden="true">*</span></label>
+            <a href="/forgot" class="auth-forgot-link">Forgot username or password?</a>
+          </div>
           <div class="auth-input-wrap"><i class="fa-solid fa-lock"></i><input type="password" name="password" id="password" placeholder="Enter your password" autocomplete="current-password" required><button type="button" class="password-toggle" aria-label="Show password"><i class="fa-regular fa-eye"></i></button></div>
           <div class="invalid-feedback">Please enter your password.</div>
         </div>

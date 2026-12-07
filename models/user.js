@@ -6,6 +6,15 @@ function escapeRegex(value) {
     return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function normalizePhoneDigits(value) {
+    if (typeof value !== "string" && typeof value !== "number") return "";
+    const digits = String(value).replace(/\D/g, "");
+    if (digits.length === 10) return digits;
+    if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
+    if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1);
+    return "";
+}
+
 const userSchema = new Schema({
     email: {
         type: String,
@@ -13,6 +22,26 @@ const userSchema = new Schema({
         unique: true,
         trim: true,
         lowercase: true,
+    },
+    phone: {
+        type: String,
+        trim: true,
+        unique: true,
+        sparse: true,
+        validate: {
+            validator(value) {
+                return !value || /^\d{10}$/.test(value);
+            },
+            message: "Please enter a valid 10-digit mobile number.",
+        },
+    },
+    resetPasswordTokenHash: {
+        type: String,
+        default: undefined,
+    },
+    resetPasswordExpiresAt: {
+        type: Date,
+        default: undefined,
     },
     role: {
         type: String,
@@ -63,6 +92,14 @@ userSchema.pre("validate", function normalizeLegacyRole() {
     if (!this.isNew && this.role === "both") {
         this.role = "host";
     }
+    if (this.phone === "" || this.phone === null) {
+        this.phone = undefined;
+    } else if (typeof this.phone === "string") {
+        const normalizedPhone = normalizePhoneDigits(this.phone);
+        if (normalizedPhone) {
+            this.phone = normalizedPhone;
+        }
+    }
     if ((this.isNew || this.isModified("email")) && this.email) {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(this.email)) {
             this.invalidate("email", "Please enter a valid email address.");
@@ -70,24 +107,35 @@ userSchema.pre("validate", function normalizeLegacyRole() {
     }
 });
 
-// Support signing in with either registered email (case-insensitive) or username.
+// Support signing in with registered username, email (case-insensitive), or 10-digit phone number.
 userSchema.plugin(passportLocalMongoose, {
-    usernameQueryFields: ["email"],
+    usernameQueryFields: ["email", "phone"],
     findByUsername: (model, queryParameters) => {
-        const normalizedOr = (queryParameters.$or || []).map((param) => {
+        const normalizedOr = [];
+        for (const param of queryParameters.$or || []) {
             if (typeof param.email === "string") {
                 const cleanEmail = param.email.trim();
-                return { email: new RegExp(`^${escapeRegex(cleanEmail)}$`, "i") };
+                if (cleanEmail) {
+                    normalizedOr.push({ email: new RegExp(`^${escapeRegex(cleanEmail)}$`, "i") });
+                }
+            } else if (typeof param.phone === "string") {
+                const cleanPhone = normalizePhoneDigits(param.phone) || param.phone.trim();
+                if (cleanPhone) {
+                    normalizedOr.push({ phone: cleanPhone });
+                }
+            } else if (param && Object.keys(param).length) {
+                normalizedOr.push(param);
             }
-            return param;
-        });
-        return model.findOne({ $or: normalizedOr });
+        }
+        return model.findOne(normalizedOr.length ? { $or: normalizedOr } : queryParameters);
     },
     errorMessages: {
-        IncorrectPasswordError: "Incorrect email, username, or password.",
-        IncorrectUsernameError: "Incorrect email, username, or password.",
+        IncorrectPasswordError: "Incorrect username, email, phone number, or password.",
+        IncorrectUsernameError: "Incorrect username, email, phone number, or password.",
         UserExistsError: "A user with that username is already registered.",
     },
 });
+
+userSchema.statics.normalizePhoneDigits = normalizePhoneDigits;
 
 module.exports = mongoose.model("User", userSchema);

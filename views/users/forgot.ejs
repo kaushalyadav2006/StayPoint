@@ -1,0 +1,108 @@
+<% layout("/layouts/boilerplate") %>
+<% const activeMode = typeof mode !== "undefined" && mode === "username" ? "username" : "password"; %>
+<% const foundAccount = typeof recoveredAccount !== "undefined" ? recoveredAccount : null; %>
+
+<main class="auth-shell">
+  <section class="auth-story">
+    <div class="auth-story-top"><img src="/staypoint-logo.svg" alt="StayPoint logo"><span>StayPoint</span></div>
+    <div class="auth-story-copy">
+      <span class="eyebrow"><i class="fa-solid fa-key" aria-hidden="true"></i> Account recovery</span>
+      <h1>Get back<br>to your <em>saved trips.</em></h1>
+      <p>Verify your registered details to recover your username or set a fresh password.</p>
+    </div>
+    <div class="auth-visual" aria-hidden="true">
+      <div class="auth-sun"></div><div class="auth-mountain auth-mountain-back"></div><div class="auth-mountain auth-mountain-front"></div>
+      <div class="auth-cabin"><i class="fa-solid fa-house-chimney"></i></div>
+      <div class="auth-location"><i class="fa-solid fa-shield-heart"></i><span>Quick &amp;<br><strong>secure</strong></span></div>
+    </div>
+  </section>
+
+  <section class="auth-card-wrap">
+    <div class="auth-card">
+      <div class="auth-card-heading">
+        <span class="section-kicker">Account help</span>
+        <h2>Recover your access</h2>
+        <p>Choose whether you need a password reset or want to look up your username.</p>
+      </div>
+
+      <div class="auth-mode-tabs" role="tablist" aria-label="Recovery option">
+        <button
+          type="button"
+          class="auth-mode-tab <%= activeMode === 'password' ? 'is-active' : '' %>"
+          role="tab"
+          aria-selected="<%= activeMode === 'password' ? 'true' : 'false' %>"
+          data-recovery-tab="password"
+        >
+          Forgot password
+        </button>
+        <button
+          type="button"
+          class="auth-mode-tab <%= activeMode === 'username' ? 'is-active' : '' %>"
+          role="tab"
+          aria-selected="<%= activeMode === 'username' ? 'true' : 'false' %>"
+          data-recovery-tab="username"
+        >
+          Forgot username
+        </button>
+      </div>
+
+      <div data-recovery-panel="password" <%= activeMode === "password" ? "" : "hidden" %>>
+        <form action="/forgot/password" method="POST" class="needs-validation auth-form" novalidate>
+          <div class="auth-field">
+            <label for="resetIdentifier">Username, email or phone <span class="required-star" aria-hidden="true">*</span></label>
+            <div class="auth-input-wrap">
+              <i class="fa-regular fa-user" aria-hidden="true"></i>
+              <input type="text" name="identifier" id="resetIdentifier" placeholder="Username, email or phone" required>
+            </div>
+            <div class="invalid-feedback">Please enter your username, email, or phone number.</div>
+          </div>
+          <div class="auth-field">
+            <label for="resetVerification">Registered phone (or email if phone not added) <span class="required-star" aria-hidden="true">*</span></label>
+            <div class="auth-input-wrap">
+              <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+              <input type="text" name="verification" id="resetVerification" placeholder="10-digit phone number or email" required>
+            </div>
+            <div class="invalid-feedback">Please enter your registered phone number or email to verify.</div>
+          </div>
+          <button class="btn auth-submit" type="submit">Continue to reset <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+        </form>
+      </div>
+
+      <div data-recovery-panel="username" <%= activeMode === "username" ? "" : "hidden" %>>
+        <% if (foundAccount) { %>
+          <div class="auth-recovered-box" role="status">
+            <span class="auth-recovered-label">Account found</span>
+            <strong>@<%= foundAccount.username %></strong>
+            <p>Matched with <%= foundAccount.email %>. Ready to sign in?</p>
+            <a href="/login?username=<%= encodeURIComponent(foundAccount.username) %>" class="btn auth-submit">Log in as @<%= foundAccount.username %> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+          </div>
+        <% } %>
+
+        <form action="/forgot/username" method="POST" class="needs-validation auth-form" novalidate>
+          <div class="auth-field">
+            <label for="recoverEmail">Registered email address <span class="required-star" aria-hidden="true">*</span></label>
+            <div class="auth-input-wrap">
+              <i class="fa-regular fa-envelope" aria-hidden="true"></i>
+              <input type="email" name="email" id="recoverEmail" placeholder="you@example.com" autocomplete="email" required>
+            </div>
+            <div class="invalid-feedback">Please enter a valid email address.</div>
+          </div>
+          <div class="auth-field">
+            <label for="recoverPhone">Registered phone number <span class="required-star" aria-hidden="true">*</span></label>
+            <div class="auth-input-wrap">
+              <i class="fa-solid fa-phone" aria-hidden="true"></i>
+              <input type="tel" name="phone" id="recoverPhone" inputmode="numeric" minlength="10" maxlength="14" placeholder="10-digit mobile number" autocomplete="tel-national" required>
+            </div>
+            <div class="invalid-feedback">Please enter your registered 10-digit mobile number.</div>
+          </div>
+          <button class="btn auth-submit" type="submit">Find my username <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button>
+        </form>
+      </div>
+
+      <div class="auth-divider"><span>Remembered it?</span></div>
+      <a href="/login" class="auth-signup">Back to log in <i class="fa-solid fa-arrow-left" aria-hidden="true"></i></a>
+    </div>
+    <p class="auth-privacy"><i class="fa-solid fa-shield-heart"></i> Your account recovery is protected.</p>
+  </section>
+</main>
+<script src="/js/login.js"></script>
