@@ -2,36 +2,43 @@ const User = require("../models/user");
 const Listing = require("../models/listing");
 const Booking = require("../models/booking.js");
 const { cloudinary } = require("../cloudConfig.js");
+const { EMAIL_REGEX } = require("../schema.js");
 
 module.exports.renderSignUpform = (req, res) => {
   res.render("users/signup");
 };
 
-
-module.exports.signUp =async (req, res, next) => {
-    console.log("USER:", req.user);
-    try {
-      let { username, email, password, role } = req.body;
-      const allowedRoles = ["guest", "host", "both"];
-      const newUser = new User({
-        email,
-        username,
-        role: allowedRoles.includes(role) ? role : "guest",
-      });
-      const registeredUser = await User.register(newUser, password);
-      console.log(registeredUser);
-      req.login(registeredUser, (err) => {
-        if (err) {
-          return next(err);
-        }
-        req.flash("success", `Welcome to StayPoint, ${registeredUser.username}!`);
-        res.redirect("/listings");
-      });
-    } catch (err) {
-      req.flash("error", err.message);
-      res.redirect("/signup");
+module.exports.signUp = async (req, res, next) => {
+  try {
+    const { username, email, password, role } = req.body;
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    if (!EMAIL_REGEX.test(cleanEmail)) {
+      req.flash(
+        "error",
+        "Please enter a valid email address (e.g. name@example.com).",
+      );
+      return res.redirect("/signup");
     }
-  };
+
+    const allowedRoles = ["guest", "host"];
+    const newUser = new User({
+      email: cleanEmail,
+      username: String(username || "").trim(),
+      role: allowedRoles.includes(role) ? role : "guest",
+    });
+    const registeredUser = await User.register(newUser, password);
+    req.login(registeredUser, (err) => {
+      if (err) {
+        return next(err);
+      }
+      req.flash("success", `Welcome to StayPoint, ${registeredUser.username}!`);
+      res.redirect("/listings");
+    });
+  } catch (err) {
+    req.flash("error", err.message);
+    res.redirect("/signup");
+  }
+};
 
 module.exports.renderLoginForm = (req, res) => {
   res.render("users/login");
@@ -95,13 +102,13 @@ module.exports.renderBookings = async (req, res) => {
   res.render("users/bookings.ejs", { bookings });
 };
 
-module.exports.afterLoginMsg =async (req, res) => {
-    req.flash("success", `Welcome back, ${req.user.username}!`);
-    let redirectUrl = res.locals.redirectUrl || "/listings";
-    res.redirect(redirectUrl);
-  };
+module.exports.afterLoginMsg = async (req, res) => {
+  req.flash("success", `Welcome back, ${req.user.username}!`);
+  let redirectUrl = res.locals.redirectUrl || "/listings";
+  res.redirect(redirectUrl);
+};
 
-  module.exports.logout = (req, res, next) => {
+module.exports.logout = (req, res, next) => {
   req.logout((err) => {
     if (err) {
       return next(err);

@@ -14,8 +14,9 @@ module.exports.isloggedIn = (req, res, next) => {
   next();
 };
 
-const canUseRole = (user, role) =>
-  user?.role === role || user?.role === "both" || !user?.role;
+// Allow "host" and legacy "both" accounts saved before the 2-role simplification.
+const isHostUser = (user) => user?.role === "host" || user?.role === "both";
+module.exports.isHostUser = isHostUser;
 
 module.exports.isHost = (req, res, next) => {
   if (!req.isAuthenticated()) {
@@ -23,8 +24,8 @@ module.exports.isHost = (req, res, next) => {
     req.flash("error", "Please log in to manage properties.");
     return res.redirect("/login");
   }
-  if (!canUseRole(req.user, "host")) {
-    req.flash("error", "Switch to a host account to manage properties.");
+  if (!isHostUser(req.user)) {
+    req.flash("error", "A host account is required to manage properties.");
     return res.redirect("/listings");
   }
   next();
@@ -35,10 +36,6 @@ module.exports.isGuest = (req, res, next) => {
     req.session.redirectUrl = req.originalUrl;
     req.flash("error", "Please log in to book a stay.");
     return res.redirect("/login");
-  }
-  if (!canUseRole(req.user, "guest")) {
-    req.flash("error", "Switch to a guest account to book stays.");
-    return res.redirect("/listings");
   }
   next();
 };
@@ -97,10 +94,17 @@ module.exports.validateReview = (req, res, next) => {
 };
 
 module.exports.validateBooking = (req, res, next) => {
-  const { error } = bookingSchema.validate(req.body);
+  const { error } = bookingSchema.validate(req.body, { abortEarly: false });
 
   if (error) {
-    const errorMsg = error.details.map((el) => el.message);
+    const errorMsg = error.details.map((el) => el.message).join(" ");
+    const listingId = req.params?.id;
+    if (listingId && mongoose.isValidObjectId(listingId)) {
+      req.flash("error", errorMsg);
+      const referrer = req.get("Referrer") || "";
+      const fromBookPage = referrer.includes(`/listings/${listingId}/book`);
+      return res.redirect(fromBookPage ? `/listings/${listingId}/book` : `/listings/${listingId}#booking`);
+    }
     throw new ExpressError(400, errorMsg);
   }
   next();

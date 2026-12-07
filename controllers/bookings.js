@@ -2,6 +2,37 @@ const mongoose = require("mongoose");
 const Booking = require("../models/booking.js");
 const Listing = require("../models/listing.js");
 
+function parseUtcDateOnly(value) {
+  if (typeof value !== "string" && !(value instanceof Date)) return null;
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null;
+    return new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (match) {
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (
+      date.getUTCFullYear() !== year ||
+      date.getUTCMonth() !== month - 1 ||
+      date.getUTCDate() !== day
+    ) {
+      return null;
+    }
+    return date;
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
+}
+
+function getTodayUtc() {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
 module.exports.renderBookingPage = async (req, res) => {
   const { id } = req.params;
 
@@ -16,7 +47,8 @@ module.exports.renderBookingPage = async (req, res) => {
     return res.redirect("/listings");
   }
 
-  if (listing.owner && listing.owner._id.equals(req.user._id)) {
+  const ownerId = listing.owner?._id || listing.owner;
+  if (ownerId && ownerId.equals(req.user._id)) {
     req.flash("error", "You cannot book your own listing.");
     return res.redirect(`/listings/${id}`);
   }
@@ -57,14 +89,17 @@ module.exports.updateBookingStatus = async (req, res) => {
 
   booking.status = status;
   await booking.save();
-  req.flash("success", `Booking ${status === "confirmed" ? "confirmed" : "declined"}.`);
+  req.flash(
+    "success",
+    `Booking ${status === "confirmed" ? "confirmed" : "declined"}.`,
+  );
   res.redirect("/host/bookings");
 };
 
 module.exports.createBooking = async (req, res) => {
   const { id } = req.params;
   const { guestName, guestEmail, guestPhone, checkIn, checkOut, guests } =
-    req.body.booking;
+    req.body.booking || {};
 
   if (!mongoose.isValidObjectId(id)) {
     req.flash("error", "Invalid listing link.");
@@ -77,43 +112,59 @@ module.exports.createBooking = async (req, res) => {
     return res.redirect("/listings");
   }
 
-  if (listing.owner && listing.owner.equals(req.user._id)) {
+  const ownerId = listing.owner?._id || listing.owner;
+  if (ownerId && ownerId.equals(req.user._id)) {
     req.flash("error", "You cannot book your own listing.");
     return res.redirect(`/listings/${id}`);
   }
 
-  const startDate = new Date(checkIn);
-  const endDate = new Date(checkOut);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const startDate = parseUtcDateOnly(checkIn);
+  const endDate = parseUtcDateOnly(checkOut);
+  const todayUtc = getTodayUtc();
   if (
-    Number.isNaN(startDate.getTime()) ||
-    Number.isNaN(endDate.getTime()) ||
-    startDate < today ||
+    !startDate ||
+    !endDate ||
+    startDate < todayUtc ||
     endDate <= startDate
   ) {
-    req.flash("error", "Choose valid future dates with check-out after check-in.");
+    req.flash(
+      "error",
+      "Choose valid future dates with check-out after check-in.",
+    );
     return res.redirect(`/listings/${id}/book`);
   }
 
-  const nights = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
-  const totalAmount = nights * Number(listing.price || 0) * 1.18;
+  const nightlyPrice = Number(listing.price);
+  if (!Number.isFinite(nightlyPrice) || nightlyPrice <= 0) {
+    req.flash(
+      "error",
+      "This listing does not have a valid nightly rate for booking.",
+    );
+    return res.redirect(`/listings/${id}/book`);
+  }
+
+  const nights = Math.round((endDate - startDate) / (1000 * 60 * 60 * 24));
+  const subtotal = Math.round(nights * nightlyPrice);
+  const totalAmount = subtotal + Math.round(subtotal * 0.18);
+
+  const cleanEmail = String(guestEmail || "").trim().toLowerCase();
+  const cleanPhone = String(guestPhone || "").trim();
 
   await Booking.create({
     listing: listing._id,
     guest: req.user._id,
-    guestName,
-    guestEmail,
-    guestPhone,
+    guestName: String(guestName || "").trim(),
+    guestEmail: cleanEmail,
+    guestPhone: cleanPhone,
     checkIn: startDate,
     checkOut: endDate,
     guests: Number(guests),
-    totalAmount: Math.round(totalAmount),
+    totalAmount,
   });
 
   req.flash(
     "success",
-    `Booking request sent for ${listing.title}. We will contact you at ${guestEmail}.`,
+    `Booking request sent for ${listing.title}. We will contact you at ${cleanEmail}.`,
   );
   res.redirect(`/listings/${id}/book`);
 };

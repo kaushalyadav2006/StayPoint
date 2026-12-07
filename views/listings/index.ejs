@@ -269,8 +269,9 @@
 </div>
 
 <!-- LISTINGS -->
+<% const showHostActions = typeof currUser === "undefined" || !currUser || (typeof canHost !== "undefined" && canHost); %>
 <% if (!allListings.length) { %>
-  <div id="emptyListingState" class="empty-state"><div class="empty-icon"><i class="fa-solid fa-compass" aria-hidden="true"></i></div><h3>No places listed right now</h3><p>We don’t have a stay in this collection yet. Explore all stays or be the first to share a place here.</p><div class="empty-state-actions"><a href="/listings" class="btn hero-primary">View all stays</a><a href="/listings/new" class="empty-host-link">Add a listing <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div></div>
+  <div id="emptyListingState" class="empty-state"><div class="empty-icon"><i class="fa-solid fa-compass" aria-hidden="true"></i></div><h3>No places listed right now</h3><p>We don’t have a stay in this collection yet.<%= showHostActions ? ' Explore all stays or be the first to share a place here.' : ' Try another category or destination.' %></p><div class="empty-state-actions"><a href="/listings" class="btn hero-primary">View all stays</a><% if (showHostActions) { %><a href="/listings/new" class="empty-host-link">Add a listing <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a><% } %></div></div>
 <% } %>
 
 <div id="listingResults" class="row row-cols-2 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3 g-md-4 mt-1">
@@ -344,6 +345,8 @@
   <% } %>
 </div>
 
-<section class="host-banner"><div class="host-banner-icon"><i class="fa-solid fa-house-chimney-window" aria-hidden="true"></i></div><div><span class="section-kicker">Have a beautiful space?</span><h2>Turn your place into a StayPoint story.</h2><p>Welcome curious travelers and earn while you’re at it.</p></div><a href="/listings/new" class="btn host-btn">Start hosting <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></section>
+<% if (showHostActions) { %>
+  <section class="host-banner"><div class="host-banner-icon"><i class="fa-solid fa-house-chimney-window" aria-hidden="true"></i></div><div><span class="section-kicker">Have a beautiful space?</span><h2>Turn your place into a StayPoint story.</h2><p>Welcome curious travelers and earn while you’re at it.</p></div><a href="/listings/new" class="btn host-btn">Start hosting <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></section>
+<% } %>
 
 <script src="/js/listings.js"></script>

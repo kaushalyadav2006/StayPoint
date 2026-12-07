@@ -49,7 +49,7 @@
         <input id="profilePicture" name="profilePicture" type="file" accept="image/png,image/jpeg,image/jpg" hidden>
       </form>
       <h2><%= currUser.username %></h2>
-      <p>StayPoint member</p>
+      <p><%= canHost ? 'Host & guest member' : 'Guest member' %></p>
       <span class="profile-identity-email"><i class="fa-regular fa-envelope"></i> <%= currUser.email %></span>
     </article>
 
@@ -66,7 +66,10 @@
     <div class="profile-card-heading"><div><span class="section-kicker">StayPoint overview</span><h2>Your account</h2></div><% if (canHost) { %><a href="/listings/new" class="profile-secondary-btn">Share your home <i class="fa-solid fa-arrow-up-right-from-square"></i></a><% } %></div>
     <div class="profile-overview-grid">
       <div class="profile-overview-item"><span class="profile-detail-icon"><i class="fa-regular fa-user"></i></span><span><small>Username</small><strong><%= currUser.username %></strong></span></div>
-      <div class="profile-overview-item"><span class="profile-detail-icon"><i class="fa-solid fa-house-chimney-window"></i></span><span><small>Published listings</small><strong><%= listingCount %> <%= listingCount === 1 ? 'place' : 'places' %></strong></span></div>
+      <div class="profile-overview-item"><span class="profile-detail-icon"><i class="fa-solid fa-id-badge"></i></span><span><small>Account access</small><strong><%= canHost ? 'Host & book stays' : 'Book stays' %></strong></span></div>
+      <% if (canHost) { %>
+        <div class="profile-overview-item"><span class="profile-detail-icon"><i class="fa-solid fa-house-chimney-window"></i></span><span><small>Published listings</small><strong><%= listingCount %> <%= listingCount === 1 ? 'place' : 'places' %></strong></span></div>
+      <% } %>
       <% if (canGuest) { %>
         <a href="/listings/wishlist" class="profile-overview-item profile-overview-link"><span class="profile-detail-icon"><i class="fa-regular fa-heart"></i></span><span><small>Saved for later</small><strong>Open wishlist <i class="fa-solid fa-arrow-right"></i></strong></span></a>
         <a href="/bookings" class="profile-overview-item profile-overview-link profile-booking-link"><span class="profile-detail-icon"><i class="fa-solid fa-calendar-check"></i></span><span><small>Your travel plans</small><strong>My bookings <i class="fa-solid fa-arrow-right"></i></strong></span></a>

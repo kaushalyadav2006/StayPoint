@@ -23,11 +23,13 @@ const bookingSchema = new Schema(
       required: true,
       trim: true,
       lowercase: true,
+      match: [/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, "Please enter a valid email address."],
     },
     guestPhone: {
       type: String,
       required: true,
       trim: true,
+      match: [/^\d{10}$/, "Phone number must be exactly 10 digits."],
     },
     checkIn: {
       type: Date,
@@ -45,7 +47,7 @@ const bookingSchema = new Schema(
     totalAmount: {
       type: Number,
       required: true,
-      min: 0,
+      min: 1,
     },
     status: {
       type: String,

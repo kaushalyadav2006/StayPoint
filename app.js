@@ -27,6 +27,7 @@ const path = require("path");
 const methodOverride = require("method-override");
 const ejsMate = require("ejs-mate");
 const ExpressError = require("./utils/ExpressError.js");
+const { isHostUser } = require("./middleware.js");
 
 const listingRouter = require("./routes/listing.js");
 const reviewRouter = require("./routes/review.js");
@@ -114,9 +115,8 @@ app.use((req, res, next) => {
   res.locals.success = req.flash("success");
   res.locals.error = req.flash("error");
   res.locals.currUser = req.user;
-  const currentRole = req.user?.role || "both";
-  res.locals.canHost = Boolean(req.user) && (currentRole === "host" || currentRole === "both");
-  res.locals.canGuest = Boolean(req.user) && (currentRole === "guest" || currentRole === "both");
+  res.locals.canHost = Boolean(req.user) && isHostUser(req.user);
+  res.locals.canGuest = Boolean(req.user);
   res.locals.mapToken = process.env.MAP_TOKEN || "";
   next();
 });

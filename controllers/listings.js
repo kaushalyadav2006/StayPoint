@@ -1,6 +1,7 @@
 const Listing = require("../models/listing");
 const mongoose = require("mongoose");
 const mbxGeocoding = require("@mapbox/mapbox-sdk/services/geocoding");
+const { isHostUser } = require("../middleware.js");
 const mapToken = process.env.MAP_TOKEN;
 const geocodingClient = mbxGeocoding({ accessToken: mapToken });
 
@@ -39,7 +40,10 @@ async function geocodeBestMatch({ location, country }) {
 function buildDefaultCategory(title, location) {
   const cleanTitle = (title || "").trim().replace(/\s+/g, " ");
   const cleanLocation = (location || "").trim().replace(/\s+/g, " ");
-  return [cleanTitle, cleanLocation].filter(Boolean).join(" · ").slice(0, 80) || "Stay";
+  return (
+    [cleanTitle, cleanLocation].filter(Boolean).join(" · ").slice(0, 80) ||
+    "Stay"
+  );
 }
 
 function escapeRegex(value) {
@@ -64,12 +68,24 @@ const POPULAR_LOCATIONS = [
   { location: "Munnar, Kerala", country: "India", countryCode: "IN" },
   { location: "Darjeeling, West Bengal", country: "India", countryCode: "IN" },
   { location: "Leh, Ladakh", country: "India", countryCode: "IN" },
-  { location: "New York, New York", country: "United States", countryCode: "US" },
+  {
+    location: "New York, New York",
+    country: "United States",
+    countryCode: "US",
+  },
   { location: "Aspen, Colorado", country: "United States", countryCode: "US" },
-  { location: "Malibu, California", country: "United States", countryCode: "US" },
+  {
+    location: "Malibu, California",
+    country: "United States",
+    countryCode: "US",
+  },
   { location: "Miami, Florida", country: "United States", countryCode: "US" },
   { location: "London, England", country: "United Kingdom", countryCode: "GB" },
-  { location: "Edinburgh, Scotland", country: "United Kingdom", countryCode: "GB" },
+  {
+    location: "Edinburgh, Scotland",
+    country: "United Kingdom",
+    countryCode: "GB",
+  },
   { location: "Paris, Île-de-France", country: "France", countryCode: "FR" },
   { location: "Florence, Tuscany", country: "Italy", countryCode: "IT" },
   { location: "Amalfi, Campania", country: "Italy", countryCode: "IT" },
@@ -105,8 +121,14 @@ function formatMapboxSuggestion(feature) {
   const context = Array.isArray(feature?.context) ? feature.context : [];
   const region = context.find((c) => c.id?.startsWith("region."))?.text || "";
   const countryCtx = context.find((c) => c.id?.startsWith("country."));
-  const country = countryCtx?.text || (feature?.place_type?.includes("country") ? feature.text : "");
-  const countryCode = (countryCtx?.short_code || feature?.properties?.short_code || "").toUpperCase();
+  const country =
+    countryCtx?.text ||
+    (feature?.place_type?.includes("country") ? feature.text : "");
+  const countryCode = (
+    countryCtx?.short_code ||
+    feature?.properties?.short_code ||
+    ""
+  ).toUpperCase();
   const primary = (feature?.text || "").trim();
   const value = [primary, region && region !== primary ? region : ""]
     .filter(Boolean)
@@ -135,14 +157,19 @@ module.exports.getLocationSuggestions = async (req, res) => {
   if (!req.isAuthenticated()) {
     return res.status(401).json({ suggestions: [] });
   }
-  const role = req.user?.role || "both";
-  if (role !== "host" && role !== "both") {
+  if (!isHostUser(req.user)) {
     return res.status(403).json({ suggestions: [] });
   }
 
-  const q = String(req.query.q || "").trim().slice(0, 80);
-  const country = String(req.query.country || "").trim().slice(0, 80);
-  const rawCode = String(req.query.countryCode || "").trim().toUpperCase();
+  const q = String(req.query.q || "")
+    .trim()
+    .slice(0, 80);
+  const country = String(req.query.country || "")
+    .trim()
+    .slice(0, 80);
+  const rawCode = String(req.query.countryCode || "")
+    .trim()
+    .toUpperCase();
   const countryCode = /^[A-Z]{2}$/.test(rawCode) ? rawCode : "";
 
   const cacheKey = `${q.toLowerCase()}|${country.toLowerCase()}|${countryCode}`;
@@ -353,7 +380,11 @@ module.exports.updateListing = async (req, res) => {
   const prevLocation = (listing.location || "").trim();
   const prevCountry = (listing.country || "").trim();
 
-  listing.set({ ...req.body.listing, location: nextLocation, country: nextCountry });
+  listing.set({
+    ...req.body.listing,
+    location: nextLocation,
+    country: nextCountry,
+  });
   if (!listing.category?.trim()) {
     listing.category = buildDefaultCategory(listing.title, nextLocation);
   }
@@ -429,7 +460,10 @@ module.exports.index = async (req, res) => {
     filter.country = new RegExp(`^${escapeRegex(country)}$`, "i");
   }
 
-  let query = Listing.find(filter).populate({ path: "reviews", select: "rating" });
+  let query = Listing.find(filter).populate({
+    path: "reviews",
+    select: "rating",
+  });
   if (sort === "price-asc") {
     query = query.sort({ price: 1 });
   } else if (sort === "price-desc") {

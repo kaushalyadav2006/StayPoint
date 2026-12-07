@@ -1423,7 +1423,15 @@ html {
   color: #ff385c;
 }
 .auth-field .invalid-feedback {
+  display: none;
   font-size: 0.7rem;
+}
+.was-validated .auth-field:has(input:invalid) .invalid-feedback {
+  display: block;
+}
+.was-validated .auth-field:has(input:invalid) .auth-input-wrap {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
 }
 .auth-submit {
   width: 100%;
@@ -3134,6 +3142,20 @@ html.dark-mode .flash-wishlist .flash-close {
   border-color: #ff8e9b;
   box-shadow: 0 0 0 3px rgba(255, 56, 92, 0.08);
 }
+.booking-form .invalid-feedback {
+  display: none;
+  margin: -0.1rem 0 0.2rem;
+  color: #dc2626;
+  font-size: 0.65rem;
+  font-weight: 600;
+}
+.was-validated .booking-form input:invalid {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+}
+.was-validated .booking-form input:invalid + .invalid-feedback {
+  display: block;
+}
 .booking-date-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -3587,6 +3609,15 @@ html.dark-mode .review-composer textarea {
   border-color: #4a4140;
   color: #f1ece9;
   background: #2a2525;
+}
+html.dark-mode .booking-form .invalid-feedback,
+html.dark-mode .auth-field .invalid-feedback {
+  color: #fca5a5;
+}
+html.dark-mode .was-validated .booking-form input:invalid,
+html.dark-mode .was-validated .auth-field:has(input:invalid) .auth-input-wrap {
+  border-color: #f87171;
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.18);
 }
 html.dark-mode .show-jump-links a,
 html.dark-mode .show-inline-facts > div,
