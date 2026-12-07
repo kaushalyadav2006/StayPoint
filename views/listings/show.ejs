@@ -101,73 +101,20 @@
         </div>
         <div id="map" class="show-map"></div>
       </section>
-
-      <section class="reviews-section" id="reviews">
-        <div class="section-heading-row">
-          <div><span class="section-kicker">Guestbook</span><h2>What guests are saying</h2></div>
-          <span class="review-count"><i class="fa-solid fa-star"></i> <%= listing.reviews.length %> reviews</span>
-        </div>
-
-        <% if (currUser) { %>
-          <form action="/listings/<%= listing._id %>/reviews" method="POST" novalidate class="review-composer needs-validation">
-            <div class="review-composer-heading"><div class="review-avatar"><i class="fa-solid fa-pen"></i></div><div><strong>Share your experience <span class="required-star" aria-hidden="true">*</span></strong><span>Your review helps future travellers.</span></div></div>
-            <fieldset class="starability-slot">
-              <input type="radio" id="no-rate" class="input-no-rate" name="review[rating]" value="1" checked aria-label="No rating."/>
-              <input type="radio" id="first-rate1" name="review[rating]" value="1"/><label for="first-rate1" title="Terrible">1 star</label>
-              <input type="radio" id="first-rate2" name="review[rating]" value="2"/><label for="first-rate2" title="Not good">2 stars</label>
-              <input type="radio" id="first-rate3" name="review[rating]" value="3"/><label for="first-rate3" title="Average">3 stars</label>
-              <input type="radio" id="first-rate4" name="review[rating]" value="4"/><label for="first-rate4" title="Very good">4 stars</label>
-              <input type="radio" id="first-rate5" name="review[rating]" value="5"/><label for="first-rate5" title="Amazing">5 stars</label>
-            </fieldset>
-            <textarea name="review[comment]" id="comment" rows="3" placeholder="What made this stay memorable?" required></textarea>
-            <div class="review-composer-bottom"><div class="invalid-feedback">Please add some comments for your review.</div><button class="review-submit-btn" type="submit">Post review <i class="fa-solid fa-arrow-right"></i></button></div>
-          </form>
-        <% } %>
-
-        <% if (listing.reviews.length > 0) { %>
-          <div class="reviews-grid">
-            <% for (let review of listing.reviews) { %>
-              <article class="review-card">
-                <div class="review-card-top">
-                  <div class="review-avatar">
-                    <% if (review.author?.profilePicture?.url) { %>
-                      <img src="<%= review.author.profilePicture.url %>" alt="<%= review.author.username %>">
-                    <% } else { %>
-                      <i class="fa-solid fa-user"></i>
-                    <% } %>
-                  </div>
-                  <div><strong>@<%= review.author?.username || "former member" %></strong><span>StayPoint guest</span></div>
-                  <i class="fa-solid fa-quote-right review-quote"></i>
-                </div>
-                <p class="starability-result" data-rating="<%= review.rating %>"></p>
-                <p class="review-comment"><%= review.comment %></p>
-                <% if (currUser && review.author && String(review.author._id) === String(currUser._id)) { %>
-                  <form method="POST" action="/listings/<%= listing._id %>/reviews/<%= review._id %>?_method=DELETE"><button class="review-delete-btn" type="submit"><i class="fa-solid fa-trash-can"></i> Delete review</button></form>
-                <% } %>
-              </article>
-            <% } %>
-          </div>
-        <% } else { %>
-          <div class="reviews-empty"><i class="fa-regular fa-comment-dots"></i><strong>Be the first to share a thought</strong><span>This stay does not have a review yet.</span></div>
-        <% } %>
-      </section>
     </div>
 
-    <aside class="show-side-panel" id="booking">
+    <aside class="show-side-panel show-right-column" id="booking">
       <div class="price-panel show-booking-card">
-        <div class="price-panel-top"><span>StayPoint booking</span><i class="fa-solid fa-tag"></i></div>
-        <div class="show-price"><span>&#8377;</span><strong><%= totalPrice.toLocaleString("en-IN") %></strong><small> total / night</small></div>
-
-        <div class="tax-breakdown">
-          <div><span>Base price</span><strong>&#8377; <%= basePrice.toLocaleString("en-IN") %></strong></div>
-          <div><span>GST <small>(18%)</small></span><strong>&#8377; <%= gstAmount.toLocaleString("en-IN") %></strong></div>
-          <div class="tax-total"><span>Total per night</span><strong>&#8377; <%= totalPrice.toLocaleString("en-IN") %></strong></div>
+        <div class="price-panel-top">
+          <span><i class="fa-solid fa-tag" aria-hidden="true"></i> StayPoint booking</span>
+          <span class="show-rate-meta"><%= listing.category || "Stay" %> &middot; <%= listing.country %></span>
         </div>
-
-        <div class="show-inline-facts">
-          <div><i class="fa-solid fa-earth-americas"></i><span><%= listing.country %></span></div>
-          <div><i class="fa-solid fa-compass"></i><span><%= listing.category || "Stay" %></span></div>
+        <div class="show-price show-price-compact">
+          <span>&#8377;</span><strong><%= totalPrice.toLocaleString("en-IN") %></strong><small> / night</small>
         </div>
+        <p class="show-compact-tax">
+          Base &#8377; <%= basePrice.toLocaleString("en-IN") %> + &#8377; <%= gstAmount.toLocaleString("en-IN") %> GST (18%)
+        </p>
 
         <% if (isOwner) { %>
           <div class="show-booking-notice">
@@ -191,10 +138,10 @@
           <% const activeBookedRanges = Array.isArray(typeof bookedRanges !== 'undefined' ? bookedRanges : null) ? bookedRanges : []; %>
           <% const activeUserBookedRanges = Array.isArray(typeof userBookedRanges !== 'undefined' ? userBookedRanges : null) ? userBookedRanges : []; %>
           <% if (activeBookedRanges.length) { %>
-            <div class="booking-availability-box" aria-live="polite">
+            <div class="booking-availability-box booking-availability-compact" aria-live="polite">
               <div class="booking-availability-header">
                 <i class="fa-solid fa-calendar-xmark" aria-hidden="true"></i>
-                <span>Unavailable dates for this stay</span>
+                <span>Unavailable dates</span>
               </div>
               <div class="booked-dates-list">
                 <% activeBookedRanges.forEach((range) => { %>
@@ -235,28 +182,95 @@
               <div class="booking-estimate-total"><span>Estimated total</span><strong id="bookingEstimateTotal"></strong></div>
             </div>
 
-            <label for="guests">Guests <span class="required-star" aria-hidden="true">*</span></label>
-            <input id="guests" name="booking[guests]" type="number" required min="1" max="50" value="1">
-            <div class="invalid-feedback">Enter between 1 and 50 guests.</div>
+            <div class="show-compact-fields-grid show-compact-name-phone">
+              <div class="show-compact-field">
+                <label for="guestName">Full name <span class="required-star" aria-hidden="true">*</span></label>
+                <input id="guestName" name="booking[guestName]" type="text" required minlength="2" maxlength="80" value="<%= currUser.username || '' %>" autocomplete="name" placeholder="Your name">
+                <div class="invalid-feedback">Enter at least 2 characters.</div>
+              </div>
+              <div class="show-compact-field">
+                <label for="guestPhone">Phone <span class="required-star" aria-hidden="true">*</span></label>
+                <input id="guestPhone" name="booking[guestPhone]" type="tel" inputmode="numeric" required minlength="10" maxlength="10" pattern="^\d{10}$" title="Enter a 10-digit phone number" autocomplete="tel-national" placeholder="10-digit mobile">
+                <div class="invalid-feedback">Enter a 10-digit number.</div>
+              </div>
+            </div>
 
-            <label for="guestName">Full name <span class="required-star" aria-hidden="true">*</span></label>
-            <input id="guestName" name="booking[guestName]" type="text" required minlength="2" maxlength="80" value="<%= currUser.username || '' %>" autocomplete="name" placeholder="Your full name">
-            <div class="invalid-feedback">Please enter your full name (at least 2 characters).</div>
-
-            <label for="guestEmail">Email address <span class="required-star" aria-hidden="true">*</span></label>
-            <input id="guestEmail" name="booking[guestEmail]" type="email" required pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$" title="Please enter a valid email address (e.g. name@example.com)" value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
-            <div class="invalid-feedback">Please enter a valid email address (e.g. name@example.com).</div>
-
-            <label for="guestPhone">Phone number <span class="required-star" aria-hidden="true">*</span></label>
-            <input id="guestPhone" name="booking[guestPhone]" type="tel" inputmode="numeric" required minlength="10" maxlength="10" pattern="^\d{10}$" title="Enter a 10-digit phone number" autocomplete="tel-national" placeholder="10-digit phone number">
-            <div class="invalid-feedback">Please enter a valid 10-digit phone number.</div>
+            <div class="show-compact-fields-grid show-compact-guests-email">
+              <div class="show-compact-field">
+                <label for="guests">Guests <span class="required-star" aria-hidden="true">*</span></label>
+                <input id="guests" name="booking[guests]" type="number" required min="1" max="50" value="1">
+                <div class="invalid-feedback">1&ndash;50 guests.</div>
+              </div>
+              <div class="show-compact-field">
+                <label for="guestEmail">Email <span class="required-star" aria-hidden="true">*</span></label>
+                <input id="guestEmail" name="booking[guestEmail]" type="email" required pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$" title="Please enter a valid email address (e.g. name@example.com)" value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
+                <div class="invalid-feedback">Enter a valid email address.</div>
+              </div>
+            </div>
 
             <button class="booking-submit-btn show-inline-submit" type="submit">Request to book <i class="fa-solid fa-arrow-right"></i></button>
           </form>
-          <a href="/listings/<%= listing._id %>/book" class="show-secondary-link">Open full booking page <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
-          <div class="price-panel-note"><i class="fa-solid fa-lock"></i> Your stay details are always secure with us.</div>
+          <div class="show-card-footer">
+            <span><i class="fa-solid fa-lock" aria-hidden="true"></i> Details kept private</span>
+            <a href="/listings/<%= listing._id %>/book" class="show-secondary-link">Full booking page <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+          </div>
         <% } %>
       </div>
+
+      <section class="reviews-section show-sidebar-reviews" id="reviews">
+        <div class="section-heading-row">
+          <div><span class="section-kicker">Guestbook</span><h2>Guest reviews</h2></div>
+          <span class="review-count"><i class="fa-solid fa-star"></i> <%= listing.reviews.length %> <%= listing.reviews.length === 1 ? 'review' : 'reviews' %></span>
+        </div>
+
+        <% if (currUser) { %>
+          <form action="/listings/<%= listing._id %>/reviews" method="POST" novalidate class="review-composer needs-validation">
+            <div class="review-composer-heading"><div class="review-avatar"><i class="fa-solid fa-pen"></i></div><div><strong>Share your experience <span class="required-star" aria-hidden="true">*</span></strong><span>Your review helps future travellers.</span></div></div>
+            <fieldset class="starability-slot">
+              <input type="radio" id="no-rate" class="input-no-rate" name="review[rating]" value="1" checked aria-label="No rating."/>
+              <input type="radio" id="first-rate1" name="review[rating]" value="1"/><label for="first-rate1" title="Terrible">1 star</label>
+              <input type="radio" id="first-rate2" name="review[rating]" value="2"/><label for="first-rate2" title="Not good">2 stars</label>
+              <input type="radio" id="first-rate3" name="review[rating]" value="3"/><label for="first-rate3" title="Average">3 stars</label>
+              <input type="radio" id="first-rate4" name="review[rating]" value="4"/><label for="first-rate4" title="Very good">4 stars</label>
+              <input type="radio" id="first-rate5" name="review[rating]" value="5"/><label for="first-rate5" title="Amazing">5 stars</label>
+            </fieldset>
+            <textarea name="review[comment]" id="comment" rows="3" placeholder="What made this stay memorable?" required></textarea>
+            <div class="review-composer-bottom"><div class="invalid-feedback">Please add some comments for your review.</div><button class="review-submit-btn" type="submit">Post review <i class="fa-solid fa-arrow-right"></i></button></div>
+          </form>
+        <% } else { %>
+          <div class="show-review-signin-note">
+            <span><i class="fa-regular fa-comment" aria-hidden="true"></i> Want to share feedback?</span>
+            <a href="/login">Log in to leave a review</a>
+          </div>
+        <% } %>
+
+        <% if (listing.reviews.length > 0) { %>
+          <div class="reviews-grid">
+            <% for (let review of listing.reviews) { %>
+              <article class="review-card">
+                <div class="review-card-top">
+                  <div class="review-avatar">
+                    <% if (review.author?.profilePicture?.url) { %>
+                      <img src="<%= review.author.profilePicture.url %>" alt="<%= review.author.username %>">
+                    <% } else { %>
+                      <i class="fa-solid fa-user"></i>
+                    <% } %>
+                  </div>
+                  <div><strong>@<%= review.author?.username || "former member" %></strong><span>StayPoint guest</span></div>
+                  <i class="fa-solid fa-quote-right review-quote"></i>
+                </div>
+                <p class="starability-result" data-rating="<%= review.rating %>"></p>
+                <p class="review-comment"><%= review.comment %></p>
+                <% if (currUser && review.author && String(review.author._id) === String(currUser._id)) { %>
+                  <form method="POST" action="/listings/<%= listing._id %>/reviews/<%= review._id %>?_method=DELETE"><button class="review-delete-btn" type="submit"><i class="fa-solid fa-trash-can"></i> Delete review</button></form>
+                <% } %>
+              </article>
+            <% } %>
+          </div>
+        <% } else { %>
+          <div class="reviews-empty"><i class="fa-regular fa-comment-dots"></i><strong>Be the first to share a thought</strong><span>This stay does not have a review yet.</span></div>
+        <% } %>
+      </section>
     </aside>
   </div>
 </main>
