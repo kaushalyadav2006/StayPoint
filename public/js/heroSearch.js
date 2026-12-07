@@ -103,7 +103,7 @@
       whenSummary.textContent = `From ${formatShortDate(start)}`;
       whenSummary.classList.add("has-value");
     } else {
-      whenSummary.textContent = "Add check-in and check-out dates.";
+      whenSummary.textContent = "Add dates";
       whenSummary.classList.remove("has-value");
     }
     saveTripPrefs();
@@ -118,7 +118,7 @@
       whoSummary.textContent = `${guestCount} ${guestCount === 1 ? "guest" : "guests"}`;
       whoSummary.classList.add("has-value");
     } else {
-      whoSummary.textContent = "Add guests.";
+      whoSummary.textContent = "Add guests";
       whoSummary.classList.remove("has-value");
     }
     saveTripPrefs();
