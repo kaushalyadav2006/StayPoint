@@ -250,13 +250,18 @@
       });
     });
 
-    const rawHash = (window.location?.hash || "").replace(/^#/, "");
-    const searchTab = new URLSearchParams(window.location?.search || "").get("tab");
-    const normalizedHashTab = rawHash.startsWith("tab-") ? rawHash.slice(4) : "";
-    const initialTab = searchTab || normalizedHashTab;
-    if (initialTab) {
-      activateTab(initialTab);
-    }
+    const syncTabFromUrl = () => {
+      const rawHash = (window.location?.hash || "").replace(/^#/, "");
+      const searchTab = new URLSearchParams(window.location?.search || "").get("tab");
+      const normalizedHashTab = rawHash.startsWith("tab-") ? rawHash.slice(4) : "";
+      const targetTab = normalizedHashTab || searchTab;
+      if (targetTab) {
+        activateTab(targetTab);
+      }
+    };
+
+    syncTabFromUrl();
+    window.addEventListener("hashchange", syncTabFromUrl);
   }
 
   function initTripsFilter() {

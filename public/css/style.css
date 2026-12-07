@@ -7491,26 +7491,33 @@ html.dark-mode .profile-overview-link:hover {
   background: #34262b;
 }
 
-/* Minimal, responsive StayPoint Profile Redesign (#FF456D accent, Light + Dark) */
+/* Refined StayPoint Profile Styling (#FF456D accent, Light + Dark) */
 .sp-profile-page {
   --sp-accent: #ff456d;
   --sp-accent-hover: #e52d56;
   --sp-accent-soft: rgba(255, 69, 109, 0.1);
+  --sp-accent-surface: rgba(255, 69, 109, 0.045);
   --sp-surface: #ffffff;
-  --sp-surface-subtle: #faf9f8;
-  --sp-border: #eae5e2;
+  --sp-surface-subtle: #faf7f5;
+  --sp-hover: #fdf6f4;
+  --sp-border: #ebe3de;
+  --sp-shadow: 0 6px 22px rgba(45, 30, 24, 0.045);
   --sp-text: #1c1917;
   --sp-text-muted: #6e6561;
   max-width: 1080px;
   margin-inline: auto;
-  padding: 2rem 0 4.5rem;
+  padding: 1.75rem 0 4.5rem;
   color: var(--sp-text);
 }
 
 html.dark-mode .sp-profile-page {
-  --sp-surface: #181617;
-  --sp-surface-subtle: #201c1e;
-  --sp-border: #322c2e;
+  --sp-accent-soft: rgba(255, 69, 109, 0.16);
+  --sp-accent-surface: rgba(255, 69, 109, 0.08);
+  --sp-surface: #1d191b;
+  --sp-surface-subtle: #252022;
+  --sp-hover: #2b2326;
+  --sp-border: #342c2f;
+  --sp-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
   --sp-text: #f4efed;
   --sp-text-muted: #a69c99;
 }
@@ -7521,7 +7528,11 @@ html.dark-mode .sp-profile-page {
   justify-content: space-between;
   gap: 1.5rem;
   flex-wrap: wrap;
-  padding-bottom: 1.5rem;
+  padding: 1.45rem 1.75rem;
+  border: 1px solid var(--sp-border);
+  border-radius: 20px;
+  background: radial-gradient(circle at 100% 0%, rgba(255, 69, 109, 0.075), transparent 44%), var(--sp-surface);
+  box-shadow: var(--sp-shadow);
 }
 
 .sp-header-identity {
@@ -7543,22 +7554,30 @@ html.dark-mode .sp-profile-page {
 }
 
 .sp-profile-page .profile-avatar-control .sp-avatar-btn.profile-picture-trigger {
-  width: 5rem;
-  height: 5rem;
+  width: 5.5rem;
+  height: 5.5rem;
   margin-bottom: 0;
   border: 0;
-  box-shadow: none;
-  font-size: 1.85rem;
+  background: linear-gradient(135deg, #ffe2e8, #ffc8d5);
+  color: #b52447;
+  box-shadow: 0 6px 18px rgba(255, 69, 109, 0.14);
+  font-size: 2rem;
+}
+
+html.dark-mode .sp-profile-page .profile-avatar-control .sp-avatar-btn.profile-picture-trigger {
+  background: linear-gradient(135deg, #4b232f, #351b23);
+  color: #ff9cb0;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 
 .sp-profile-page .sp-camera-badge.profile-picture-camera {
-  width: 1.65rem;
-  height: 1.65rem;
+  width: 1.75rem;
+  height: 1.75rem;
   right: -2px;
   bottom: -2px;
   border: 2.5px solid var(--sp-surface);
   background: var(--sp-accent);
-  font-size: 0.62rem;
+  font-size: 0.65rem;
 }
 
 .sp-header-text {
@@ -7761,13 +7780,13 @@ html.dark-mode .sp-btn-sm-confirm {
 /* Horizontal Navigation Tabs */
 .sp-nav {
   border-bottom: 1px solid var(--sp-border);
-  margin-bottom: 1.5rem;
+  margin: 1.35rem 0 1.5rem;
 }
 
 .sp-tablist {
   display: flex;
   align-items: center;
-  gap: 1.35rem;
+  gap: 0.35rem;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -7782,19 +7801,21 @@ html.dark-mode .sp-btn-sm-confirm {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0.78rem 0.15rem;
+  padding: 0.72rem 0.9rem;
   border: 0;
+  border-radius: 10px 10px 0 0;
   background: transparent;
   color: var(--sp-text-muted);
   font-size: 0.88rem;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: color 0.16s ease;
+  transition: color 0.16s ease, background-color 0.16s ease;
 }
 
 .sp-tab-btn:hover {
   color: var(--sp-text);
+  background: var(--sp-hover);
 }
 
 .sp-tab-btn[aria-selected="true"] {
@@ -7804,7 +7825,7 @@ html.dark-mode .sp-btn-sm-confirm {
 .sp-tab-btn[aria-selected="true"]::after {
   content: "";
   position: absolute;
-  inset: auto 0 0;
+  inset: auto 0.4rem 0;
   border-block-end: 2.5px solid var(--sp-accent);
 }
 
@@ -7824,9 +7845,12 @@ html.dark-mode .sp-btn-sm-confirm {
 .sp-stats-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-top: 1px solid var(--sp-border);
-  border-bottom: 1px solid var(--sp-border);
-  margin-bottom: 2.25rem;
+  border: 1px solid var(--sp-border);
+  border-radius: 16px;
+  background: var(--sp-surface);
+  box-shadow: var(--sp-shadow);
+  overflow: hidden;
+  margin-bottom: 1.6rem;
 }
 
 .sp-stat-cell {
@@ -7834,7 +7858,7 @@ html.dark-mode .sp-btn-sm-confirm {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.28rem;
-  padding: 1.15rem 1.25rem;
+  padding: 1.15rem 1.35rem;
   border: 0;
   border-right: 1px solid var(--sp-border);
   background: transparent;
@@ -7848,40 +7872,51 @@ html.dark-mode .sp-btn-sm-confirm {
 }
 
 .sp-stat-cell:hover {
-  background: var(--sp-surface-subtle);
+  background: var(--sp-hover);
 }
 
 .sp-stat-label {
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--sp-text-muted);
 }
 
 .sp-stat-value {
-  font-size: 1.5rem;
+  font-size: 1.55rem;
   font-weight: 800;
   line-height: 1.15;
+  font-variant-numeric: tabular-nums;
   color: var(--sp-text);
 }
 
 /* Overview 2-Column Clean Layout */
 .sp-overview-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.9fr);
-  gap: 2.75rem;
+  grid-template-columns: minmax(0, 1.48fr) minmax(0, 0.92fr);
+  gap: 1.45rem;
   align-items: start;
 }
 
 .sp-overview-main {
   display: grid;
-  gap: 1.75rem;
+  gap: 1.15rem;
   min-width: 0;
+}
+
+.sp-overview-main > .sp-block,
+.sp-overview-side,
+.sp-tabpanel:not(#panelOverview) > .sp-block,
+.sp-settings-stack > .sp-block {
+  padding: 1.4rem 1.55rem;
+  border: 1px solid var(--sp-border);
+  border-radius: 18px;
+  background: var(--sp-surface);
+  box-shadow: var(--sp-shadow);
 }
 
 .sp-overview-side {
   min-width: 0;
-  padding-left: 2rem;
-  border-left: 1px solid var(--sp-border);
 }
 
 .sp-block-head {
@@ -7946,8 +7981,15 @@ html.dark-mode .sp-btn-sm-confirm {
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
-  padding: 0.95rem 0;
+  padding: 0.9rem 0.75rem;
+  margin-inline: -0.75rem;
+  border-radius: 12px;
   border-bottom: 1px solid var(--sp-border);
+  transition: background-color 0.16s ease;
+}
+
+.sp-list-row:hover {
+  background: var(--sp-hover);
 }
 
 .sp-list-row[hidden] {
@@ -7957,14 +7999,14 @@ html.dark-mode .sp-btn-sm-confirm {
 .sp-row-left {
   display: flex;
   align-items: center;
-  gap: 0.85rem;
+  gap: 0.9rem;
   min-width: 0;
   flex: 1 1 260px;
 }
 
 .sp-row-thumb {
-  width: 56px;
-  height: 56px;
+  width: 68px;
+  height: 52px;
   border-radius: 10px;
   object-fit: cover;
   flex-shrink: 0;
@@ -8025,48 +8067,68 @@ html.dark-mode .sp-btn-sm-confirm {
 }
 
 .sp-status-text {
-  font-size: 0.74rem;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.56rem;
+  border-radius: 999px;
+  border: 1px solid var(--sp-border);
+  background: var(--sp-surface-subtle);
+  font-size: 0.7rem;
   font-weight: 700;
   color: var(--sp-text-muted);
 }
 
 .sp-status-text.is-confirmed {
+  border-color: rgba(31, 122, 83, 0.25);
+  background: rgba(31, 122, 83, 0.08);
   color: #1f7a53;
 }
 
 .sp-status-text.is-pending,
 .sp-status-text.is-requested {
-  color: #b46d0c;
+  border-color: rgba(180, 109, 12, 0.25);
+  background: rgba(180, 109, 12, 0.09);
+  color: #9e5f08;
 }
 
 .sp-status-text.is-cancelled,
 .sp-status-text.is-declined {
+  border-color: rgba(180, 35, 60, 0.24);
+  background: rgba(180, 35, 60, 0.08);
   color: #b4233c;
 }
 
 html.dark-mode .sp-status-text.is-confirmed {
+  border-color: rgba(130, 227, 188, 0.28);
+  background: rgba(130, 227, 188, 0.11);
   color: #82e3bc;
 }
 
 html.dark-mode .sp-status-text.is-pending,
 html.dark-mode .sp-status-text.is-requested {
+  border-color: rgba(244, 199, 107, 0.28);
+  background: rgba(244, 199, 107, 0.11);
   color: #f4c76b;
 }
 
 html.dark-mode .sp-status-text.is-cancelled,
 html.dark-mode .sp-status-text.is-declined {
+  border-color: rgba(255, 148, 168, 0.28);
+  background: rgba(255, 148, 168, 0.11);
   color: #ff94a8;
 }
 
 .sp-empty-calm {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-  padding: 1.35rem 0;
-  border-top: 1px solid var(--sp-border);
-  border-bottom: 1px solid var(--sp-border);
+  justify-content: center;
+  text-align: center;
+  gap: 0.75rem;
+  padding: 2rem 1.35rem;
+  border: 1px dashed var(--sp-border);
+  border-radius: 14px;
+  background: var(--sp-surface-subtle);
 }
 
 .sp-empty-calm[hidden] {
@@ -8075,7 +8137,9 @@ html.dark-mode .sp-status-text.is-declined {
 
 .sp-empty-calm p {
   margin: 0;
+  max-width: 44ch;
   font-size: 0.85rem;
+  line-height: 1.5;
   color: var(--sp-text-muted);
 }
 
@@ -8089,10 +8153,10 @@ html.dark-mode .sp-status-text.is-declined {
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
-  padding: 0.95rem 1.15rem;
-  border-radius: 10px;
-  border: 1px solid var(--sp-border);
-  background: var(--sp-surface-subtle);
+  padding: 1rem 1.35rem;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 69, 109, 0.22);
+  background: var(--sp-accent-surface);
 }
 
 .sp-quiet-strip p {
@@ -8114,10 +8178,22 @@ html.dark-mode .sp-status-text.is-declined {
 }
 
 .sp-activity-item {
+  position: relative;
   display: grid;
-  gap: 0.16rem;
-  padding: 0.85rem 0;
+  gap: 0.2rem;
+  padding: 0.85rem 0 0.85rem 1.05rem;
   border-bottom: 1px solid var(--sp-border);
+}
+
+.sp-activity-item::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 1.18rem;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sp-accent);
 }
 
 .sp-activity-title {
@@ -8152,6 +8228,11 @@ html.dark-mode .sp-status-text.is-declined {
 .sp-wishlist-card {
   display: grid;
   gap: 0.55rem;
+  transition: transform 0.18s ease;
+}
+
+.sp-wishlist-card:hover {
+  transform: translateY(-2px);
 }
 
 .sp-wishlist-card[hidden] {
@@ -8161,7 +8242,7 @@ html.dark-mode .sp-status-text.is-declined {
 .sp-wishlist-media {
   position: relative;
   aspect-ratio: 4 / 3;
-  border-radius: 12px;
+  border-radius: 14px;
   overflow: hidden;
   background: var(--sp-surface-subtle);
   border: 1px solid var(--sp-border);
@@ -8174,6 +8255,11 @@ html.dark-mode .sp-status-text.is-declined {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: transform 0.25s ease;
+}
+
+.sp-wishlist-card:hover .sp-wishlist-img-link img {
+  transform: scale(1.03);
 }
 
 .sp-wishlist-heart {
@@ -8271,23 +8357,19 @@ html.dark-mode .sp-status-text.is-declined {
 /* Account Settings */
 .sp-settings-stack {
   display: grid;
-  gap: 1.75rem;
-  max-width: 780px;
+  gap: 1.15rem;
+  width: 100%;
 }
 
-.sp-settings-stack > .sp-block {
-  padding-bottom: 1.5rem;
+.sp-settings-stack .sp-block-head {
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
   border-bottom: 1px solid var(--sp-border);
-}
-
-.sp-settings-stack > .sp-block:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
 }
 
 .sp-form-row {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 0.85rem;
   flex-wrap: wrap;
 }
@@ -8297,11 +8379,13 @@ html.dark-mode .sp-status-text.is-declined {
 }
 
 .sp-form-row .sp-form-field {
-  flex: 1 1 260px;
+  flex: 1 1 280px;
+  max-width: 440px;
 }
 
 .sp-form-submit-align {
   flex-shrink: 0;
+  margin-top: 1.55rem;
 }
 
 .sp-submit-loading-form button:disabled {
@@ -8318,6 +8402,35 @@ html.dark-mode .sp-status-text.is-declined {
 
 .sp-dialog-field {
   margin-bottom: 1rem;
+}
+
+.sp-profile-page .form-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--sp-text);
+  margin-bottom: 0.1rem;
+}
+
+.sp-profile-page .form-control {
+  min-height: 42px;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--sp-border);
+  border-radius: 10px;
+  background-color: var(--sp-surface-subtle);
+  color: var(--sp-text);
+  font-size: 0.88rem;
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sp-profile-page .form-control::placeholder {
+  color: var(--sp-text-muted);
+}
+
+.sp-profile-page .form-control:focus {
+  border-color: var(--sp-accent);
+  background-color: var(--sp-surface);
+  color: var(--sp-text);
+  box-shadow: 0 0 0 3px var(--sp-accent-soft);
 }
 
 .sp-password-grid {
@@ -8338,32 +8451,34 @@ html.dark-mode .sp-status-text.is-declined {
 
 .sp-password-toggle {
   position: absolute;
-  right: 0.55rem;
-  width: 30px;
-  height: 30px;
+  right: 0.5rem;
+  width: 32px;
+  height: 32px;
   border: 0;
   background: transparent;
   color: var(--sp-text-muted);
   display: grid;
   place-items: center;
-  border-radius: 6px;
+  border-radius: 8px;
   cursor: pointer;
+  transition: color 0.16s ease, background-color 0.16s ease;
 }
 
 .sp-password-toggle:hover {
   color: var(--sp-accent);
+  background: var(--sp-accent-soft);
 }
 
 .sp-form-footer {
-  margin-top: 1rem;
+  margin-top: 1.15rem;
   display: flex;
-  justify-content: flex-start;
+  justify-content: flex-end;
 }
 
 .sp-prefs-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.5rem;
+  gap: 1.25rem;
 }
 
 .sp-fieldset {
@@ -8371,34 +8486,51 @@ html.dark-mode .sp-status-text.is-declined {
   padding: 0;
   margin: 0;
   display: grid;
-  gap: 0.7rem;
+  gap: 0.6rem;
+  align-content: start;
 }
 
 .sp-fieldset legend {
   font-size: 0.84rem;
   font-weight: 700;
   color: var(--sp-text);
-  margin-bottom: 0.4rem;
+  margin-bottom: 0.35rem;
 }
 
 .sp-check-row {
   display: flex;
   align-items: flex-start;
-  gap: 0.65rem;
+  gap: 0.72rem;
+  padding: 0.72rem 0.88rem;
+  border-radius: 12px;
+  border: 1px solid var(--sp-border);
+  background: var(--sp-surface-subtle);
   cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.sp-check-row:hover {
+  border-color: rgba(255, 69, 109, 0.32);
+  background: var(--sp-hover);
+}
+
+.sp-check-row:has(input:checked) {
+  border-color: rgba(255, 69, 109, 0.28);
+  background: var(--sp-accent-surface);
 }
 
 .sp-check-row input[type="checkbox"] {
-  width: 1rem;
-  height: 1rem;
-  margin-top: 0.22rem;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-top: 0.18rem;
   accent-color: var(--sp-accent);
   flex-shrink: 0;
+  cursor: pointer;
 }
 
 .sp-check-row span {
   display: grid;
-  gap: 0.1rem;
+  gap: 0.12rem;
 }
 
 .sp-check-row strong {
@@ -8409,6 +8541,7 @@ html.dark-mode .sp-status-text.is-declined {
 
 .sp-check-row small {
   font-size: 0.76rem;
+  line-height: 1.4;
   color: var(--sp-text-muted);
 }
 
@@ -8547,14 +8680,7 @@ html.dark-mode .sp-profile-page .form-control:focus {
 @media (max-width: 900px) {
   .sp-overview-grid {
     grid-template-columns: 1fr;
-    gap: 1.75rem;
-  }
-
-  .sp-overview-side {
-    padding-left: 0;
-    padding-top: 1.5rem;
-    border-left: 0;
-    border-top: 1px solid var(--sp-border);
+    gap: 1.15rem;
   }
 
   .sp-password-grid {
@@ -8582,13 +8708,26 @@ html.dark-mode .sp-profile-page .form-control:focus {
 
 @media (max-width: 520px) {
   .sp-profile-page {
-    padding-top: 1.25rem;
+    padding-top: 1.15rem;
+  }
+
+  .sp-profile-header,
+  .sp-overview-main > .sp-block,
+  .sp-overview-side,
+  .sp-tabpanel:not(#panelOverview) > .sp-block,
+  .sp-settings-stack > .sp-block {
+    padding: 1.1rem 1.15rem;
+    border-radius: 14px;
+  }
+
+  .sp-form-submit-align {
+    margin-top: 0;
   }
 
   .sp-profile-page .profile-avatar-control .sp-avatar-btn.profile-picture-trigger {
-    width: 4.1rem;
-    height: 4.1rem;
-    font-size: 1.55rem;
+    width: 4.25rem;
+    height: 4.25rem;
+    font-size: 1.65rem;
   }
 
   .sp-header-actions {
