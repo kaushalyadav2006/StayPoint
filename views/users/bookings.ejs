@@ -26,7 +26,7 @@
           const canCancel = typeof canGuestCancelBooking === 'function'
             ? canGuestCancelBooking(booking)
             : (bookingStatus === 'pending' || bookingStatus === 'requested') ||
-              (bookingStatus === 'confirmed' && new Date(booking.checkIn) > new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z'));
+              (bookingStatus === 'confirmed' && new Date(booking.checkIn) >= new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z'));
           const statusIcon = bookingStatus === 'confirmed'
             ? 'fa-circle-check'
             : bookingStatus === 'declined'

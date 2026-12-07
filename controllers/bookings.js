@@ -198,7 +198,7 @@ function canGuestCancelBooking(booking) {
   }
   if (status === "confirmed") {
     const checkInDate = parseUtcDateOnly(booking.checkIn);
-    return Boolean(checkInDate && getTodayUtc() < checkInDate);
+    return Boolean(checkInDate && getTodayUtc() <= checkInDate);
   }
   return false;
 }
@@ -1372,7 +1372,7 @@ module.exports.cancelBooking = async (req, res) => {
   if (!canGuestCancelBooking(booking)) {
     req.flash(
       "error",
-      "Confirmed bookings can only be cancelled before the check-in date.",
+      "Confirmed bookings can only be cancelled on or before the check-in date.",
     );
     return res.redirect(redirectTarget);
   }

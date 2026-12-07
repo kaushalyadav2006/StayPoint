@@ -302,7 +302,7 @@
       <%
         const showCancelBtn = typeof canCancelBooking !== "undefined"
           ? canCancelBooking
-          : (!isListingHost && (status === "awaiting_payment" || status === "pending" || status === "requested" || (status === "confirmed" && checkInDate > new Date(new Date().toISOString().slice(0, 10) + "T00:00:00.000Z"))));
+          : (!isListingHost && (status === "awaiting_payment" || status === "pending" || status === "requested" || (status === "confirmed" && checkInDate >= new Date(new Date().toISOString().slice(0, 10) + "T00:00:00.000Z"))));
       %>
       <div class="booking-detail-footer-links">
         <a href="<%= isListingHost ? '/host/bookings' : '/bookings' %>" class="show-secondary-link">
