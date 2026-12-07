@@ -12,6 +12,7 @@ const {
   isOwner,
   validateListing,
   validateBooking,
+  paymentLimiter,
 } = require("../middleware.js");
 const listingController = require("../controllers/listings.js");
 const bookingController = require("../controllers/bookings.js");
@@ -42,6 +43,7 @@ router.get(
 
 router.post(
   "/:id/bookings/payment/order",
+  paymentLimiter,
   isGuest,
   validateBooking,
   wrapAsync(bookingController.createPreBookingPaymentOrder),
@@ -49,12 +51,14 @@ router.post(
 
 router.post(
   "/:id/bookings/payment/verify",
+  paymentLimiter,
   isGuest,
   wrapAsync(bookingController.verifyPreBookingPayment),
 );
 
 router.post(
   "/:id/bookings/payment/failed",
+  paymentLimiter,
   isGuest,
   wrapAsync(bookingController.recordPreBookingPaymentFailure),
 );

@@ -22,12 +22,15 @@ validateEnv();
 
 const express = require("express");
 const app = express();
+const helmet = require("helmet");
 const mongoose = require("mongoose");
 const path = require("path");
 const methodOverride = require("method-override");
 const ejsMate = require("ejs-mate");
 const ExpressError = require("./utils/ExpressError.js");
+const wrapAsync = require("./utils/wrapAsyc.js");
 const { isHostUser } = require("./middleware.js");
+const bookingController = require("./controllers/bookings.js");
 
 const listingRouter = require("./routes/listing.js");
 const reviewRouter = require("./routes/review.js");
@@ -55,6 +58,63 @@ const DB_STATES = {
 if (isProduction) {
   app.set("trust proxy", 1);
 }
+
+app.use(
+  helmet({
+    crossOriginEmbedderPolicy: false,
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: [
+          "'self'",
+          "'unsafe-inline'",
+          "https://cdn.jsdelivr.net",
+          "https://api.mapbox.com",
+          "https://checkout.razorpay.com",
+          "https://unpkg.com",
+        ],
+        scriptSrcAttr: ["'unsafe-inline'"],
+        styleSrc: [
+          "'self'",
+          "'unsafe-inline'",
+          "https://cdn.jsdelivr.net",
+          "https://cdnjs.cloudflare.com",
+          "https://api.mapbox.com",
+          "https://fonts.googleapis.com",
+          "https://unpkg.com",
+        ],
+        fontSrc: [
+          "'self'",
+          "data:",
+          "https://cdnjs.cloudflare.com",
+          "https://fonts.gstatic.com",
+        ],
+        imgSrc: ["'self'", "data:", "blob:", "https:"],
+        connectSrc: [
+          "'self'",
+          "https://api.mapbox.com",
+          "https://events.mapbox.com",
+          "https://api.razorpay.com",
+          "https://lumberjack.razorpay.com",
+          "https://cdn.jsdelivr.net",
+        ],
+        frameSrc: [
+          "'self'",
+          "https://api.razorpay.com",
+          "https://checkout.razorpay.com",
+        ],
+        workerSrc: ["'self'", "blob:"],
+      },
+    },
+  }),
+);
+
+// Razorpay webhook needs raw request bytes before express.json() for HMAC-SHA256 verification.
+app.post(
+  "/webhooks/razorpay",
+  express.raw({ type: "application/json" }),
+  wrapAsync(bookingController.handleRazorpayWebhook),
+);
 
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));

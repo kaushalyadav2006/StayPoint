@@ -581,6 +581,55 @@ async function sendBookingStatusUpdateEmail(
   }
 }
 
+async function sendPasswordResetEmail({
+  to,
+  username,
+  resetUrl,
+  customTransporter = null,
+} = {}) {
+  const recipient = String(to || "").trim();
+  if (!recipient || !resetUrl) {
+    return { sent: false, reason: "missing-params" };
+  }
+
+  const displayUser = username || "StayPoint member";
+  const subject = "StayPoint Password Reset Request";
+  const text = [
+    `Hi ${displayUser},`,
+    "",
+    "We received a request to reset your StayPoint password.",
+    `Reset your password using this link (expires in 15 minutes):`,
+    resetUrl,
+    "",
+    "If you did not request this change, you can safely ignore this email.",
+  ].join("\n");
+
+  const html = renderEmailLayout({
+    title: "Reset Your Password",
+    intro: `Hi ${displayUser}, click the link below to reset your StayPoint password. This link expires in 15 minutes.`,
+    listingName: "StayPoint Account Security",
+    propertyLocation: "Password Reset Request",
+    metaRows: [
+      ["Account", `@${displayUser}`],
+      ["Reset Link", resetUrl],
+    ],
+    footerNote: "If you did not request a password reset, please ignore this email.",
+  });
+
+  try {
+    return await deliverMail({
+      customTransporter,
+      to: recipient,
+      subject,
+      text,
+      html,
+    });
+  } catch (err) {
+    console.error("Failed to send password reset email:", err);
+    return { sent: false, error: err.message };
+  }
+}
+
 module.exports = {
   isSmtpConfigured,
   getMailTransporter,
@@ -590,4 +639,5 @@ module.exports = {
   sendBookingConfirmationEmail,
   sendHostNewBookingEmail,
   sendBookingStatusUpdateEmail,
+  sendPasswordResetEmail,
 };

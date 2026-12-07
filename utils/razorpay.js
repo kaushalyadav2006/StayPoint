@@ -42,6 +42,34 @@ function verifyRazorpaySignature({ orderId, paymentId, signature }) {
   return crypto.timingSafeEqual(expectedBuf, actualBuf);
 }
 
+function getRazorpayWebhookSecret() {
+  return String(process.env.RAZORPAY_WEBHOOK_SECRET || "").trim();
+}
+
+function verifyRazorpayWebhookSignature(
+  rawBody,
+  signature,
+  webhookSecret = getRazorpayWebhookSecret(),
+) {
+  if (!webhookSecret || rawBody === undefined || rawBody === null || !signature) {
+    return false;
+  }
+  const bodyBuffer = Buffer.isBuffer(rawBody)
+    ? rawBody
+    : Buffer.from(String(rawBody), "utf8");
+  const expected = crypto
+    .createHmac("sha256", webhookSecret)
+    .update(bodyBuffer)
+    .digest("hex");
+
+  const expectedBuf = Buffer.from(expected, "utf8");
+  const actualBuf = Buffer.from(String(signature).trim(), "utf8");
+  if (expectedBuf.length !== actualBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(expectedBuf, actualBuf);
+}
+
 async function createRazorpayOrder({ amountInPaise, receipt, notes = {} }) {
   const client = getRazorpayClient();
   return client.orders.create({
@@ -65,6 +93,8 @@ module.exports = {
   isRazorpayConfigured,
   getRazorpayClient,
   verifyRazorpaySignature,
+  getRazorpayWebhookSecret,
+  verifyRazorpayWebhookSignature,
   createRazorpayOrder,
   refundRazorpayPayment,
 };

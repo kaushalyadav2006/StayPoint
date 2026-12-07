@@ -1,8 +1,43 @@
 const Listing = require("./models/listing");
 const Review = require("./models/review.js");
 const mongoose = require("mongoose");
+const rateLimit = require("express-rate-limit");
 const { listingSchema, reviewSchema, bookingSchema } = require("./schema.js");
 const ExpressError = require("./utils/ExpressError.js");
+
+module.exports.authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 25,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    const message =
+      "Too many authentication attempts from this IP. Please wait 15 minutes and try again.";
+    if (typeof req.flash === "function") {
+      req.flash("error", message);
+      const backTarget = req.originalUrl?.startsWith("/signup")
+        ? "/signup"
+        : req.originalUrl?.startsWith("/forgot")
+          ? "/forgot"
+          : "/login";
+      return res.status(429).redirect(backTarget);
+    }
+    return res.status(429).json({ ok: false, message });
+  },
+});
+
+module.exports.paymentLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    return res.status(429).json({
+      ok: false,
+      message: "Too many payment attempts. Please wait a moment and try again.",
+    });
+  },
+});
 
 module.exports.isloggedIn = (req, res, next) => {
   if (!req.isAuthenticated()) {

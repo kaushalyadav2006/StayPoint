@@ -8,6 +8,7 @@ const { cloudinary } = require("../cloudConfig.js");
 const { EMAIL_REGEX, PHONE_10_DIGIT_REGEX } = require("../schema.js");
 const { isHostUser } = require("../middleware.js");
 const { canGuestCancelBooking } = require("./bookings.js");
+const mailerService = require("../utils/mailer.js");
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -228,12 +229,38 @@ module.exports.requestPasswordReset = async (req, res) => {
     return res.redirect("/forgot?mode=password");
   }
 
+  if (!user.email) {
+    req.flash(
+      "error",
+      "No registered email address is on file for this account.",
+    );
+    return res.redirect("/forgot?mode=password");
+  }
+
   const rawToken = crypto.randomBytes(24).toString("hex");
   user.resetPasswordTokenHash = hashResetToken(rawToken);
   user.resetPasswordExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
   await user.save();
 
-  return res.redirect(`/reset-password/${rawToken}`);
+  const host = typeof req.get === "function" ? req.get("host") : "";
+  const origin = host ? `${req.protocol || "http"}://${host}` : "";
+  const resetUrl = `${origin}/reset-password/${rawToken}`;
+
+  await mailerService.sendPasswordResetEmail({
+    to: user.email,
+    username: user.username,
+    resetUrl,
+  });
+
+  if (!mailerService.isSmtpConfigured() && process.env.NODE_ENV !== "production") {
+    console.info(`[Auth] Password reset link for @${user.username}: ${resetUrl}`);
+  }
+
+  req.flash(
+    "success",
+    "A password reset link has been sent to your registered email address (valid for 15 minutes).",
+  );
+  return res.redirect("/forgot?mode=password");
 };
 
 module.exports.renderResetPasswordForm = async (req, res) => {

@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Booking = require("../models/booking.js");
 const Listing = require("../models/listing.js");
+const User = require("../models/user.js");
 const razorpayService = require("../utils/razorpay.js");
 const mailerService = require("../utils/mailer.js");
 const { generatePaymentReceiptPdf } = require("../utils/receiptPdf.js");
@@ -710,6 +711,8 @@ module.exports.createPreBookingPaymentOrder = async (req, res) => {
         guestId: String(req.user._id),
         checkIn: formatIsoUtcDate(data.checkIn),
         checkOut: formatIsoUtcDate(data.checkOut),
+        guests: String(data.guests),
+        totalAmount: String(data.totalAmount),
       },
     });
   } catch (err) {
@@ -1292,6 +1295,214 @@ module.exports.recordFailedPayment = async (req, res) => {
     paymentStatus: booking.paymentStatus,
   });
 };
+
+module.exports.handleRazorpayWebhook = async (req, res) => {
+  const webhookSecret = razorpayService.getRazorpayWebhookSecret();
+  if (!webhookSecret) {
+    return res.status(503).json({
+      ok: false,
+      message: "RAZORPAY_WEBHOOK_SECRET is not configured.",
+    });
+  }
+
+  const signature =
+    typeof req.get === "function"
+      ? String(req.get("x-razorpay-signature") || "").trim()
+      : String(req.headers?.["x-razorpay-signature"] || "").trim();
+
+  const rawBody = Buffer.isBuffer(req.body)
+    ? req.body
+    : req.rawBody !== undefined
+      ? req.rawBody
+      : typeof req.body === "string"
+        ? req.body
+        : JSON.stringify(req.body || {});
+
+  if (
+    !signature ||
+    !razorpayService.verifyRazorpayWebhookSignature(
+      rawBody,
+      signature,
+      webhookSecret,
+    )
+  ) {
+    return res.status(400).json({
+      ok: false,
+      message: "Invalid Razorpay webhook signature.",
+    });
+  }
+
+  let eventPayload;
+  try {
+    eventPayload = Buffer.isBuffer(req.body)
+      ? JSON.parse(req.body.toString("utf8"))
+      : typeof req.body === "string"
+        ? JSON.parse(req.body)
+        : req.body;
+  } catch {
+    return res.status(400).json({ ok: false, message: "Invalid webhook JSON." });
+  }
+
+  const eventName = String(eventPayload?.event || "").trim();
+  const payload = eventPayload?.payload || {};
+
+  if (eventName === "payment.captured" || eventName === "order.paid") {
+    const paymentEntity = payload.payment?.entity || {};
+    const orderEntity = payload.order?.entity || {};
+    const orderId = String(paymentEntity.order_id || orderEntity.id || "").trim();
+    const paymentId = String(paymentEntity.id || "").trim();
+    const notes = {
+      ...(orderEntity.notes || {}),
+      ...(paymentEntity.notes || {}),
+    };
+
+    if (!paymentId) {
+      return res.json({ ok: true, ignored: true, reason: "missing-payment-id" });
+    }
+
+    let booking = orderId
+      ? await Booking.findOne({ razorpayOrderId: orderId })
+      : null;
+    if (!booking && notes.bookingId && mongoose.isValidObjectId(notes.bookingId)) {
+      booking = await Booking.findById(notes.bookingId);
+    }
+
+    if (booking) {
+      if (booking.paymentStatus === "unpaid" && !["cancelled", "declined"].includes(booking.status)) {
+        const nextStatus =
+          booking.status === "awaiting_payment" ? "pending" : booking.status;
+        const reconciled = await Booking.findOneAndUpdate(
+          {
+            _id: booking._id,
+            paymentStatus: "unpaid",
+            status: { $nin: ["cancelled", "declined"] },
+          },
+          {
+            $set: {
+              status: nextStatus,
+              paymentStatus: "paid",
+              razorpayOrderId: orderId || booking.razorpayOrderId,
+              razorpayPaymentId: paymentId,
+              paidAt: new Date(),
+            },
+            $unset: { lastPaymentFailure: 1 },
+          },
+          { new: true },
+        );
+        if (reconciled) {
+          await Promise.allSettled([
+            mailerService.sendBookingConfirmationEmail(reconciled._id),
+            mailerService.sendHostNewBookingEmail(reconciled._id),
+          ]);
+        }
+      }
+      return res.json({ ok: true, reconciled: true, event: eventName });
+    }
+
+    // Reconcile pay-first pre-booking checkout if user closed tab before /payment/verify.
+    if (
+      notes.listingId &&
+      notes.guestId &&
+      notes.checkIn &&
+      notes.checkOut &&
+      mongoose.isValidObjectId(notes.listingId) &&
+      mongoose.isValidObjectId(notes.guestId)
+    ) {
+      const existingPayment = await Booking.findOne({ razorpayPaymentId: paymentId }).select("_id");
+      if (existingPayment) {
+        return res.json({ ok: true, alreadyReconciled: true, event: eventName });
+      }
+      const [guestUser, check] = await Promise.all([
+        User.findById(notes.guestId).select("username email phone").lean(),
+        validateBookingCreationInput({
+          listingId: notes.listingId,
+          userId: new mongoose.Types.ObjectId(notes.guestId),
+          bookingPayload: {
+            guestName: guestUserFallbackName(paymentEntity),
+            guestEmail: paymentEntity.email || "",
+            guestPhone: normalizeWebhookPhone(paymentEntity.contact),
+            checkIn: notes.checkIn,
+            checkOut: notes.checkOut,
+            guests: notes.guests || "1",
+          },
+        }),
+      ]);
+
+      if (guestUser && check.ok) {
+        const created = await Booking.create({
+          listing: check.listing._id,
+          guest: guestUser._id,
+          guestName: guestUser.username || check.data.guestName || "Guest",
+          guestEmail: (guestUser.email || check.data.guestEmail || "").toLowerCase(),
+          guestPhone: guestUser.phone || check.data.guestPhone || "0000000000",
+          checkIn: check.data.checkIn,
+          checkOut: check.data.checkOut,
+          guests: check.data.guests,
+          totalAmount: check.data.totalAmount,
+          status: "pending",
+          paymentStatus: "paid",
+          razorpayOrderId: orderId || undefined,
+          razorpayPaymentId: paymentId,
+          paidAt: new Date(),
+        });
+        await Promise.allSettled([
+          mailerService.sendBookingConfirmationEmail(created._id),
+          mailerService.sendHostNewBookingEmail(created._id),
+        ]);
+        return res.json({ ok: true, reconciled: true, bookingId: String(created._id), event: eventName });
+      }
+    }
+
+    return res.json({ ok: true, received: true, event: eventName });
+  }
+
+  if (eventName === "refund.processed" || eventName === "refund.created") {
+    const refundEntity = payload.refund?.entity || {};
+    const paymentId = String(refundEntity.payment_id || "").trim();
+    const refundId = String(refundEntity.id || "").trim();
+    const refundAmountInr = Math.max(
+      0,
+      Math.round(Number(refundEntity.amount || 0) / 100),
+    );
+
+    if (!paymentId) {
+      return res.json({ ok: true, ignored: true, reason: "missing-payment-id" });
+    }
+
+    const booking = await Booking.findOne({ razorpayPaymentId: paymentId });
+    if (booking && booking.paymentStatus !== "refunded") {
+      booking.paymentStatus = "refunded";
+      if (refundId) booking.refundId = refundId;
+      if (refundAmountInr > 0) {
+        booking.refundAmount = refundAmountInr;
+        booking.cancellationFee = Math.max(
+          0,
+          Math.round(Number(booking.totalAmount || 0) - refundAmountInr),
+        );
+      }
+      booking.refundedAt = booking.refundedAt || new Date();
+      if (["awaiting_payment", "pending", "requested"].includes(booking.status)) {
+        booking.status = "cancelled";
+      }
+      await booking.save();
+    }
+    return res.json({ ok: true, reconciled: true, event: eventName });
+  }
+
+  return res.json({ ok: true, received: true, event: eventName });
+};
+
+function normalizeWebhookPhone(contact) {
+  const digits = String(contact || "").replace(/\D/g, "");
+  if (digits.length >= 10) return digits.slice(-10);
+  return "0000000000";
+}
+
+function guestUserFallbackName(paymentEntity) {
+  const email = String(paymentEntity?.email || "").trim();
+  if (email.includes("@")) return email.split("@")[0];
+  return "Guest";
+}
 
 module.exports.downloadBookingReceipt = async (req, res) => {
   const { id } = req.params;

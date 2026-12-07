@@ -9,6 +9,8 @@ const {
   isHost,
   isGuest,
   isOwner,
+  authLimiter,
+  paymentLimiter,
 } = require("../middleware.js");
 const userController = require("../controllers/user.js");
 const bookingController = require("../controllers/bookings.js");
@@ -19,12 +21,13 @@ const upload = multer({ storage });
 router
   .route("/signup")
   .get(userController.renderSignUpform)
-  .post(wrapAsyc(userController.signUp));
+  .post(authLimiter, wrapAsyc(userController.signUp));
 
 router
   .route("/login")
   .get(userController.renderLoginForm)
   .post(
+    authLimiter,
     //passport provide an authentcate() function, which is used as route middlewares to authenticate request
     saveRedirectUrl,
     userController.normalizeLoginInput,
@@ -36,12 +39,12 @@ router
   );
 
 router.get("/forgot", userController.renderForgotForm);
-router.post("/forgot/username", wrapAsyc(userController.recoverUsername));
-router.post("/forgot/password", wrapAsyc(userController.requestPasswordReset));
+router.post("/forgot/username", authLimiter, wrapAsyc(userController.recoverUsername));
+router.post("/forgot/password", authLimiter, wrapAsyc(userController.requestPasswordReset));
 router
   .route("/reset-password/:token")
   .get(wrapAsyc(userController.renderResetPasswordForm))
-  .post(wrapAsyc(userController.resetPasswordWithToken));
+  .post(authLimiter, wrapAsyc(userController.resetPasswordWithToken));
 
 router.get("/logout", userController.logout);
 router.get("/profile", isloggedIn, wrapAsyc(userController.renderProfile));
@@ -89,16 +92,19 @@ router.get(
 );
 router.post(
   "/bookings/:id/payment/order",
+  paymentLimiter,
   isGuest,
   wrapAsyc(bookingController.createBookingPaymentOrder),
 );
 router.post(
   "/bookings/:id/payment/verify",
+  paymentLimiter,
   isGuest,
   wrapAsyc(bookingController.verifyBookingPayment),
 );
 router.post(
   "/bookings/:id/payment/failed",
+  paymentLimiter,
   isGuest,
   wrapAsyc(bookingController.recordFailedPayment),
 );
