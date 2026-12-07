@@ -711,239 +711,255 @@
     data-profile-panel="settings"
     hidden
   >
-    <div class="sp-settings-stack">
-      <section class="sp-block" aria-labelledby="settingsEmailHeading">
-        <div class="sp-block-head">
-          <div>
-            <h2 id="settingsEmailHeading">Email address</h2>
-            <p class="sp-muted-sub">Used for sign-in and booking confirmations.</p>
-          </div>
-        </div>
-        <form action="/profile/settings/email" method="POST" class="sp-settings-form sp-submit-loading-form" novalidate>
-          <div class="sp-form-row">
-            <div class="sp-form-field">
-              <label for="settingsEmailInput" class="form-label">Email address <span aria-hidden="true">*</span></label>
-              <input
-                type="email"
-                id="settingsEmailInput"
-                name="email"
-                class="form-control"
-                value="<%= currUser.email %>"
-                autocomplete="email"
-                autocorrect="off"
-                autocapitalize="none"
-                spellcheck="false"
-                required
-              >
-              <div class="invalid-feedback">Please enter a valid email address.</div>
-            </div>
-            <div class="sp-form-submit-align">
-              <button type="submit" class="sp-btn-accent">Save Email</button>
+    <div class="sp-settings-grid">
+      <!-- Card 1: Email & Password -->
+      <div class="sp-block sp-settings-card">
+        <section class="sp-settings-subsection" aria-labelledby="settingsEmailHeading">
+          <div class="sp-block-head">
+            <div>
+              <h2 id="settingsEmailHeading">Account email</h2>
+              <p class="sp-muted-sub">Used for sign-in and booking receipts.</p>
             </div>
           </div>
-        </form>
-      </section>
-
-      <section class="sp-block" aria-labelledby="settingsPasswordHeading">
-        <div class="sp-block-head">
-          <div>
-            <h2 id="settingsPasswordHeading">Password</h2>
-            <p class="sp-muted-sub">Use at least 6 characters.</p>
-          </div>
-        </div>
-        <form action="/profile/settings/password" method="POST" class="sp-settings-form sp-password-form sp-submit-loading-form" novalidate>
-          <div class="sp-password-grid">
-            <div class="sp-form-field">
-              <label for="currentPasswordInput" class="form-label">Current password <span aria-hidden="true">*</span></label>
-              <div class="sp-password-wrap">
+          <form action="/profile/settings/email" method="POST" class="sp-settings-form sp-submit-loading-form" novalidate>
+            <div class="sp-form-row">
+              <div class="sp-form-field">
+                <label for="settingsEmailInput" class="form-label">Email address <span aria-hidden="true">*</span></label>
                 <input
-                  type="password"
-                  id="currentPasswordInput"
-                  name="currentPassword"
+                  type="email"
+                  id="settingsEmailInput"
+                  name="email"
                   class="form-control"
-                  autocomplete="current-password"
+                  value="<%= currUser.email %>"
+                  autocomplete="email"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
                   required
                 >
-                <button
-                  type="button"
-                  class="sp-password-toggle"
-                  data-toggle-password="currentPasswordInput"
-                  aria-pressed="false"
-                  aria-label="Show current password"
-                >
-                  <i class="fa-regular fa-eye" aria-hidden="true"></i>
-                </button>
+                <div class="invalid-feedback">Please enter a valid email address.</div>
               </div>
-              <div class="invalid-feedback">Please enter your current password.</div>
+              <div class="sp-form-submit-align">
+                <button type="submit" class="sp-btn-accent">Save Email</button>
+              </div>
             </div>
+          </form>
+        </section>
 
-            <div class="sp-form-field">
-              <label for="newPasswordInput" class="form-label">New password <span aria-hidden="true">*</span></label>
-              <div class="sp-password-wrap">
-                <input
-                  type="password"
-                  id="newPasswordInput"
-                  name="newPassword"
-                  class="form-control"
-                  minlength="6"
-                  autocomplete="new-password"
-                  required
-                >
-                <button
-                  type="button"
-                  class="sp-password-toggle"
-                  data-toggle-password="newPasswordInput"
-                  aria-pressed="false"
-                  aria-label="Show new password"
-                >
-                  <i class="fa-regular fa-eye" aria-hidden="true"></i>
-                </button>
-              </div>
-              <div class="invalid-feedback">At least 6 characters required.</div>
-            </div>
+        <hr class="sp-divider">
 
-            <div class="sp-form-field">
-              <label for="confirmPasswordInput" class="form-label">Confirm password <span aria-hidden="true">*</span></label>
-              <div class="sp-password-wrap">
-                <input
-                  type="password"
-                  id="confirmPasswordInput"
-                  name="confirmPassword"
-                  class="form-control"
-                  minlength="6"
-                  autocomplete="new-password"
-                  required
-                >
-                <button
-                  type="button"
-                  class="sp-password-toggle"
-                  data-toggle-password="confirmPasswordInput"
-                  aria-pressed="false"
-                  aria-label="Show confirm password"
-                >
-                  <i class="fa-regular fa-eye" aria-hidden="true"></i>
-                </button>
-              </div>
-              <div class="invalid-feedback">Passwords must match.</div>
+        <section class="sp-settings-subsection" aria-labelledby="settingsPasswordHeading">
+          <div class="sp-block-head">
+            <div>
+              <h2 id="settingsPasswordHeading">Change password</h2>
+              <p class="sp-muted-sub">Minimum 6 characters required.</p>
             </div>
           </div>
+          <form action="/profile/settings/password" method="POST" class="sp-settings-form sp-password-form sp-submit-loading-form" novalidate>
+            <div class="sp-password-grid">
+              <div class="sp-form-field sp-password-current">
+                <label for="currentPasswordInput" class="form-label">Current password <span aria-hidden="true">*</span></label>
+                <div class="sp-password-wrap">
+                  <input
+                    type="password"
+                    id="currentPasswordInput"
+                    name="currentPassword"
+                    class="form-control"
+                    autocomplete="current-password"
+                    required
+                  >
+                  <button
+                    type="button"
+                    class="sp-password-toggle"
+                    data-toggle-password="currentPasswordInput"
+                    aria-pressed="false"
+                    aria-label="Show current password"
+                  >
+                    <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
+                <div class="invalid-feedback">Please enter your current password.</div>
+              </div>
 
-          <div class="sp-form-footer">
-            <button type="submit" class="sp-btn-outline">Update Password</button>
+              <div class="sp-form-field">
+                <label for="newPasswordInput" class="form-label">New password <span aria-hidden="true">*</span></label>
+                <div class="sp-password-wrap">
+                  <input
+                    type="password"
+                    id="newPasswordInput"
+                    name="newPassword"
+                    class="form-control"
+                    minlength="6"
+                    autocomplete="new-password"
+                    required
+                  >
+                  <button
+                    type="button"
+                    class="sp-password-toggle"
+                    data-toggle-password="newPasswordInput"
+                    aria-pressed="false"
+                    aria-label="Show new password"
+                  >
+                    <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
+                <div class="invalid-feedback">At least 6 characters required.</div>
+              </div>
+
+              <div class="sp-form-field">
+                <label for="confirmPasswordInput" class="form-label">Confirm password <span aria-hidden="true">*</span></label>
+                <div class="sp-password-wrap">
+                  <input
+                    type="password"
+                    id="confirmPasswordInput"
+                    name="confirmPassword"
+                    class="form-control"
+                    minlength="6"
+                    autocomplete="new-password"
+                    required
+                  >
+                  <button
+                    type="button"
+                    class="sp-password-toggle"
+                    data-toggle-password="confirmPasswordInput"
+                    aria-pressed="false"
+                    aria-label="Show confirm password"
+                  >
+                    <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
+                <div class="invalid-feedback">Passwords must match.</div>
+              </div>
+            </div>
+
+            <div class="sp-form-footer">
+              <button type="submit" class="sp-btn-outline">Update Password</button>
+            </div>
+          </form>
+        </section>
+      </div>
+
+      <!-- Card 2: Notifications, Privacy & Role -->
+      <div class="sp-block sp-settings-card">
+        <section class="sp-settings-subsection" aria-labelledby="settingsPreferencesHeading">
+          <div class="sp-block-head">
+            <div>
+              <h2 id="settingsPreferencesHeading">Notifications &amp; privacy</h2>
+              <p class="sp-muted-sub">Control alerts and how your profile appears on StayPoint.</p>
+            </div>
           </div>
-        </form>
-      </section>
-
-      <section class="sp-block" aria-labelledby="settingsPreferencesHeading">
-        <div class="sp-block-head">
-          <div>
-            <h2 id="settingsPreferencesHeading">Notifications &amp; Privacy</h2>
-          </div>
-        </div>
-        <form action="/profile/settings/preferences" method="POST" class="sp-settings-form sp-submit-loading-form">
-          <div class="sp-prefs-grid">
-            <fieldset class="sp-fieldset">
-              <legend>Notification preferences</legend>
-              <label class="sp-check-row">
-                <input
-                  type="checkbox"
-                  name="bookingUpdates"
-                  value="true"
-                  <%= notifPrefs.bookingUpdates !== false ? "checked" : "" %>
-                >
-                <span>
-                  <strong>Booking updates</strong>
-                  <small>Confirmations and status alerts for your trips.</small>
-                </span>
-              </label>
-
-              <% if (canHost) { %>
+          <form action="/profile/settings/preferences" method="POST" class="sp-settings-form sp-submit-loading-form">
+            <div class="sp-prefs-grid">
+              <fieldset class="sp-fieldset">
+                <legend>Notifications</legend>
                 <label class="sp-check-row">
+                  <span>
+                    <strong>Booking updates</strong>
+                    <small>Confirmations and status alerts for your trips.</small>
+                  </span>
                   <input
                     type="checkbox"
-                    name="hostRequests"
+                    class="sp-switch"
+                    name="bookingUpdates"
                     value="true"
-                    <%= notifPrefs.hostRequests !== false ? "checked" : "" %>
+                    <%= notifPrefs.bookingUpdates !== false ? "checked" : "" %>
                   >
-                  <span>
-                    <strong>Host booking requests</strong>
-                    <small>Alerts when guests request dates at your properties.</small>
-                  </span>
                 </label>
-              <% } %>
 
-              <label class="sp-check-row">
-                <input
-                  type="checkbox"
-                  name="promotions"
-                  value="true"
-                  <%= notifPrefs.promotions ? "checked" : "" %>
-                >
-                <span>
-                  <strong>Travel highlights</strong>
-                  <small>Occasional StayPoint recommendations.</small>
-                </span>
-              </label>
-            </fieldset>
+                <% if (canHost) { %>
+                  <label class="sp-check-row">
+                    <span>
+                      <strong>Host booking requests</strong>
+                      <small>Alerts when guests request dates at your stays.</small>
+                    </span>
+                    <input
+                      type="checkbox"
+                      class="sp-switch"
+                      name="hostRequests"
+                      value="true"
+                      <%= notifPrefs.hostRequests !== false ? "checked" : "" %>
+                    >
+                  </label>
+                <% } %>
 
-            <fieldset class="sp-fieldset">
-              <legend>Privacy settings</legend>
-              <label class="sp-check-row">
-                <input
-                  type="checkbox"
-                  name="showProfileInReviews"
-                  value="true"
-                  <%= privPrefs.showProfileInReviews !== false ? "checked" : "" %>
-                >
-                <span>
-                  <strong>Public review attribution</strong>
-                  <small>Show your username on reviews you write.</small>
-                </span>
-              </label>
+                <label class="sp-check-row">
+                  <span>
+                    <strong>Travel highlights</strong>
+                    <small>Occasional curated getaway tips.</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    class="sp-switch"
+                    name="promotions"
+                    value="true"
+                    <%= notifPrefs.promotions ? "checked" : "" %>
+                  >
+                </label>
+              </fieldset>
 
-              <label class="sp-check-row">
-                <input
-                  type="checkbox"
-                  name="allowHostContact"
-                  value="true"
-                  <%= privPrefs.allowHostContact !== false ? "checked" : "" %>
-                >
-                <span>
-                  <strong>Booking check-in contact</strong>
-                  <small>Share contact details only for confirmed bookings.</small>
-                </span>
-              </label>
+              <fieldset class="sp-fieldset">
+                <legend>Privacy</legend>
+                <label class="sp-check-row">
+                  <span>
+                    <strong>Public review attribution</strong>
+                    <small>Display your username on reviews you write.</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    class="sp-switch"
+                    name="showProfileInReviews"
+                    value="true"
+                    <%= privPrefs.showProfileInReviews !== false ? "checked" : "" %>
+                  >
+                </label>
 
-              <label class="sp-check-row">
-                <input
-                  type="checkbox"
-                  name="showWishlistSummary"
-                  value="true"
-                  <%= privPrefs.showWishlistSummary ? "checked" : "" %>
-                >
-                <span>
-                  <strong>Overview wishlist stat</strong>
-                  <small>Show saved count inside your dashboard summary.</small>
-                </span>
-              </label>
-            </fieldset>
-          </div>
+                <label class="sp-check-row">
+                  <span>
+                    <strong>Booking check-in contact</strong>
+                    <small>Share contact info only on confirmed stays.</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    class="sp-switch"
+                    name="allowHostContact"
+                    value="true"
+                    <%= privPrefs.allowHostContact !== false ? "checked" : "" %>
+                  >
+                </label>
 
-          <div class="sp-form-footer">
-            <button type="submit" class="sp-btn-accent">Save Preferences</button>
-          </div>
-        </form>
-      </section>
+                <label class="sp-check-row">
+                  <span>
+                    <strong>Overview wishlist stat</strong>
+                    <small>Show saved count inside dashboard metrics.</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    class="sp-switch"
+                    name="showWishlistSummary"
+                    value="true"
+                    <%= privPrefs.showWishlistSummary ? "checked" : "" %>
+                  >
+                </label>
+              </fieldset>
+            </div>
 
-      <% if (!canHost) { %>
-        <section class="sp-block sp-role-settings-row" aria-labelledby="settingsRoleHeading">
-          <div>
-            <h2 id="settingsRoleHeading">Hosting on StayPoint</h2>
-            <p class="sp-muted-sub">Upgrade your existing Guest account to Host &amp; Guest without creating a new account.</p>
-          </div>
-          <button type="button" class="sp-btn-outline" data-open-become-host>Become a Host</button>
+            <div class="sp-form-footer">
+              <button type="submit" class="sp-btn-accent">Save Preferences</button>
+            </div>
+          </form>
         </section>
-      <% } %>
+
+        <% if (!canHost) { %>
+          <hr class="sp-divider">
+          <section class="sp-role-settings-row" aria-labelledby="settingsRoleHeading">
+            <div>
+              <h2 id="settingsRoleHeading">Hosting on StayPoint</h2>
+              <p class="sp-muted-sub">Upgrade this account to Host &amp; Guest without creating a new one.</p>
+            </div>
+            <button type="button" class="sp-btn-subtle" data-open-become-host>Become a Host</button>
+          </section>
+        <% } %>
+      </div>
     </div>
   </section>
 
