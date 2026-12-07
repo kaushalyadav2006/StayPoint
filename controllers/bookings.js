@@ -4,7 +4,10 @@ const Listing = require("../models/listing.js");
 const razorpayService = require("../utils/razorpay.js");
 const mailerService = require("../utils/mailer.js");
 const { generatePaymentReceiptPdf } = require("../utils/receiptPdf.js");
-const { formatBookingRef } = require("../utils/bookingPricing.js");
+const {
+  GUEST_CANCELLATION_FEE_INR,
+  formatBookingRef,
+} = require("../utils/bookingPricing.js");
 
 const INACTIVE_BOOKING_STATUSES = [
   "awaiting_payment",
@@ -358,7 +361,11 @@ function resolveHostBookingRedirect(req, booking) {
   return "/host/bookings";
 }
 
-async function processPaidBookingRefund(booking, reasonLabel) {
+async function processPaidBookingRefund(
+  booking,
+  reasonLabel,
+  { cancellationFee = 0 } = {},
+) {
   if (!booking || booking.paymentStatus !== "paid") {
     return { refunded: false };
   }
@@ -366,30 +373,54 @@ async function processPaidBookingRefund(booking, reasonLabel) {
     throw new Error("Missing Razorpay payment ID for paid booking refund.");
   }
 
-  try {
-    const refund = await razorpayService.refundRazorpayPayment({
-      paymentId: booking.razorpayPaymentId,
-      amountInPaise: Math.round(Number(booking.totalAmount) * 100),
-      notes: {
-        bookingId: String(booking._id),
-        reason: reasonLabel,
-      },
-    });
+  const totalPaid = Math.max(0, Math.round(Number(booking.totalAmount) || 0));
+  const appliedFee = Math.min(
+    totalPaid,
+    Math.max(0, Math.round(Number(cancellationFee) || 0)),
+  );
+  const refundAmount = Math.max(0, totalPaid - appliedFee);
+  const amountInPaise = Math.round(refundAmount * 100);
 
-    booking.paymentStatus = "refunded";
-    booking.refundId = refund?.id || `rfnd_${booking.razorpayPaymentId}`;
-    booking.refundedAt = new Date();
-    return { refunded: true, refundId: booking.refundId };
-  } catch (err) {
-    console.error("Razorpay refund failed:", {
-      bookingId: String(booking._id),
-      paymentId: booking.razorpayPaymentId,
-      amountInPaise: Math.round(Number(booking.totalAmount) * 100),
-      statusCode: err?.statusCode,
-      error: err?.error || err?.message || err,
-    });
-    throw err;
+  let refund = null;
+  if (amountInPaise >= 100) {
+    try {
+      refund = await razorpayService.refundRazorpayPayment({
+        paymentId: booking.razorpayPaymentId,
+        amountInPaise,
+        notes: {
+          bookingId: String(booking._id),
+          reason: reasonLabel,
+          cancellationFee: String(appliedFee),
+          refundAmount: String(refundAmount),
+        },
+      });
+    } catch (err) {
+      console.error("Razorpay refund failed:", {
+        bookingId: String(booking._id),
+        paymentId: booking.razorpayPaymentId,
+        amountInPaise,
+        cancellationFee: appliedFee,
+        statusCode: err?.statusCode,
+        error: err?.error || err?.message || err,
+      });
+      throw err;
+    }
   }
+
+  booking.paymentStatus = "refunded";
+  booking.cancellationFee = appliedFee;
+  booking.refundAmount = refundAmount;
+  booking.refundId =
+    amountInPaise >= 100
+      ? refund?.id || `rfnd_${booking.razorpayPaymentId}`
+      : undefined;
+  booking.refundedAt = new Date();
+  return {
+    refunded: amountInPaise >= 100,
+    refundId: booking.refundId || null,
+    cancellationFee: appliedFee,
+    refundAmount,
+  };
 }
 
 module.exports.updateBookingStatus = async (req, res) => {
@@ -1383,6 +1414,7 @@ module.exports.cancelBooking = async (req, res) => {
       refundResult = await processPaidBookingRefund(
         booking,
         "Guest cancelled booking",
+        { cancellationFee: GUEST_CANCELLATION_FEE_INR },
       );
     } catch (err) {
       req.flash(
@@ -1398,11 +1430,18 @@ module.exports.cancelBooking = async (req, res) => {
   booking.status = "cancelled";
   await booking.save();
 
-  req.flash(
-    "success",
-    refundResult.refunded
-      ? "Your booking has been cancelled and your Razorpay refund has been initiated."
-      : "Your booking has been cancelled.",
-  );
+  let successMessage = "Your booking has been cancelled.";
+  if (booking.paymentStatus === "refunded") {
+    if (refundResult.refundAmount > 0) {
+      successMessage =
+        refundResult.cancellationFee > 0
+          ? `Your booking has been cancelled. After deducting the ₹${refundResult.cancellationFee.toLocaleString("en-IN")} cancellation charge, a refund of ₹${refundResult.refundAmount.toLocaleString("en-IN")} has been initiated.`
+          : `Your booking has been cancelled and a refund of ₹${refundResult.refundAmount.toLocaleString("en-IN")} has been initiated.`;
+    } else {
+      successMessage = `Your booking has been cancelled. No refundable amount remained after the ₹${refundResult.cancellationFee.toLocaleString("en-IN")} cancellation charge.`;
+    }
+  }
+
+  req.flash("success", successMessage);
   res.redirect(redirectTarget);
 };

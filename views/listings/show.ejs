@@ -164,7 +164,7 @@
               <div class="show-user-booking-actions">
                 <a href="/bookings/<%= userListingBooking._id %>" class="show-secondary-link">View details <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
                 <% if (typeof canCancelUserListingBooking !== 'undefined' && canCancelUserListingBooking) { %>
-                  <form method="POST" action="/bookings/<%= userListingBooking._id %>/cancel" onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+                  <form method="POST" action="/bookings/<%= userListingBooking._id %>/cancel" onsubmit="return confirm('<%= userListingBooking.paymentStatus === "paid" ? "Cancelling this booking deducts a ₹200 cancellation charge and refunds the remaining balance. Continue?" : "Are you sure you want to cancel this booking?" %>');">
                     <input type="hidden" name="redirectTo" value="/listings/<%= listing._id %>">
                     <button type="submit" class="cancel-booking-btn">Cancel Booking</button>
                   </form>

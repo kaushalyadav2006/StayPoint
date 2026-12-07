@@ -47,6 +47,16 @@
       ? Math.round(nights * listingNightly)
       : Math.round(booking.totalAmount / 1.18);
   const gstAmount = Math.max(0, Number(booking.totalAmount) - subtotal);
+  const cancellationFee = Math.min(
+    Number(booking.totalAmount) || 0,
+    Math.max(0, Math.round(Number(booking.cancellationFee) || 0)),
+  );
+  const refundAmount =
+    booking.refundAmount !== undefined &&
+    booking.refundAmount !== null &&
+    Number.isFinite(Number(booking.refundAmount))
+      ? Math.max(0, Math.round(Number(booking.refundAmount)))
+      : Math.max(0, (Number(booking.totalAmount) || 0) - cancellationFee);
   const statusPillLabel =
     status === "confirmed"
       ? "Confirmed"
@@ -137,10 +147,27 @@
               <span>GST (18%)</span>
               <strong>&#8377; <%= gstAmount.toLocaleString("en-IN") %></strong>
             </div>
-            <div class="booking-total">
-              <span><%= paymentStatus === "paid" ? "Total paid" : "Total amount" %></span>
-              <strong>&#8377; <%= Number(booking.totalAmount).toLocaleString("en-IN") %></strong>
-            </div>
+            <% if (paymentStatus === "refunded") { %>
+              <div>
+                <span>Total paid</span>
+                <strong>&#8377; <%= Number(booking.totalAmount).toLocaleString("en-IN") %></strong>
+              </div>
+              <% if (cancellationFee > 0) { %>
+                <div>
+                  <span>Cancellation charge</span>
+                  <strong>- &#8377; <%= cancellationFee.toLocaleString("en-IN") %></strong>
+                </div>
+              <% } %>
+              <div class="booking-total">
+                <span>Refund amount</span>
+                <strong>&#8377; <%= refundAmount.toLocaleString("en-IN") %></strong>
+              </div>
+            <% } else { %>
+              <div class="booking-total">
+                <span><%= paymentStatus === "paid" ? "Total paid" : "Total amount" %></span>
+                <strong>&#8377; <%= Number(booking.totalAmount).toLocaleString("en-IN") %></strong>
+              </div>
+            <% } %>
           </div>
         </div>
 
@@ -174,10 +201,27 @@
               <span>GST (18%)</span>
               <strong>&#8377; <%= gstAmount.toLocaleString("en-IN") %></strong>
             </div>
-            <div class="booking-total">
-              <span>Total amount</span>
-              <strong>&#8377; <%= Number(booking.totalAmount).toLocaleString("en-IN") %></strong>
-            </div>
+            <% if (paymentStatus === "refunded") { %>
+              <div>
+                <span>Total paid</span>
+                <strong>&#8377; <%= Number(booking.totalAmount).toLocaleString("en-IN") %></strong>
+              </div>
+              <% if (cancellationFee > 0) { %>
+                <div>
+                  <span>Cancellation charge</span>
+                  <strong>- &#8377; <%= cancellationFee.toLocaleString("en-IN") %></strong>
+                </div>
+              <% } %>
+              <div class="booking-total">
+                <span>Refund amount</span>
+                <strong>&#8377; <%= refundAmount.toLocaleString("en-IN") %></strong>
+              </div>
+            <% } else { %>
+              <div class="booking-total">
+                <span>Total amount</span>
+                <strong>&#8377; <%= Number(booking.totalAmount).toLocaleString("en-IN") %></strong>
+              </div>
+            <% } %>
           </div>
         </div>
       <% } %>
@@ -232,6 +276,18 @@
           <div>
             <dt>Refund ID</dt>
             <dd><code class="booking-id-code"><%= booking.refundId %></code></dd>
+          </div>
+        <% } %>
+        <% if (paymentStatus === "refunded") { %>
+          <% if (cancellationFee > 0) { %>
+            <div>
+              <dt>Cancellation charge</dt>
+              <dd>- &#8377; <%= cancellationFee.toLocaleString("en-IN") %></dd>
+            </div>
+          <% } %>
+          <div>
+            <dt>Refunded amount</dt>
+            <dd class="booking-payment-status-refunded">&#8377; <%= refundAmount.toLocaleString("en-IN") %></dd>
           </div>
         <% } %>
         <% if (status === "confirmed") { %>
@@ -310,7 +366,7 @@
           <span><%= isListingHost ? "All guest bookings" : "Back to My bookings" %></span>
         </a>
         <% if (showCancelBtn) { %>
-          <form method="POST" action="/bookings/<%= booking._id %>/cancel" onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+          <form method="POST" action="/bookings/<%= booking._id %>/cancel" onsubmit="return confirm('<%= paymentStatus === "paid" ? "Cancelling this booking will deduct a ₹200 cancellation charge and refund the remaining amount. Continue?" : "Are you sure you want to cancel this booking?" %>');">
             <input type="hidden" name="redirectTo" value="/bookings/<%= booking._id %>">
             <button type="submit" class="cancel-booking-btn">
               <i class="fa-solid fa-ban" aria-hidden="true"></i>

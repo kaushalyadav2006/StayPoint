@@ -1,6 +1,7 @@
 const PDFDocument = require("pdfkit");
 const {
   computeBookingBreakdown,
+  computeRefundDetails,
   formatUtcDisplayDate,
   formatBookingRef,
 } = require("./bookingPricing.js");
@@ -21,6 +22,7 @@ function generatePaymentReceiptPdf(booking) {
     const listing = booking.listing || {};
     const { nights, subtotal, gstAmount, totalAmount } =
       computeBookingBreakdown(booking);
+    const { cancellationFee, refundAmount } = computeRefundDetails(booking);
     const bookingRef = formatBookingRef(booking._id);
     const paymentStatusLabel = String(booking.paymentStatus || "unpaid").toUpperCase();
     const bookingStatusLabel = String(booking.status || "pending")
@@ -185,6 +187,29 @@ function generatePaymentReceiptPdf(booking) {
       .text("GST (18%)", 48, y)
       .text(formatInr(gstAmount), 340, y, { align: "right", width: 207 });
 
+    if (isRefunded) {
+      y += 20;
+      doc
+        .fillColor("#555555")
+        .font("Helvetica")
+        .fontSize(10.5)
+        .text("Total Paid", 48, y)
+        .text(formatInr(totalAmount), 340, y, { align: "right", width: 207 });
+
+      if (cancellationFee > 0) {
+        y += 20;
+        doc
+          .fillColor("#B42338")
+          .font("Helvetica")
+          .fontSize(10.5)
+          .text("Less: Cancellation Charge", 48, y)
+          .text(`- ${formatInr(cancellationFee)}`, 340, y, {
+            align: "right",
+            width: 207,
+          });
+      }
+    }
+
     y += 22;
     doc
       .moveTo(48, y)
@@ -200,7 +225,10 @@ function generatePaymentReceiptPdf(booking) {
       .fontSize(12.5)
       .text(isRefunded ? "Total Refunded" : "Total Paid", 48, y)
       .fillColor(isRefunded ? "#B42338" : "#FF385C")
-      .text(formatInr(totalAmount), 340, y, { align: "right", width: 207 });
+      .text(formatInr(isRefunded ? refundAmount : totalAmount), 340, y, {
+        align: "right",
+        width: 207,
+      });
 
     // Razorpay Transaction Metadata
     y += 36;

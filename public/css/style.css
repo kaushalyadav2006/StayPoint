@@ -5269,43 +5269,305 @@ html.dark-mode .cancel-booking-btn:hover {
   color: #fff;
   background: #dc2626;
 }
-.host-booking-actions {
+.host-filter-banner {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
   margin-top: 0.85rem;
+  padding: 0.68rem 0.95rem;
+  border: 1px solid #f0e3dc;
+  border-radius: 0.85rem;
+  background: #faf7f5;
+  color: #3f3532;
+  font-size: 0.8rem;
+}
+.host-filter-banner i {
+  margin-right: 0.3rem;
+  color: #ff385c;
+}
+.host-filter-banner-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.host-filter-banner-links a {
+  color: #ff385c;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.host-filter-banner-links a:hover {
+  text-decoration: underline;
+}
+.host-bookings-toolbar {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.host-stats-bar {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.host-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.68rem;
+  border: 1px solid #ece3de;
+  border-radius: 999px;
+  color: #5c504b;
+  background: #ffffff;
+  font-size: 0.73rem;
+  font-weight: 600;
+}
+.host-stat-pill.is-pending {
+  border-color: #f4dfb6;
+  color: #a16207;
+  background: #fef8eb;
+}
+.host-stat-pill.is-confirmed {
+  border-color: #bfe6d5;
+  color: #13734e;
+  background: #eaf8f1;
+}
+.host-stat-pill.is-closed {
+  border-color: #f3cdd2;
+  color: #b42338;
+  background: #fff2f4;
+}
+.host-booking-media-fallback {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: #988d89;
+  background: #faf7f5;
+  font-size: 1.2rem;
+}
+.host-card-badges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.host-guest-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.62rem 0.75rem;
+  border: 1px solid #f0e6e1;
+  border-radius: 0.75rem;
+  background: #fcfaf8;
+}
+.host-guest-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.host-guest-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  color: #ff385c;
+  background: #fff0f3;
+  border: 1px solid #ffd5de;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.host-guest-text {
+  min-width: 0;
+  display: grid;
+}
+.host-guest-text strong {
+  color: #222222;
+  font-size: 0.82rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.host-guest-text small {
+  color: #717171;
+  font-size: 0.7rem;
+}
+.host-guest-contacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.host-contact-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  max-width: 100%;
+  padding: 0.24rem 0.56rem;
+  border: 1px solid #e9ded8;
+  border-radius: 999px;
+  color: #4b403c;
+  background: #ffffff;
+  font-size: 0.71rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.host-contact-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.host-contact-chip i {
+  color: #ff385c;
+  font-size: 0.68rem;
+}
+.host-contact-chip:hover {
+  border-color: #ff385c;
+  color: #ff385c;
+}
+.host-booking-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid #f3ebe6;
+}
+.host-booking-links {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.host-booking-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0;
 }
 .host-booking-actions form {
   margin: 0;
 }
 .confirm-booking-btn,
 .decline-booking-btn {
-  padding: 0.52rem 0.75rem;
-  border: 0;
-  border-radius: 0.55rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32rem;
+  min-height: 34px;
+  padding: 0.38rem 0.82rem;
+  border-radius: 0.6rem;
   font: inherit;
-  font-size: 0.63rem;
-  font-weight: 800;
+  font-size: 0.76rem;
+  font-weight: 700;
   cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 .confirm-booking-btn {
+  border: 1px solid #18825c;
   color: #fff;
   background: #18825c;
 }
 .confirm-booking-btn:hover {
+  border-color: #126b4b;
   background: #126b4b;
 }
 .decline-booking-btn {
-  color: #bd4b58;
-  background: #fff0ed;
+  border: 1px solid #f1c6cc;
+  color: #b42338;
+  background: #fff1f2;
 }
 .decline-booking-btn:hover {
+  border-color: #b42338;
   color: #fff;
-  background: #bd4b58;
+  background: #b42338;
+}
+html.dark-mode .host-filter-banner,
+html.dark-mode .host-guest-box,
+html.dark-mode .host-booking-media-fallback {
+  border-color: #3d3335;
+  background: #282223;
+  color: #e4e4e7;
+}
+html.dark-mode .host-stat-pill {
+  border-color: #3d3335;
+  background: #241f20;
+  color: #d4d4d8;
+}
+html.dark-mode .host-stat-pill.is-pending {
+  border-color: #5c451f;
+  color: #fbbf24;
+  background: #362a16;
+}
+html.dark-mode .host-stat-pill.is-confirmed {
+  border-color: #275341;
+  color: #6ee7b7;
+  background: #182e25;
+}
+html.dark-mode .host-stat-pill.is-closed {
+  border-color: #692e36;
+  color: #fda4af;
+  background: #361d21;
+}
+html.dark-mode .host-guest-avatar {
+  border-color: #5b363e;
+  background: #382328;
+  color: #ff6b81;
+}
+html.dark-mode .host-guest-text strong {
+  color: #f4f4f5;
+}
+html.dark-mode .host-guest-text small {
+  color: #a1a1aa;
+}
+html.dark-mode .host-contact-chip {
+  border-color: #3d3335;
+  color: #e4e4e7;
+  background: #211d1d;
+}
+html.dark-mode .host-booking-footer {
+  border-color: #3d3335;
 }
 html.dark-mode .decline-booking-btn {
+  border-color: #703239;
   color: #ffb1b8;
-  background: #493137;
+  background: #3a1f23;
+}
+@media (max-width: 768px) {
+  .host-bookings-toolbar {
+    margin: 0.7rem 0 0.55rem;
+  }
+  .host-guest-box {
+    padding: 0.52rem 0.62rem;
+    gap: 0.42rem;
+  }
+  .host-booking-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    padding-top: 0.45rem;
+  }
+  .host-booking-links {
+    justify-content: space-between;
+  }
+  .host-booking-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+    gap: 0.45rem;
+  }
+  .confirm-booking-btn,
+  .decline-booking-btn {
+    width: 100%;
+    min-height: 36px;
+  }
 }
 
 /* Booking page */

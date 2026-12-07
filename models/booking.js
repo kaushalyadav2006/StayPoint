@@ -81,6 +81,16 @@ const bookingSchema = new Schema(
       type: String,
       trim: true,
     },
+    cancellationFee: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    refundAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     refundedAt: {
       type: Date,
     },
