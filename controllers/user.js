@@ -2,12 +2,39 @@ const mongoose = require("mongoose");
 const User = require("../models/user");
 const Listing = require("../models/listing");
 const Booking = require("../models/booking.js");
+const Review = require("../models/review.js");
 const { cloudinary } = require("../cloudConfig.js");
 const { EMAIL_REGEX } = require("../schema.js");
+const { isHostUser } = require("../middleware.js");
 const { canGuestCancelBooking } = require("./bookings.js");
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function getTodayUtc() {
+  const now = new Date();
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+  );
+}
+
+function resolveDocTimestamp(doc) {
+  if (!doc) return new Date(0);
+  if (doc.updatedAt) return new Date(doc.updatedAt);
+  if (doc.createdAt) return new Date(doc.createdAt);
+  if (typeof doc._id?.getTimestamp === "function") {
+    return doc._id.getTimestamp();
+  }
+  return new Date(0);
+}
+
+function refreshSessionAndRedirect(req, res, next, successMessage, redirectPath) {
+  req.login(req.user, (err) => {
+    if (err) return next(err);
+    req.flash("success", successMessage);
+    res.redirect(redirectPath);
+  });
 }
 
 module.exports.renderSignUpform = (req, res) => {
@@ -86,8 +113,401 @@ module.exports.renderLoginForm = (req, res) => {
 };
 
 module.exports.renderProfile = async (req, res) => {
-  const listingCount = await Listing.countDocuments({ owner: req.user._id });
-  res.render("users/profile", { listingCount });
+  const hostEnabled = isHostUser(req.user);
+  const todayUtc = getTodayUtc();
+
+  const [userBookings, authoredReviewsRaw, wishlistCatalog, hostListingsRaw] =
+    await Promise.all([
+      Booking.find({ guest: req.user._id })
+        .populate({
+          path: "listing",
+          select: "_id title location country price category image images totalRooms",
+        })
+        .sort({ checkIn: 1, createdAt: -1 })
+        .lean(),
+      Review.find({ author: req.user._id }).sort({ createdAt: -1 }).lean(),
+      Listing.find({})
+        .select("_id title location country price category image images")
+        .sort({ _id: -1 })
+        .lean(),
+      hostEnabled
+        ? Listing.find({ owner: req.user._id }).sort({ _id: -1 }).lean()
+        : Promise.resolve([]),
+    ]);
+
+  const hostListingIds = hostListingsRaw.map((listing) => listing._id);
+  const reviewIds = authoredReviewsRaw.map((rev) => rev._id);
+
+  const [hostBookingsRaw, reviewedListings] = await Promise.all([
+    hostEnabled && hostListingIds.length
+      ? Booking.find({ listing: { $in: hostListingIds } })
+          .populate("guest", "username email")
+          .populate({
+            path: "listing",
+            select: "_id title location country image images",
+          })
+          .sort({ createdAt: -1 })
+          .lean()
+      : Promise.resolve([]),
+    reviewIds.length
+      ? Listing.find({ reviews: { $in: reviewIds } })
+          .select("_id title location country image images reviews")
+          .lean()
+      : Promise.resolve([]),
+  ]);
+
+  const bookingsByListing = new Map();
+  for (const booking of hostBookingsRaw) {
+    const key = String(booking.listing?._id || booking.listing);
+    if (!bookingsByListing.has(key)) bookingsByListing.set(key, []);
+    bookingsByListing.get(key).push(booking);
+  }
+
+  let totalHostPending = 0;
+  let totalHostConfirmed = 0;
+
+  const yourListings = hostListingsRaw.map((listing) => {
+    const itemBookings = bookingsByListing.get(String(listing._id)) || [];
+    const pendingCount = itemBookings.filter((b) => {
+      const st = b.status || "pending";
+      return st === "pending" || st === "requested";
+    }).length;
+    const confirmedCount = itemBookings.filter(
+      (b) => b.status === "confirmed",
+    ).length;
+
+    totalHostPending += pendingCount;
+    totalHostConfirmed += confirmedCount;
+
+    return {
+      ...listing,
+      totalRooms: Math.max(1, Math.floor(Number(listing.totalRooms) || 1)),
+      pendingCount,
+      confirmedCount,
+      updatedTimestamp: resolveDocTimestamp(listing),
+    };
+  });
+
+  const hostBookingsList = [
+    ...hostBookingsRaw.filter((b) => {
+      const st = b.status || "pending";
+      return st === "pending" || st === "requested";
+    }),
+    ...hostBookingsRaw.filter((b) => {
+      const st = b.status || "pending";
+      return st !== "pending" && st !== "requested";
+    }),
+  ];
+
+  const reviewListingMap = new Map();
+  for (const listing of reviewedListings) {
+    for (const rid of listing.reviews || []) {
+      reviewListingMap.set(String(rid), {
+        _id: listing._id,
+        title: listing.title,
+        location: listing.location,
+        country: listing.country,
+        image: listing.images?.[0]?.url || listing.image?.url || "",
+      });
+    }
+  }
+
+  const myReviews = authoredReviewsRaw.map((review) => ({
+    ...review,
+    listing: reviewListingMap.get(String(review._id)) || null,
+  }));
+
+  const upcomingTrips = userBookings
+    .filter((b) => {
+      const st = b.status || "pending";
+      const isActive =
+        st === "confirmed" || st === "pending" || st === "requested";
+      if (!isActive || !b.checkOut) return false;
+      return new Date(b.checkOut) >= todayUtc;
+    })
+    .map((b) => ({
+      ...b,
+      isUpcoming: true,
+      canCancel: canGuestCancelBooking(b),
+    }));
+
+  const upcomingIds = new Set(upcomingTrips.map((b) => String(b._id)));
+  const allTrips = [...userBookings]
+    .sort(
+      (a, b) =>
+        new Date(b.createdAt || b.checkIn || 0) -
+        new Date(a.createdAt || a.checkIn || 0),
+    )
+    .map((b) => ({
+      ...b,
+      isUpcoming: upcomingIds.has(String(b._id)),
+      canCancel: canGuestCancelBooking(b),
+    }));
+
+  const pastTripsCount = allTrips.filter((b) => !b.isUpcoming).length;
+
+  const recentActivities = [];
+  for (const booking of allTrips.slice(0, 4)) {
+    const st = booking.status || "pending";
+    const statusLabel =
+      st === "confirmed"
+        ? "Confirmed"
+        : st === "cancelled"
+          ? "Cancelled"
+          : st === "declined"
+            ? "Declined"
+            : "Requested";
+    recentActivities.push({
+      type: "booking",
+      icon: "fa-suitcase-rolling",
+      title: `${statusLabel} stay at ${booking.listing?.title || "StayPoint property"}`,
+      subtitle: booking.listing
+        ? `${booking.listing.location}, ${booking.listing.country}`
+        : `Booking #${String(booking._id).slice(-6).toUpperCase()}`,
+      status: st,
+      date: resolveDocTimestamp(booking),
+      url: `/bookings/${booking._id}`,
+    });
+  }
+
+  for (const review of myReviews.slice(0, 3)) {
+    recentActivities.push({
+      type: "review",
+      icon: "fa-star",
+      title: `Reviewed ${review.listing?.title || "a stay"} (${review.rating || 5}/5)`,
+      subtitle: String(review.comment || "").slice(0, 90),
+      status: "review",
+      date: review.createdAt ? new Date(review.createdAt) : new Date(0),
+      url: review.listing ? `/listings/${review.listing._id}` : "/profile#tab-reviews",
+    });
+  }
+
+  if (hostEnabled) {
+    for (const hostBooking of hostBookingsList.slice(0, 3)) {
+      const st = hostBooking.status || "pending";
+      const guestName = hostBooking.guest?.username || hostBooking.guestName || "Guest";
+      recentActivities.push({
+        type: "host_booking",
+        icon: "fa-house-user",
+        title: `${guestName} · ${st === "confirmed" ? "confirmed" : st === "declined" ? "declined" : st === "cancelled" ? "cancelled" : "requested"} ${hostBooking.listing?.title || "listing"}`,
+        subtitle: `Guest reservation · ₹${Number(hostBooking.totalAmount || 0).toLocaleString("en-IN")}`,
+        status: st,
+        date: resolveDocTimestamp(hostBooking),
+        url: "/host/bookings",
+      });
+    }
+
+    for (const listing of yourListings.slice(0, 3)) {
+      recentActivities.push({
+        type: "listing",
+        icon: "fa-house-chimney-window",
+        title: `Listing active: ${listing.title}`,
+        subtitle: `${listing.location}, ${listing.country} · ₹${Number(listing.price || 0).toLocaleString("en-IN")}/night`,
+        status: "listing",
+        date: listing.updatedTimestamp || resolveDocTimestamp(listing),
+        url: `/listings/${listing._id}`,
+      });
+    }
+  }
+
+  recentActivities.sort((a, b) => b.date - a.date);
+
+  const profileStats = {
+    upcomingTripsCount: upcomingTrips.length,
+    pastTripsCount,
+    totalTrips: allTrips.length,
+    totalListings: yourListings.length,
+    totalHostBookings: hostBookingsList.length,
+    pendingHostRequestsCount: totalHostPending,
+    confirmedHostBookingsCount: totalHostConfirmed,
+    totalReviews: myReviews.length,
+  };
+
+  res.render("users/profile", {
+    listingCount: yourListings.length,
+    profileStats,
+    upcomingTrips,
+    allTrips,
+    yourListings,
+    hostBookingsList,
+    myReviews,
+    recentActivities: recentActivities.slice(0, 6),
+    wishlistCatalog,
+  });
+};
+
+module.exports.updateProfile = async (req, res, next) => {
+  const { username, email, bio } = req.body || {};
+  const cleanUsername = String(username || "").trim();
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  const cleanBio = String(bio ?? "")
+    .replace(/\r\n/g, "\n")
+    .trim();
+
+  if (cleanUsername.length < 2 || cleanUsername.length > 40) {
+    req.flash("error", "Username must be between 2 and 40 characters.");
+    return res.redirect("/profile");
+  }
+
+  if (!EMAIL_REGEX.test(cleanEmail)) {
+    req.flash(
+      "error",
+      "Please enter a valid email address (e.g. name@example.com).",
+    );
+    return res.redirect("/profile");
+  }
+
+  if (cleanBio.length > 240) {
+    req.flash("error", "Bio must be 240 characters or fewer.");
+    return res.redirect("/profile");
+  }
+
+  const [duplicateEmail, duplicateUsername] = await Promise.all([
+    User.findOne({
+      _id: { $ne: req.user._id },
+      email: new RegExp(`^${escapeRegex(cleanEmail)}$`, "i"),
+    }).select("_id"),
+    User.findOne({
+      _id: { $ne: req.user._id },
+      username: new RegExp(`^${escapeRegex(cleanUsername)}$`, "i"),
+    }).select("_id"),
+  ]);
+
+  if (duplicateEmail) {
+    req.flash("error", "That email address is already registered to another account.");
+    return res.redirect("/profile");
+  }
+
+  if (duplicateUsername) {
+    req.flash("error", "That username is already taken. Please choose another.");
+    return res.redirect("/profile");
+  }
+
+  req.user.username = cleanUsername;
+  req.user.email = cleanEmail;
+  req.user.bio = cleanBio;
+  await req.user.save();
+
+  refreshSessionAndRedirect(req, res, next, "Your profile was updated.", "/profile");
+};
+
+module.exports.becomeHost = async (req, res, next) => {
+  if (isHostUser(req.user)) {
+    req.flash("success", "Your account already includes Host & Guest access.");
+    return res.redirect("/profile");
+  }
+
+  req.user.role = "host";
+  await req.user.save();
+
+  refreshSessionAndRedirect(
+    req,
+    res,
+    next,
+    "Host & Guest features are now unlocked on your account.",
+    "/profile",
+  );
+};
+
+module.exports.updateSettingsEmail = async (req, res, next) => {
+  const cleanEmail = String(req.body?.email || "").trim().toLowerCase();
+
+  if (!EMAIL_REGEX.test(cleanEmail)) {
+    req.flash(
+      "error",
+      "Please enter a valid email address (e.g. name@example.com).",
+    );
+    return res.redirect("/profile#tab-settings");
+  }
+
+  const duplicateEmail = await User.findOne({
+    _id: { $ne: req.user._id },
+    email: new RegExp(`^${escapeRegex(cleanEmail)}$`, "i"),
+  }).select("_id");
+
+  if (duplicateEmail) {
+    req.flash("error", "That email address is already registered to another account.");
+    return res.redirect("/profile#tab-settings");
+  }
+
+  req.user.email = cleanEmail;
+  await req.user.save();
+
+  refreshSessionAndRedirect(
+    req,
+    res,
+    next,
+    "Your email address has been updated.",
+    "/profile#tab-settings",
+  );
+};
+
+module.exports.updateSettingsPassword = async (req, res, next) => {
+  const currentPassword = String(req.body?.currentPassword || "");
+  const newPassword = String(req.body?.newPassword || "");
+  const confirmPassword = String(req.body?.confirmPassword || "");
+
+  if (!currentPassword || !newPassword || !confirmPassword) {
+    req.flash("error", "Please complete all password fields.");
+    return res.redirect("/profile#tab-settings");
+  }
+
+  if (newPassword.length < 6) {
+    req.flash("error", "New password must be at least 6 characters long.");
+    return res.redirect("/profile#tab-settings");
+  }
+
+  if (newPassword !== confirmPassword) {
+    req.flash("error", "New passwords do not match.");
+    return res.redirect("/profile#tab-settings");
+  }
+
+  try {
+    await req.user.changePassword(currentPassword, newPassword);
+    refreshSessionAndRedirect(
+      req,
+      res,
+      next,
+      "Your password was updated successfully.",
+      "/profile#tab-settings",
+    );
+  } catch (err) {
+    if (
+      err?.name === "IncorrectPasswordError" ||
+      /incorrect/i.test(err?.message || "")
+    ) {
+      req.flash("error", "Your current password is incorrect.");
+    } else {
+      req.flash("error", err?.message || "Unable to update password.");
+    }
+    return res.redirect("/profile#tab-settings");
+  }
+};
+
+module.exports.updateSettingsPreferences = async (req, res, next) => {
+  const body = req.body || {};
+  const toBool = (val) => val === "true" || val === "on" || val === true;
+
+  req.user.notificationPreferences = {
+    bookingUpdates: toBool(body.bookingUpdates),
+    hostRequests: toBool(body.hostRequests),
+    promotions: toBool(body.promotions),
+  };
+  req.user.privacySettings = {
+    showProfileInReviews: toBool(body.showProfileInReviews),
+    showWishlistSummary: toBool(body.showWishlistSummary),
+    allowHostContact: toBool(body.allowHostContact),
+  };
+
+  await req.user.save();
+
+  refreshSessionAndRedirect(
+    req,
+    res,
+    next,
+    "Your notification and privacy preferences were saved.",
+    "/profile#tab-settings",
+  );
 };
 
 async function destroyCloudinaryAsset(filename) {

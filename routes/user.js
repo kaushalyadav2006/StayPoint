@@ -37,6 +37,23 @@ router
 
 router.get("/logout", userController.logout);
 router.get("/profile", isloggedIn, wrapAsyc(userController.renderProfile));
+router.post("/profile/update", isloggedIn, wrapAsyc(userController.updateProfile));
+router.post("/profile/become-host", isloggedIn, wrapAsyc(userController.becomeHost));
+router.post(
+  "/profile/settings/email",
+  isloggedIn,
+  wrapAsyc(userController.updateSettingsEmail),
+);
+router.post(
+  "/profile/settings/password",
+  isloggedIn,
+  wrapAsyc(userController.updateSettingsPassword),
+);
+router.post(
+  "/profile/settings/preferences",
+  isloggedIn,
+  wrapAsyc(userController.updateSettingsPreferences),
+);
 router.get(
   "/profile/listings",
   isHost,

@@ -89,16 +89,6 @@
             <div><i class="fa-solid fa-shield-heart"></i><span><strong>StayPoint quality</strong><small>A stay selected for you</small></span></div>
             <div><i class="fa-solid fa-map"></i><span><strong>Local experience</strong><small>Find your next memory here</small></span></div>
           </div>
-
-          <% if (isOwner) { %>
-            <div class="show-owner-actions">
-              <span><i class="fa-solid fa-sliders"></i> Manage your listing</span>
-              <div class="show-action-buttons">
-                <a href="/listings/<%= listing._id %>/edit" class="show-edit-btn"><i class="fa-solid fa-pen"></i> Edit</a>
-                <form method="POST" action="/listings/<%= listing._id %>?_method=DELETE"><button class="show-delete-btn" type="submit"><i class="fa-solid fa-trash-can"></i> Delete</button></form>
-              </div>
-            </div>
-          <% } %>
         </div>
       </article>
 
@@ -135,7 +125,12 @@
             <div><strong>You host this stay</strong><small>Manage availability and incoming requests from your host tools.</small></div>
           </div>
           <div class="show-booking-host-links">
-            <a href="/listings/<%= listing._id %>/edit" class="show-primary-btn">Edit listing <i class="fa-solid fa-pen"></i></a>
+            <div class="show-host-compact-actions">
+              <a href="/listings/<%= listing._id %>/edit" class="show-edit-btn show-host-compact-btn"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</a>
+              <form method="POST" action="/listings/<%= listing._id %>?_method=DELETE" onsubmit="return confirm('Are you sure you want to delete this listing?');">
+                <button class="show-delete-btn show-host-compact-btn" type="submit"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Delete</button>
+              </form>
+            </div>
             <a href="/host/bookings" class="show-secondary-link">View guest bookings <i class="fa-solid fa-arrow-right"></i></a>
           </div>
         <% } else if (!currUser) { %>

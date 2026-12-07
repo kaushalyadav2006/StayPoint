@@ -19,6 +19,40 @@ const userSchema = new Schema({
         enum: ["guest", "host"],
         default: "guest",
     },
+    bio: {
+        type: String,
+        trim: true,
+        maxlength: [240, "Bio cannot exceed 240 characters."],
+        default: "",
+    },
+    notificationPreferences: {
+        bookingUpdates: {
+            type: Boolean,
+            default: true,
+        },
+        hostRequests: {
+            type: Boolean,
+            default: true,
+        },
+        promotions: {
+            type: Boolean,
+            default: false,
+        },
+    },
+    privacySettings: {
+        showProfileInReviews: {
+            type: Boolean,
+            default: true,
+        },
+        showWishlistSummary: {
+            type: Boolean,
+            default: false,
+        },
+        allowHostContact: {
+            type: Boolean,
+            default: true,
+        },
+    },
     profilePicture: {
         url: String,
         filename: String,

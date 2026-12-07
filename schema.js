@@ -41,6 +41,7 @@ module.exports.listingSchema = Joi.object({
     longitude: Joi.number().min(-180).max(180).empty("").optional(),
     latitude: Joi.number().min(-90).max(90).empty("").optional(),
     coordsPinned: Joi.string().valid("true", "false", "").optional(),
+    photoOrder: Joi.string().allow("", null).optional(),
     image: Joi.string().allow("", null),
     category: Joi.string().allow("", null),
   }).required(),

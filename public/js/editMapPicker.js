@@ -136,6 +136,25 @@
   });
   map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "top-right");
 
+  // Match the show page: keep page scrolling natural until the user clicks the map.
+  const setMapZoomEnabled = (enabled) => {
+    if (enabled) {
+      map.scrollZoom.enable();
+      mapContainer.classList.remove("map-scroll-locked");
+    } else {
+      map.scrollZoom.disable();
+      mapContainer.classList.add("map-scroll-locked");
+    }
+  };
+
+  setMapZoomEnabled(false);
+  map.on("load", () => map.resize());
+  mapContainer.addEventListener("click", () => setMapZoomEnabled(true));
+  document.addEventListener("pointerdown", (event) => {
+    if (!mapContainer.contains(event.target)) setMapZoomEnabled(false);
+  });
+  window.addEventListener("scroll", () => setMapZoomEnabled(false), { passive: true });
+
   const markerElement = document.createElement("div");
   markerElement.className = "staypoint-map-pin edit-map-draggable-pin";
   markerElement.innerHTML = '<i class="fa-solid fa-house-chimney"></i>';

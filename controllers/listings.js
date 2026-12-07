@@ -521,17 +521,78 @@ module.exports.updateListing = async (req, res) => {
     listing.geometry = feature.geometry;
   }
 
-  if (req.files?.length) {
-    const newImages = req.files.map((file) => ({
-      url: file.path,
-      filename: file.filename,
-    }));
-    const existingImages = listing.images?.length
-      ? listing.images
-      : listing.image?.url
-        ? [listing.image]
-        : [];
-    listing.images = [...existingImages, ...newImages].slice(0, 8);
+  const uploadedImages = Array.isArray(req.files)
+    ? req.files.map((file) => ({
+        url: file.path,
+        filename: file.filename,
+      }))
+    : [];
+
+  const existingImages = listing.images?.length
+    ? listing.images
+    : listing.image?.url
+      ? [listing.image]
+      : [];
+
+  const rawPhotoOrder = String(req.body.listing?.photoOrder || "").trim();
+  if (rawPhotoOrder) {
+    let parsedOrder = null;
+    try {
+      const candidate = JSON.parse(rawPhotoOrder);
+      if (Array.isArray(candidate)) parsedOrder = candidate;
+    } catch {
+      parsedOrder = null;
+    }
+
+    if (parsedOrder !== null) {
+      const existingByKey = new Map();
+      existingImages.forEach((img) => {
+        if (img.filename) existingByKey.set(`fn:${img.filename}`, img);
+        if (img.url) existingByKey.set(`url:${img.url}`, img);
+      });
+
+      const usedNewIndexes = new Set();
+      const orderedImages = [];
+
+      for (const token of parsedOrder) {
+        if (!token || typeof token !== "object") continue;
+        if (token.kind === "existing") {
+          const matched =
+            (token.filename && existingByKey.get(`fn:${token.filename}`)) ||
+            (token.url && existingByKey.get(`url:${token.url}`));
+          if (matched && !orderedImages.includes(matched)) {
+            orderedImages.push(matched);
+          }
+        } else if (token.kind === "new") {
+          const newIdx = Number(token.newIndex);
+          if (
+            Number.isInteger(newIdx) &&
+            newIdx >= 0 &&
+            newIdx < uploadedImages.length &&
+            !usedNewIndexes.has(newIdx)
+          ) {
+            usedNewIndexes.add(newIdx);
+            orderedImages.push(uploadedImages[newIdx]);
+          }
+        }
+      }
+
+      uploadedImages.forEach((img, idx) => {
+        if (!usedNewIndexes.has(idx)) {
+          orderedImages.push(img);
+        }
+      });
+
+      if (orderedImages.length === 0) {
+        req.flash("error", "Please keep or upload at least one listing photo.");
+        return res.redirect(`/listings/${id}/edit`);
+      }
+
+      listing.images = orderedImages.slice(0, 8);
+      listing.image = listing.images[0];
+    }
+  } else if (uploadedImages.length) {
+    listing.images = [...existingImages, ...uploadedImages].slice(0, 8);
     listing.image = listing.images[0];
   }
 

@@ -119,36 +119,21 @@
           <div class="new-form-section-title">
             <span>02</span>
             <div>
-              <strong>Photos</strong>
-              <small><%= currentImages.length %> saved · Add more JPG or PNG files (up to 8 total).</small>
+              <strong>Photos <span class="required-star" aria-hidden="true">*</span></strong>
+              <small>Add up to 8 JPG or PNG photos · Drag photos left or right to set cover order.</small>
             </div>
           </div>
 
-          <% if (currentImages.length) { %>
-            <div class="edit-current-photos">
-              <span class="edit-gallery-label">Current gallery</span>
-              <div class="edit-image-grid">
-                <% currentImages.forEach((image, index) => { %>
-                  <div class="edit-image-item">
-                    <img
-                      src="<%= image.url %>"
-                      class="edit-preview-img"
-                      alt="Listing photo <%= index + 1 %>"
-                    />
-                    <% if (index === 0) { %><span>Cover</span><% } %>
-                  </div>
-                <% }) %>
-              </div>
-            </div>
-          <% } %>
+          <input type="hidden" id="photoOrderInput" name="listing[photoOrder]" value="" />
+          <script type="application/json" id="existingImagesData"><%- JSON.stringify(currentImages.map((img) => ({ url: img.url || "", filename: img.filename || "" }))).replace(/</g, "\\u003c") %></script>
 
-          <label for="listing-images" class="photo-upload-box">
+          <label for="listing-images" class="photo-upload-box" id="photoDropZone">
             <span class="photo-upload-icon">
               <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
             </span>
             <span class="photo-upload-copy">
-              <strong id="photoUploadTitle">Add more photos</strong>
-              <small id="photoUploadSubtitle">JPG or PNG · New photos append to your gallery</small>
+              <strong id="photoUploadTitle"><%= currentImages.length ? `${currentImages.length} ${currentImages.length === 1 ? "photo" : "photos"} in gallery` : "Add multiple photos" %></strong>
+              <small id="photoUploadSubtitle">Drag &amp; drop files here or click Browse · Drag thumbnails left or right</small>
             </span>
             <span class="photo-upload-action">
               Browse
@@ -162,7 +147,8 @@
               multiple
             />
           </label>
-          <div id="photoUploadPreview" class="photo-upload-preview" hidden></div>
+          <div id="photoUploadPreview" class="photo-upload-preview" <%= currentImages.length ? "" : "hidden" %>></div>
+          <div id="photoGalleryError" class="invalid-feedback d-block" hidden>Please keep or upload at least one photo.</div>
         </div>
 
         <div class="new-form-section" id="step-details">
@@ -267,7 +253,7 @@
 
             <div class="new-field">
               <label for="totalRooms">
-                Rooms / Units Available
+                Rooms / units
                 <span class="required-star" aria-hidden="true">*</span>
               </label>
               <div class="input-with-prefix">

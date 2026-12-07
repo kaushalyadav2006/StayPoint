@@ -325,6 +325,9 @@ module.exports.renderHostBookings = async (req, res) => {
 
 function resolveHostBookingRedirect(req, booking) {
   const candidate = String(req.body?.redirectTo || "").trim();
+  if (candidate === "/profile" || candidate === "/profile#tab-guest-bookings") {
+    return candidate;
+  }
   if (candidate === "/profile/listings") return "/profile/listings";
   if (candidate.startsWith("/profile/listings#") && !/\s/.test(candidate)) {
     return candidate;
@@ -564,6 +567,9 @@ module.exports.renderBookingDetails = async (req, res) => {
 
 function resolveCancelRedirectTarget(req, booking) {
   const candidate = String(req.body?.redirectTo || "").trim();
+  if (candidate === "/profile" || candidate === "/profile#tab-trips") {
+    return candidate;
+  }
   if (candidate === "/bookings") return "/bookings";
   if (candidate === `/bookings/${booking._id}`) return `/bookings/${booking._id}`;
   if (booking.listing && candidate === `/listings/${booking.listing}`) {

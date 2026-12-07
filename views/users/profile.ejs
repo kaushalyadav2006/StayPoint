@@ -1,24 +1,72 @@
 <% layout("/layouts/boilerplate") %>
+<%
+  const stats = typeof profileStats !== "undefined" && profileStats
+    ? profileStats
+    : {
+        upcomingTripsCount: 0,
+        pastTripsCount: 0,
+        totalTrips: 0,
+        totalListings: typeof listingCount === "number" ? listingCount : 0,
+        totalHostBookings: 0,
+        pendingHostRequestsCount: 0,
+        confirmedHostBookingsCount: 0,
+        totalReviews: 0,
+      };
+  const upcomingList = typeof upcomingTrips !== "undefined" && Array.isArray(upcomingTrips)
+    ? upcomingTrips
+    : [];
+  const allTripsList = typeof allTrips !== "undefined" && Array.isArray(allTrips)
+    ? allTrips
+    : [];
+  const listingsData = typeof yourListings !== "undefined" && Array.isArray(yourListings)
+    ? yourListings
+    : [];
+  const hostBookingsData = typeof hostBookingsList !== "undefined" && Array.isArray(hostBookingsList)
+    ? hostBookingsList
+    : [];
+  const reviewsData = typeof myReviews !== "undefined" && Array.isArray(myReviews)
+    ? myReviews
+    : [];
+  const activityList = typeof recentActivities !== "undefined" && Array.isArray(recentActivities)
+    ? recentActivities
+    : [];
+  const catalogData = typeof wishlistCatalog !== "undefined" && Array.isArray(wishlistCatalog)
+    ? wishlistCatalog
+    : [];
 
-<main class="profile-page">
-  <header class="profile-page-heading">
-    <div><span class="section-kicker">Your personal space</span><h1>About me</h1></div>
-    <span class="profile-page-status"><i class="fa-solid fa-circle-check"></i> Active member</span>
-  </header>
+  const notifPrefs = currUser.notificationPreferences || {};
+  const privPrefs = currUser.privacySettings || {};
+  const initialLetter = (currUser.username || "S").slice(0, 1).toUpperCase();
+  const userBio = (currUser.bio || "").trim();
 
-  <section class="profile-summary-grid">
-    <article class="profile-identity-card">
+  const formatUtcDate = (val) => {
+    if (!val) return "";
+    const parsed = new Date(val);
+    if (Number.isNaN(parsed.getTime())) return "";
+    return parsed.toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  };
+%>
+
+<main class="sp-profile-page" data-user-role="<%= canHost ? 'host' : 'guest' %>">
+  <!-- Clean Profile Header -->
+  <header class="sp-profile-header" aria-label="Profile summary">
+    <div class="sp-header-identity">
       <form id="removeProfilePictureForm" action="/profile/avatar?_method=DELETE" method="POST" hidden></form>
       <form
         action="/profile/avatar"
         method="POST"
         enctype="multipart/form-data"
-        class="profile-picture-form"
+        class="profile-picture-form sp-avatar-form"
       >
-        <div class="profile-avatar-control">
+        <div class="profile-avatar-control sp-avatar-wrap">
           <button
             id="profileAvatarTrigger"
-            class="profile-identity-avatar profile-picture-label profile-picture-trigger"
+            class="profile-identity-avatar profile-picture-label profile-picture-trigger sp-avatar-btn"
             type="button"
             popovertarget="profileAvatarMenu"
             aria-haspopup="menu"
@@ -27,8 +75,12 @@
             title="Profile picture options"
             aria-label="Profile picture options"
           >
-            <% if (currUser.profilePicture?.url) { %><img src="<%= currUser.profilePicture.url %>" alt="<%= currUser.username %> profile picture"><% } else { %><span><%= (currUser.username || "S").slice(0, 1).toUpperCase() %></span><% } %>
-            <span class="profile-picture-camera" aria-hidden="true"><i class="fa-solid fa-camera"></i></span>
+            <% if (currUser.profilePicture?.url) { %>
+              <img src="<%= currUser.profilePicture.url %>" alt="<%= currUser.username %> profile picture">
+            <% } else { %>
+              <span><%= initialLetter %></span>
+            <% } %>
+            <span class="profile-picture-camera sp-camera-badge" aria-hidden="true"><i class="fa-solid fa-camera"></i></span>
           </button>
           <div id="profileAvatarMenu" class="profile-avatar-menu" popover="auto">
             <div focusgroup="menu nomemory" aria-labelledby="profileAvatarTrigger" class="profile-avatar-menu-list">
@@ -48,36 +100,964 @@
         </div>
         <input id="profilePicture" name="profilePicture" type="file" accept="image/png,image/jpeg,image/jpg" hidden>
       </form>
-      <h2><%= currUser.username %></h2>
-      <p><%= canHost ? 'Host & guest member' : 'Guest member' %></p>
-      <span class="profile-identity-email"><i class="fa-regular fa-envelope"></i> <%= currUser.email %></span>
-    </article>
 
-    <article class="profile-welcome-card">
-      <span class="profile-welcome-icon"><i class="fa-solid fa-compass"></i></span>
-      <span class="section-kicker">Make yourself at home</span>
-      <h2>Your next story is waiting.</h2>
-      <p>Discover a quiet cabin, a city escape, or a place that feels like it was made for you.</p>
-      <a href="/listings" class="profile-primary-btn">Explore stays <i class="fa-solid fa-arrow-right"></i></a>
-    </article>
+      <div class="sp-header-text">
+        <div class="sp-header-name-row">
+          <h1><%= currUser.username %></h1>
+          <span class="sp-role-pill <%= canHost ? 'is-host' : 'is-guest' %>">
+            <%= canHost ? "Host & Guest" : "Guest" %>
+          </span>
+        </div>
+        <p class="sp-header-email"><%= currUser.email %></p>
+        <% if (userBio) { %>
+          <p class="sp-header-bio"><%= userBio %></p>
+        <% } %>
+      </div>
+    </div>
+
+    <div class="sp-header-actions">
+      <button type="button" id="openEditProfileBtn" class="sp-btn-outline">
+        Edit Profile
+      </button>
+
+      <% if (canHost) { %>
+        <a href="/listings/new" class="sp-btn-accent">Add Listing</a>
+      <% } else { %>
+        <button type="button" id="openBecomeHostBtn" class="sp-btn-subtle" data-open-become-host>
+          Become a Host
+        </button>
+      <% } %>
+    </div>
+  </header>
+
+  <!-- Minimal Horizontal Navigation Tabs -->
+  <nav class="sp-nav" aria-label="Profile sections">
+    <div focusgroup="tablist nomemory" role="tablist" aria-label="Account dashboard tabs" class="sp-tablist">
+      <button
+        type="button"
+        id="tabOverview"
+        class="sp-tab-btn"
+        role="tab"
+        data-profile-tab="overview"
+        aria-selected="true"
+        tabindex="0"
+        focusgroupstart
+      >
+        Overview
+      </button>
+      <button
+        type="button"
+        id="tabTrips"
+        class="sp-tab-btn"
+        role="tab"
+        data-profile-tab="trips"
+        aria-selected="false"
+        tabindex="-1"
+      >
+        My Trips
+      </button>
+
+      <% if (canHost) { %>
+        <button
+          type="button"
+          id="tabListings"
+          class="sp-tab-btn"
+          role="tab"
+          data-profile-tab="listings"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          My Listings
+        </button>
+        <button
+          type="button"
+          id="tabGuestBookings"
+          class="sp-tab-btn"
+          role="tab"
+          data-profile-tab="guest-bookings"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          Guest Bookings
+          <% if (stats.pendingHostRequestsCount > 0) { %>
+            <span class="sp-nav-dot" aria-label="<%= stats.pendingHostRequestsCount %> pending requests"></span>
+          <% } %>
+        </button>
+      <% } %>
+
+      <button
+        type="button"
+        id="tabWishlist"
+        class="sp-tab-btn"
+        role="tab"
+        data-profile-tab="wishlist"
+        aria-selected="false"
+        tabindex="-1"
+      >
+        Wishlist
+      </button>
+      <button
+        type="button"
+        id="tabReviews"
+        class="sp-tab-btn"
+        role="tab"
+        data-profile-tab="reviews"
+        aria-selected="false"
+        tabindex="-1"
+      >
+        Reviews
+      </button>
+      <button
+        type="button"
+        id="tabSettings"
+        class="sp-tab-btn"
+        role="tab"
+        data-profile-tab="settings"
+        aria-selected="false"
+        tabindex="-1"
+      >
+        Settings
+      </button>
+    </div>
+  </nav>
+
+  <!-- PANEL: Overview -->
+  <section
+    id="panelOverview"
+    class="sp-tabpanel"
+    role="tabpanel"
+    aria-labelledby="tabOverview"
+    data-profile-panel="overview"
+  >
+    <!-- Single-Row Statistics Strip -->
+    <div class="sp-stats-strip" role="region" aria-label="Account statistics">
+      <button type="button" class="sp-stat-cell" data-switch-profile-tab="trips">
+        <span class="sp-stat-label">Upcoming Trips</span>
+        <strong class="sp-stat-value"><%= stats.upcomingTripsCount %></strong>
+      </button>
+      <button type="button" class="sp-stat-cell" data-switch-profile-tab="trips">
+        <span class="sp-stat-label">Past Trips</span>
+        <strong class="sp-stat-value"><%= stats.pastTripsCount %></strong>
+      </button>
+
+      <% if (canHost) { %>
+        <button type="button" class="sp-stat-cell" data-switch-profile-tab="listings">
+          <span class="sp-stat-label">Active Listings</span>
+          <strong class="sp-stat-value"><%= stats.totalListings %></strong>
+        </button>
+        <button type="button" class="sp-stat-cell" data-switch-profile-tab="guest-bookings">
+          <span class="sp-stat-label">Guest Bookings</span>
+          <strong class="sp-stat-value"><%= stats.totalHostBookings %></strong>
+        </button>
+      <% } else { %>
+        <button type="button" class="sp-stat-cell" data-switch-profile-tab="reviews">
+          <span class="sp-stat-label">Reviews</span>
+          <strong class="sp-stat-value"><%= stats.totalReviews %></strong>
+        </button>
+        <button type="button" class="sp-stat-cell" data-switch-profile-tab="wishlist">
+          <span class="sp-stat-label">Saved Stays</span>
+          <strong id="profileStatSavedCount" class="sp-stat-value">0</strong>
+        </button>
+      <% } %>
+    </div>
+
+    <div class="sp-overview-grid">
+      <!-- Primary Column: Upcoming Trips + Concise Role Footer -->
+      <div class="sp-overview-main">
+        <section class="sp-block" aria-labelledby="headingUpcomingTrips">
+          <div class="sp-block-head">
+            <h2 id="headingUpcomingTrips">Upcoming Trips</h2>
+            <% if (allTripsList.length > 0) { %>
+              <button type="button" class="sp-link-btn" data-switch-profile-tab="trips">
+                View all
+              </button>
+            <% } %>
+          </div>
+
+          <% if (upcomingList.length > 0) { %>
+            <div class="sp-list-divide">
+              <% upcomingList.slice(0, 3).forEach((trip) => { %>
+                <%
+                  const st = trip.status || "pending";
+                  const thumb = trip.listing?.images?.[0]?.url || trip.listing?.image?.url || "";
+                %>
+                <article class="sp-list-row">
+                  <div class="sp-row-left">
+                    <% if (thumb) { %>
+                      <img src="<%= thumb %>" alt="<%= trip.listing?.title || 'Stay photo' %>" class="sp-row-thumb">
+                    <% } else { %>
+                      <div class="sp-row-thumb sp-thumb-fallback" aria-hidden="true"><i class="fa-regular fa-image"></i></div>
+                    <% } %>
+                    <div class="sp-row-copy">
+                      <div class="sp-row-title-line">
+                        <h3>
+                          <% if (trip.listing) { %>
+                            <a href="/listings/<%= trip.listing._id %>"><%= trip.listing.title %></a>
+                          <% } else { %>
+                            <a href="/bookings/<%= trip._id %>">Booking #<%= String(trip._id).slice(-6).toUpperCase() %></a>
+                          <% } %>
+                        </h3>
+                        <span class="sp-status-text is-<%= st %>">
+                          <%= st === "confirmed" ? "Confirmed" : "Requested" %>
+                        </span>
+                      </div>
+                      <p>
+                        <%= formatUtcDate(trip.checkIn) %> – <%= formatUtcDate(trip.checkOut) %> &middot;
+                        &#8377; <%= Number(trip.totalAmount || 0).toLocaleString("en-IN") %>
+                      </p>
+                    </div>
+                  </div>
+                  <div class="sp-row-actions">
+                    <a href="/bookings/<%= trip._id %>" class="sp-btn-sm-outline">Details</a>
+                    <% if (trip.canCancel) { %>
+                      <form method="POST" action="/bookings/<%= trip._id %>/cancel" onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+                        <input type="hidden" name="redirectTo" value="/profile">
+                        <button type="submit" class="sp-btn-sm-danger">Cancel</button>
+                      </form>
+                    <% } %>
+                  </div>
+                </article>
+              <% }) %>
+            </div>
+          <% } else { %>
+            <div class="sp-empty-calm">
+              <p><strong>No upcoming trips yet.</strong> When you reserve a stay, your travel details appear here.</p>
+              <a href="/listings" class="sp-btn-accent-sm">Explore Stays</a>
+            </div>
+          <% } %>
+        </section>
+
+        <% if (canHost) { %>
+          <div class="sp-quiet-strip">
+            <p>
+              <% if (stats.totalListings > 0) { %>
+                Managing <strong><%= stats.totalListings %></strong> <%= stats.totalListings === 1 ? "property" : "properties" %><%= stats.pendingHostRequestsCount > 0 ? ` · ${stats.pendingHostRequestsCount} pending request${stats.pendingHostRequestsCount === 1 ? "" : "s"}` : "" %>.
+              <% } else { %>
+                <strong>No listings yet.</strong> Publish your first property on StayPoint.
+              <% } %>
+            </p>
+            <div class="sp-block-links">
+              <a href="/profile/listings" class="sp-link-btn">Manage Listings</a>
+              <a href="/listings/new" class="sp-link-btn sp-accent-text">Add Listing</a>
+            </div>
+          </div>
+        <% } else { %>
+          <div class="sp-quiet-strip">
+            <p>Have a space to share? Enable hosting on this same account.</p>
+            <button type="button" class="sp-link-btn sp-accent-text" data-open-become-host>
+              Become a Host <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            </button>
+          </div>
+        <% } %>
+      </div>
+
+      <!-- Secondary Column: Recent Activity -->
+      <aside class="sp-overview-side" aria-labelledby="headingRecentActivity">
+        <div class="sp-block-head">
+          <h2 id="headingRecentActivity">Recent Activity</h2>
+        </div>
+
+        <% if (activityList.length > 0) { %>
+          <ul class="sp-activity-list">
+            <% activityList.slice(0, 4).forEach((act) => { %>
+              <li class="sp-activity-item">
+                <a href="<%= act.url %>" class="sp-activity-title"><%= act.title %></a>
+                <span class="sp-activity-meta">
+                  <%= formatUtcDate(act.date) %><% if (act.subtitle) { %> &middot; <%= act.subtitle %><% } %>
+                </span>
+              </li>
+            <% }) %>
+          </ul>
+        <% } else { %>
+          <p class="sp-muted-empty">Your recent bookings, reviews<%= canHost ? ", and listing updates" : "" %> will show up here.</p>
+        <% } %>
+      </aside>
+    </div>
   </section>
 
-  <section class="profile-overview-card">
-    <div class="profile-card-heading"><div><span class="section-kicker">StayPoint overview</span><h2>Your account</h2></div><% if (canHost) { %><a href="/listings/new" class="profile-secondary-btn">Share your home <i class="fa-solid fa-arrow-up-right-from-square"></i></a><% } %></div>
-    <div class="profile-overview-grid">
-      <div class="profile-overview-item"><span class="profile-detail-icon"><i class="fa-regular fa-user"></i></span><span><small>Username</small><strong><%= currUser.username %></strong></span></div>
-      <div class="profile-overview-item"><span class="profile-detail-icon"><i class="fa-solid fa-id-badge"></i></span><span><small>Account access</small><strong><%= canHost ? 'Host & book stays' : 'Book stays' %></strong></span></div>
-      <% if (canHost) { %>
-        <a href="/profile/listings" class="profile-overview-item profile-overview-link"><span class="profile-detail-icon"><i class="fa-solid fa-house-chimney-window"></i></span><span><small>Published listings</small><strong><%= listingCount %> <%= listingCount === 1 ? 'place' : 'places' %> <i class="fa-solid fa-arrow-right"></i></strong></span></a>
-      <% } %>
-      <% if (canGuest) { %>
-        <a href="/listings/wishlist" class="profile-overview-item profile-overview-link"><span class="profile-detail-icon"><i class="fa-regular fa-heart"></i></span><span><small>Saved for later</small><strong>Open wishlist <i class="fa-solid fa-arrow-right"></i></strong></span></a>
-        <a href="/bookings" class="profile-overview-item profile-overview-link profile-booking-link"><span class="profile-detail-icon"><i class="fa-solid fa-calendar-check"></i></span><span><small>Your travel plans</small><strong>My bookings <i class="fa-solid fa-arrow-right"></i></strong></span></a>
-      <% } %>
-      <% if (canHost) { %>
-        <a href="/host/bookings" class="profile-overview-item profile-overview-link profile-host-booking-link"><span class="profile-detail-icon"><i class="fa-solid fa-house-user"></i></span><span><small>Manage your stays</small><strong>Guest bookings <i class="fa-solid fa-arrow-right"></i></strong></span></a>
+  <!-- PANEL: My Trips -->
+  <section
+    id="panelTrips"
+    class="sp-tabpanel"
+    role="tabpanel"
+    aria-labelledby="tabTrips"
+    data-profile-panel="trips"
+    hidden
+  >
+    <div class="sp-block">
+      <div class="sp-block-head sp-block-head-wrap">
+        <div>
+          <h2>My Trips (<%= stats.totalTrips %>)</h2>
+        </div>
+        <div class="sp-block-links">
+          <% if (allTripsList.length > 0) { %>
+            <div class="sp-filter-pills" role="group" aria-label="Filter trips">
+              <button type="button" class="sp-filter-pill is-active" data-trip-filter="all">All</button>
+              <button type="button" class="sp-filter-pill" data-trip-filter="upcoming">Upcoming</button>
+              <button type="button" class="sp-filter-pill" data-trip-filter="past">Past</button>
+            </div>
+          <% } %>
+          <a href="/bookings" class="sp-link-btn">All bookings</a>
+        </div>
+      </div>
+
+      <% if (allTripsList.length > 0) { %>
+        <div id="profileTripsList" class="sp-list-divide">
+          <% allTripsList.forEach((trip) => { %>
+            <%
+              const st = trip.status || "pending";
+              const thumb = trip.listing?.images?.[0]?.url || trip.listing?.image?.url || "";
+            %>
+            <article class="sp-list-row" data-trip-category="<%= trip.isUpcoming ? 'upcoming' : 'past' %>">
+              <div class="sp-row-left">
+                <% if (thumb) { %>
+                  <img src="<%= thumb %>" alt="<%= trip.listing?.title || 'Stay photo' %>" class="sp-row-thumb">
+                <% } else { %>
+                  <div class="sp-row-thumb sp-thumb-fallback" aria-hidden="true"><i class="fa-regular fa-image"></i></div>
+                <% } %>
+                <div class="sp-row-copy">
+                  <div class="sp-row-title-line">
+                    <h3>
+                      <% if (trip.listing) { %>
+                        <a href="/listings/<%= trip.listing._id %>"><%= trip.listing.title %></a>
+                      <% } else { %>
+                        <a href="/bookings/<%= trip._id %>">Booking #<%= String(trip._id).slice(-6).toUpperCase() %></a>
+                      <% } %>
+                    </h3>
+                    <span class="sp-status-text is-<%= st %>">
+                      <%= st === "confirmed" ? "Confirmed" : st === "cancelled" ? "Cancelled" : st === "declined" ? "Declined" : "Requested" %>
+                    </span>
+                  </div>
+                  <p>
+                    <% if (trip.listing) { %><%= trip.listing.location %>, <%= trip.listing.country %> &middot; <% } %>
+                    <%= formatUtcDate(trip.checkIn) %> – <%= formatUtcDate(trip.checkOut) %> &middot;
+                    &#8377; <%= Number(trip.totalAmount || 0).toLocaleString("en-IN") %>
+                  </p>
+                </div>
+              </div>
+              <div class="sp-row-actions">
+                <a href="/bookings/<%= trip._id %>" class="sp-btn-sm-outline">Details</a>
+                <% if (trip.canCancel) { %>
+                  <form method="POST" action="/bookings/<%= trip._id %>/cancel" onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+                    <input type="hidden" name="redirectTo" value="/profile#tab-trips">
+                    <button type="submit" class="sp-btn-sm-danger">Cancel</button>
+                  </form>
+                <% } %>
+              </div>
+            </article>
+          <% }) %>
+        </div>
+        <div id="profileTripsFilterEmpty" class="sp-empty-calm" hidden>
+          <p>No trips match this filter.</p>
+          <button type="button" class="sp-btn-sm-outline" data-reset-trip-filter>Show all trips</button>
+        </div>
+      <% } else { %>
+        <div class="sp-empty-calm">
+          <p><strong>No bookings yet.</strong> Explore StayPoint properties to plan your next trip.</p>
+          <a href="/listings" class="sp-btn-accent-sm">Explore Stays</a>
+        </div>
       <% } %>
     </div>
   </section>
+
+  <% if (canHost) { %>
+    <!-- PANEL: My Listings (Host & Guest Only) -->
+    <section
+      id="panelListings"
+      class="sp-tabpanel"
+      role="tabpanel"
+      aria-labelledby="tabListings"
+      data-profile-panel="listings"
+      hidden
+    >
+      <div class="sp-block">
+        <div class="sp-block-head sp-block-head-wrap">
+          <h2>My Listings (<%= stats.totalListings %>)</h2>
+          <div class="sp-block-links">
+            <a href="/profile/listings" class="sp-link-btn">Manage Listings</a>
+            <a href="/listings/new" class="sp-btn-accent-sm">Add Listing</a>
+          </div>
+        </div>
+
+        <% if (listingsData.length > 0) { %>
+          <div class="sp-list-divide">
+            <% listingsData.forEach((listing) => { %>
+              <% const coverUrl = listing.images?.[0]?.url || listing.image?.url || ""; %>
+              <article class="sp-list-row">
+                <div class="sp-row-left">
+                  <% if (coverUrl) { %>
+                    <img src="<%= coverUrl %>" alt="<%= listing.title %>" class="sp-row-thumb">
+                  <% } else { %>
+                    <div class="sp-row-thumb sp-thumb-fallback" aria-hidden="true"><i class="fa-regular fa-image"></i></div>
+                  <% } %>
+                  <div class="sp-row-copy">
+                    <div class="sp-row-title-line">
+                      <h3><a href="/listings/<%= listing._id %>"><%= listing.title %></a></h3>
+                      <span class="sp-status-text <%= listing.pendingCount > 0 ? 'is-pending' : 'is-confirmed' %>">
+                        <%= listing.pendingCount > 0 ? `${listing.pendingCount} pending` : "Active" %>
+                      </span>
+                    </div>
+                    <p>
+                      <%= listing.location %>, <%= listing.country %> &middot;
+                      &#8377; <%= Number(listing.price || 0).toLocaleString("en-IN") %>/night &middot;
+                      <%= listing.totalRooms %> <%= listing.totalRooms === 1 ? "room" : "rooms" %>
+                    </p>
+                  </div>
+                </div>
+                <div class="sp-row-actions">
+                  <a href="/listings/<%= listing._id %>/edit" class="sp-btn-sm-outline">Edit</a>
+                  <a href="/host/bookings?listing=<%= listing._id %>" class="sp-btn-sm-outline">Bookings</a>
+                </div>
+              </article>
+            <% }) %>
+          </div>
+        <% } else { %>
+          <div class="sp-empty-calm">
+            <p><strong>No listings published yet.</strong> Create your first listing to start hosting.</p>
+            <a href="/listings/new" class="sp-btn-accent-sm">Add Listing</a>
+          </div>
+        <% } %>
+      </div>
+    </section>
+
+    <!-- PANEL: Guest Bookings (Host & Guest Only) -->
+    <section
+      id="panelGuestBookings"
+      class="sp-tabpanel"
+      role="tabpanel"
+      aria-labelledby="tabGuestBookings"
+      data-profile-panel="guest-bookings"
+      hidden
+    >
+      <div class="sp-block">
+        <div class="sp-block-head sp-block-head-wrap">
+          <h2>Guest Bookings (<%= stats.totalHostBookings %>)</h2>
+          <a href="/host/bookings" class="sp-link-btn">Full host bookings view</a>
+        </div>
+
+        <% if (hostBookingsData.length > 0) { %>
+          <div class="sp-list-divide">
+            <% hostBookingsData.forEach((hb) => { %>
+              <%
+                const st = hb.status || "pending";
+                const isPending = st === "pending" || st === "requested";
+                const thumb = hb.listing?.images?.[0]?.url || hb.listing?.image?.url || "";
+              %>
+              <article class="sp-list-row">
+                <div class="sp-row-left">
+                  <% if (thumb) { %>
+                    <img src="<%= thumb %>" alt="<%= hb.listing?.title || 'Listing' %>" class="sp-row-thumb">
+                  <% } else { %>
+                    <div class="sp-row-thumb sp-thumb-fallback" aria-hidden="true"><i class="fa-regular fa-image"></i></div>
+                  <% } %>
+                  <div class="sp-row-copy">
+                    <div class="sp-row-title-line">
+                      <h3><%= hb.listing?.title || "Listing reservation" %></h3>
+                      <span class="sp-status-text is-<%= st %>">
+                        <%= isPending ? "Pending" : st.charAt(0).toUpperCase() + st.slice(1) %>
+                      </span>
+                    </div>
+                    <p>
+                      <%= hb.guest?.username || hb.guestName || "Guest" %> &middot;
+                      <%= formatUtcDate(hb.checkIn) %> – <%= formatUtcDate(hb.checkOut) %> &middot;
+                      &#8377; <%= Number(hb.totalAmount || 0).toLocaleString("en-IN") %>
+                    </p>
+                  </div>
+                </div>
+                <div class="sp-row-actions">
+                  <% if (isPending) { %>
+                    <form method="POST" action="/host/bookings/<%= hb._id %>/confirm" class="sp-submit-loading-form">
+                      <input type="hidden" name="redirectTo" value="/profile#tab-guest-bookings">
+                      <button type="submit" class="sp-btn-sm-confirm">Confirm</button>
+                    </form>
+                    <form method="POST" action="/host/bookings/<%= hb._id %>/decline" class="sp-submit-loading-form">
+                      <input type="hidden" name="redirectTo" value="/profile#tab-guest-bookings">
+                      <button type="submit" class="sp-btn-sm-danger">Decline</button>
+                    </form>
+                  <% } else { %>
+                    <a href="/bookings/<%= hb._id %>" class="sp-btn-sm-outline">Details</a>
+                  <% } %>
+                </div>
+              </article>
+            <% }) %>
+          </div>
+        <% } else { %>
+          <div class="sp-empty-calm">
+            <p><strong>No guest bookings yet.</strong> Incoming reservation requests for your stays appear here.</p>
+            <a href="/profile/listings" class="sp-link-btn">View My Listings</a>
+          </div>
+        <% } %>
+      </div>
+    </section>
+  <% } %>
+
+  <!-- PANEL: Wishlist -->
+  <section
+    id="panelWishlist"
+    class="sp-tabpanel"
+    role="tabpanel"
+    aria-labelledby="tabWishlist"
+    data-profile-panel="wishlist"
+    hidden
+  >
+    <div class="sp-block">
+      <div class="sp-block-head sp-block-head-wrap">
+        <h2>Wishlist (<span id="profilePanelWishlistCount">0</span>)</h2>
+        <a href="/listings/wishlist" class="sp-link-btn">Full wishlist page</a>
+      </div>
+
+      <div id="profileWishlistGrid" class="sp-wishlist-grid">
+        <% catalogData.forEach((item) => { %>
+          <% const itemCover = item.images?.[0]?.url || item.image?.url || ""; %>
+          <article class="sp-wishlist-card" data-wishlist-listing-id="<%= item._id %>" hidden>
+            <div class="sp-wishlist-media">
+              <a href="/listings/<%= item._id %>" class="sp-wishlist-img-link">
+                <% if (itemCover) { %>
+                  <img src="<%= itemCover %>" alt="<%= item.title %>" loading="lazy">
+                <% } else { %>
+                  <div class="sp-thumb-fallback" aria-hidden="true"><i class="fa-regular fa-image"></i></div>
+                <% } %>
+              </a>
+              <button
+                type="button"
+                class="sp-wishlist-heart"
+                data-wishlist-remove-id="<%= item._id %>"
+                aria-label="Remove <%= item.title %> from wishlist"
+                title="Remove from wishlist"
+              >
+                <i class="fa-solid fa-heart" aria-hidden="true"></i>
+              </button>
+            </div>
+            <div class="sp-wishlist-copy">
+              <h3><a href="/listings/<%= item._id %>"><%= item.title %></a></h3>
+              <p><%= item.location %>, <%= item.country %></p>
+              <strong>&#8377; <%= Number(item.price || 0).toLocaleString("en-IN") %> <small>/ night</small></strong>
+            </div>
+          </article>
+        <% }) %>
+      </div>
+
+      <div id="profileWishlistEmpty" class="sp-empty-calm" hidden>
+        <p><strong>Your wishlist is empty.</strong> Save stays you like to compare them later.</p>
+        <a href="/listings" class="sp-btn-accent-sm">Discover Properties</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- PANEL: Reviews -->
+  <section
+    id="panelReviews"
+    class="sp-tabpanel"
+    role="tabpanel"
+    aria-labelledby="tabReviews"
+    data-profile-panel="reviews"
+    hidden
+  >
+    <div class="sp-block">
+      <div class="sp-block-head">
+        <h2>Reviews (<%= stats.totalReviews %>)</h2>
+        <a href="/listings" class="sp-link-btn">Explore Stays</a>
+      </div>
+
+      <% if (reviewsData.length > 0) { %>
+        <div class="sp-list-divide">
+          <% reviewsData.forEach((rev) => { %>
+            <% const ratingVal = Math.max(1, Math.min(5, Number(rev.rating || 5))); %>
+            <article class="sp-list-row">
+              <div class="sp-row-copy">
+                <div class="sp-row-title-line">
+                  <h3>
+                    <% if (rev.listing) { %>
+                      <a href="/listings/<%= rev.listing._id %>"><%= rev.listing.title %></a>
+                    <% } else { %>
+                      <span>StayPoint Property</span>
+                    <% } %>
+                  </h3>
+                  <span class="sp-stars" aria-label="<%= ratingVal %> out of 5 stars">
+                    <% for (let s = 1; s <= 5; s++) { %>
+                      <i class="fa-<%= s <= ratingVal ? 'solid' : 'regular' %> fa-star" aria-hidden="true"></i>
+                    <% } %>
+                  </span>
+                </div>
+                <p class="sp-review-quote">&ldquo;<%= rev.comment %>&rdquo;</p>
+                <small class="sp-muted-sub">
+                  <% if (rev.listing) { %><%= rev.listing.location %>, <%= rev.listing.country %> &middot; <% } %>
+                  <%= rev.createdAt ? formatUtcDate(rev.createdAt) : "" %>
+                </small>
+              </div>
+              <% if (rev.listing) { %>
+                <div class="sp-row-actions">
+                  <a href="/listings/<%= rev.listing._id %>" class="sp-btn-sm-outline">View Stay</a>
+                </div>
+              <% } %>
+            </article>
+          <% }) %>
+        </div>
+      <% } else { %>
+        <div class="sp-empty-calm">
+          <p><strong>No reviews yet.</strong> Leave feedback after visiting a StayPoint property.</p>
+          <a href="/listings" class="sp-btn-accent-sm">Explore Stays</a>
+        </div>
+      <% } %>
+    </div>
+  </section>
+
+  <!-- PANEL: Account Settings -->
+  <section
+    id="panelSettings"
+    class="sp-tabpanel"
+    role="tabpanel"
+    aria-labelledby="tabSettings"
+    data-profile-panel="settings"
+    hidden
+  >
+    <div class="sp-settings-stack">
+      <section class="sp-block" aria-labelledby="settingsEmailHeading">
+        <div class="sp-block-head">
+          <div>
+            <h2 id="settingsEmailHeading">Email address</h2>
+            <p class="sp-muted-sub">Used for sign-in and booking confirmations.</p>
+          </div>
+        </div>
+        <form action="/profile/settings/email" method="POST" class="sp-settings-form sp-submit-loading-form" novalidate>
+          <div class="sp-form-row">
+            <div class="sp-form-field">
+              <label for="settingsEmailInput" class="form-label">Email address <span aria-hidden="true">*</span></label>
+              <input
+                type="email"
+                id="settingsEmailInput"
+                name="email"
+                class="form-control"
+                value="<%= currUser.email %>"
+                autocomplete="email"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+                required
+              >
+              <div class="invalid-feedback">Please enter a valid email address.</div>
+            </div>
+            <div class="sp-form-submit-align">
+              <button type="submit" class="sp-btn-accent">Save Email</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <section class="sp-block" aria-labelledby="settingsPasswordHeading">
+        <div class="sp-block-head">
+          <div>
+            <h2 id="settingsPasswordHeading">Password</h2>
+            <p class="sp-muted-sub">Use at least 6 characters.</p>
+          </div>
+        </div>
+        <form action="/profile/settings/password" method="POST" class="sp-settings-form sp-password-form sp-submit-loading-form" novalidate>
+          <div class="sp-password-grid">
+            <div class="sp-form-field">
+              <label for="currentPasswordInput" class="form-label">Current password <span aria-hidden="true">*</span></label>
+              <div class="sp-password-wrap">
+                <input
+                  type="password"
+                  id="currentPasswordInput"
+                  name="currentPassword"
+                  class="form-control"
+                  autocomplete="current-password"
+                  required
+                >
+                <button
+                  type="button"
+                  class="sp-password-toggle"
+                  data-toggle-password="currentPasswordInput"
+                  aria-pressed="false"
+                  aria-label="Show current password"
+                >
+                  <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                </button>
+              </div>
+              <div class="invalid-feedback">Please enter your current password.</div>
+            </div>
+
+            <div class="sp-form-field">
+              <label for="newPasswordInput" class="form-label">New password <span aria-hidden="true">*</span></label>
+              <div class="sp-password-wrap">
+                <input
+                  type="password"
+                  id="newPasswordInput"
+                  name="newPassword"
+                  class="form-control"
+                  minlength="6"
+                  autocomplete="new-password"
+                  required
+                >
+                <button
+                  type="button"
+                  class="sp-password-toggle"
+                  data-toggle-password="newPasswordInput"
+                  aria-pressed="false"
+                  aria-label="Show new password"
+                >
+                  <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                </button>
+              </div>
+              <div class="invalid-feedback">At least 6 characters required.</div>
+            </div>
+
+            <div class="sp-form-field">
+              <label for="confirmPasswordInput" class="form-label">Confirm password <span aria-hidden="true">*</span></label>
+              <div class="sp-password-wrap">
+                <input
+                  type="password"
+                  id="confirmPasswordInput"
+                  name="confirmPassword"
+                  class="form-control"
+                  minlength="6"
+                  autocomplete="new-password"
+                  required
+                >
+                <button
+                  type="button"
+                  class="sp-password-toggle"
+                  data-toggle-password="confirmPasswordInput"
+                  aria-pressed="false"
+                  aria-label="Show confirm password"
+                >
+                  <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                </button>
+              </div>
+              <div class="invalid-feedback">Passwords must match.</div>
+            </div>
+          </div>
+
+          <div class="sp-form-footer">
+            <button type="submit" class="sp-btn-outline">Update Password</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="sp-block" aria-labelledby="settingsPreferencesHeading">
+        <div class="sp-block-head">
+          <div>
+            <h2 id="settingsPreferencesHeading">Notifications &amp; Privacy</h2>
+          </div>
+        </div>
+        <form action="/profile/settings/preferences" method="POST" class="sp-settings-form sp-submit-loading-form">
+          <div class="sp-prefs-grid">
+            <fieldset class="sp-fieldset">
+              <legend>Notification preferences</legend>
+              <label class="sp-check-row">
+                <input
+                  type="checkbox"
+                  name="bookingUpdates"
+                  value="true"
+                  <%= notifPrefs.bookingUpdates !== false ? "checked" : "" %>
+                >
+                <span>
+                  <strong>Booking updates</strong>
+                  <small>Confirmations and status alerts for your trips.</small>
+                </span>
+              </label>
+
+              <% if (canHost) { %>
+                <label class="sp-check-row">
+                  <input
+                    type="checkbox"
+                    name="hostRequests"
+                    value="true"
+                    <%= notifPrefs.hostRequests !== false ? "checked" : "" %>
+                  >
+                  <span>
+                    <strong>Host booking requests</strong>
+                    <small>Alerts when guests request dates at your properties.</small>
+                  </span>
+                </label>
+              <% } %>
+
+              <label class="sp-check-row">
+                <input
+                  type="checkbox"
+                  name="promotions"
+                  value="true"
+                  <%= notifPrefs.promotions ? "checked" : "" %>
+                >
+                <span>
+                  <strong>Travel highlights</strong>
+                  <small>Occasional StayPoint recommendations.</small>
+                </span>
+              </label>
+            </fieldset>
+
+            <fieldset class="sp-fieldset">
+              <legend>Privacy settings</legend>
+              <label class="sp-check-row">
+                <input
+                  type="checkbox"
+                  name="showProfileInReviews"
+                  value="true"
+                  <%= privPrefs.showProfileInReviews !== false ? "checked" : "" %>
+                >
+                <span>
+                  <strong>Public review attribution</strong>
+                  <small>Show your username on reviews you write.</small>
+                </span>
+              </label>
+
+              <label class="sp-check-row">
+                <input
+                  type="checkbox"
+                  name="allowHostContact"
+                  value="true"
+                  <%= privPrefs.allowHostContact !== false ? "checked" : "" %>
+                >
+                <span>
+                  <strong>Booking check-in contact</strong>
+                  <small>Share contact details only for confirmed bookings.</small>
+                </span>
+              </label>
+
+              <label class="sp-check-row">
+                <input
+                  type="checkbox"
+                  name="showWishlistSummary"
+                  value="true"
+                  <%= privPrefs.showWishlistSummary ? "checked" : "" %>
+                >
+                <span>
+                  <strong>Overview wishlist stat</strong>
+                  <small>Show saved count inside your dashboard summary.</small>
+                </span>
+              </label>
+            </fieldset>
+          </div>
+
+          <div class="sp-form-footer">
+            <button type="submit" class="sp-btn-accent">Save Preferences</button>
+          </div>
+        </form>
+      </section>
+
+      <% if (!canHost) { %>
+        <section class="sp-block sp-role-settings-row" aria-labelledby="settingsRoleHeading">
+          <div>
+            <h2 id="settingsRoleHeading">Hosting on StayPoint</h2>
+            <p class="sp-muted-sub">Upgrade your existing Guest account to Host &amp; Guest without creating a new account.</p>
+          </div>
+          <button type="button" class="sp-btn-outline" data-open-become-host>Become a Host</button>
+        </section>
+      <% } %>
+    </div>
+  </section>
+
+  <!-- Native Modal: Edit Profile -->
+  <dialog
+    id="editProfileDialog"
+    class="sp-dialog"
+    closedby="any"
+    aria-labelledby="editProfileDialogTitle"
+  >
+    <div class="sp-dialog-header">
+      <h1 id="editProfileDialogTitle">Edit profile</h1>
+      <button
+        type="button"
+        id="closeEditProfileDialogBtn"
+        class="sp-dialog-close"
+        aria-label="Close edit profile dialog"
+      >
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <form action="/profile/update" method="POST" class="sp-edit-profile-form sp-submit-loading-form" novalidate>
+      <div class="sp-dialog-field">
+        <label for="editProfileUsername" class="form-label">Username <span aria-hidden="true">*</span></label>
+        <input
+          type="text"
+          id="editProfileUsername"
+          name="username"
+          class="form-control"
+          value="<%= currUser.username %>"
+          minlength="2"
+          maxlength="40"
+          autocomplete="username"
+          autocorrect="off"
+          autocapitalize="none"
+          spellcheck="false"
+          autofocus
+          required
+        >
+        <div class="invalid-feedback">Please enter a username between 2 and 40 characters.</div>
+      </div>
+
+      <div class="sp-dialog-field">
+        <label for="editProfileEmail" class="form-label">Email address <span aria-hidden="true">*</span></label>
+        <input
+          type="email"
+          id="editProfileEmail"
+          name="email"
+          class="form-control"
+          value="<%= currUser.email %>"
+          autocomplete="email"
+          autocorrect="off"
+          autocapitalize="none"
+          spellcheck="false"
+          required
+        >
+        <div class="invalid-feedback">Please enter a valid email address.</div>
+      </div>
+
+      <div class="sp-dialog-field">
+        <div class="sp-bio-label-row">
+          <label for="editProfileBio" class="form-label">Bio</label>
+          <span id="editProfileBioCount" class="sp-char-count"><%= userBio.length %> / 240</span>
+        </div>
+        <textarea
+          id="editProfileBio"
+          name="bio"
+          class="form-control"
+          rows="3"
+          maxlength="240"
+          placeholder="Tell travelers a little about yourself..."
+        ><%= userBio %></textarea>
+        <div class="invalid-feedback">Bio must be 240 characters or fewer.</div>
+      </div>
+
+      <div class="sp-dialog-actions">
+        <button type="button" id="cancelEditProfileBtn" class="sp-btn-outline">Cancel</button>
+        <button type="submit" class="sp-btn-accent">Save changes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <% if (!canHost) { %>
+    <!-- Native Modal: Become a Host Confirmation -->
+    <dialog
+      id="becomeHostDialog"
+      class="sp-dialog sp-dialog-compact"
+      closedby="any"
+      aria-labelledby="becomeHostDialogTitle"
+    >
+      <div class="sp-dialog-header">
+        <h1 id="becomeHostDialogTitle">Become a StayPoint Host</h1>
+        <button
+          type="button"
+          id="closeBecomeHostDialogBtn"
+          class="sp-dialog-close"
+          aria-label="Close upgrade dialog"
+        >
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="sp-dialog-body">
+        <p class="sp-dialog-copy">
+          Upgrading unlocks <strong>Host &amp; Guest</strong> features directly on your existing account (<strong><%= currUser.username %></strong>) while keeping all your trips and wishlist.
+        </p>
+      </div>
+      <form action="/profile/become-host" method="POST" class="sp-dialog-actions sp-submit-loading-form">
+        <button type="button" id="cancelBecomeHostBtn" class="sp-btn-outline" autofocus>Not now</button>
+        <button type="submit" class="sp-btn-accent">Upgrade to Host &amp; Guest</button>
+      </form>
+    </dialog>
+  <% } %>
 </main>
+
 <script src="/js/profilePicture.js"></script>
+<script src="/js/profile.js"></script>
