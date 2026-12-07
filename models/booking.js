@@ -57,6 +57,47 @@ const bookingSchema = new Schema(
     confirmedAt: {
       type: Date,
     },
+    paymentStatus: {
+      type: String,
+      enum: ["unpaid", "paid", "refunded"],
+      default: "unpaid",
+    },
+    razorpayOrderId: {
+      type: String,
+      trim: true,
+    },
+    razorpayPaymentId: {
+      type: String,
+      trim: true,
+    },
+    razorpaySignature: {
+      type: String,
+      trim: true,
+    },
+    paidAt: {
+      type: Date,
+    },
+    refundId: {
+      type: String,
+      trim: true,
+    },
+    refundedAt: {
+      type: Date,
+    },
+    lastPaymentFailure: {
+      reason: { type: String, trim: true },
+      code: { type: String, trim: true },
+      orderId: { type: String, trim: true },
+      paymentId: { type: String, trim: true },
+      failedAt: { type: Date },
+    },
+    confirmationEmailSent: {
+      type: Boolean,
+      default: false,
+    },
+    confirmationEmailSentAt: {
+      type: Date,
+    },
   },
   { timestamps: true },
 );
@@ -82,5 +123,7 @@ bookingSchema.pre("validate", function () {
 
 bookingSchema.index({ listing: 1, status: 1, checkIn: 1, checkOut: 1 });
 bookingSchema.index({ guest: 1, status: 1, checkIn: 1, checkOut: 1 });
+bookingSchema.index({ razorpayOrderId: 1 }, { sparse: true });
+bookingSchema.index({ razorpayPaymentId: 1 }, { sparse: true });
 
 module.exports = mongoose.model("Booking", bookingSchema);

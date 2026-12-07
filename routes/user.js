@@ -87,6 +87,26 @@ router.get(
   isGuest,
   wrapAsyc(bookingController.renderBookingDetails),
 );
+router.post(
+  "/bookings/:id/payment/order",
+  isGuest,
+  wrapAsyc(bookingController.createBookingPaymentOrder),
+);
+router.post(
+  "/bookings/:id/payment/verify",
+  isGuest,
+  wrapAsyc(bookingController.verifyBookingPayment),
+);
+router.post(
+  "/bookings/:id/payment/failed",
+  isGuest,
+  wrapAsyc(bookingController.recordFailedPayment),
+);
+router.get(
+  "/bookings/:id/receipt",
+  isGuest,
+  wrapAsyc(bookingController.downloadBookingReceipt),
+);
 router
   .route("/bookings/:id/cancel")
   .post(isGuest, wrapAsyc(bookingController.cancelBooking))

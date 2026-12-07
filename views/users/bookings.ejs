@@ -67,6 +67,11 @@
               </div>
               <div class="booking-card-actions">
                 <a href="/bookings/<%= booking._id %>" class="booking-card-details-link">View details <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+                <% if (booking.paymentStatus === 'paid' || booking.paymentStatus === 'refunded') { %>
+                  <a href="/bookings/<%= booking._id %>/receipt" class="booking-card-details-link"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Receipt</a>
+                <% } else if (bookingStatus !== 'cancelled' && bookingStatus !== 'declined') { %>
+                  <a href="/bookings/<%= booking._id %>" class="booking-card-details-link booking-pay-mini"><i class="fa-solid fa-lock" aria-hidden="true"></i> Pay now</a>
+                <% } %>
                 <% if (canCancel) { %>
                   <form method="POST" action="/bookings/<%= booking._id %>/cancel" onsubmit="return confirm('Are you sure you want to cancel this booking?');">
                     <input type="hidden" name="redirectTo" value="/bookings">
@@ -84,6 +89,11 @@
               <p>This listing is no longer available, but your booking details remain saved.</p>
               <div class="booking-card-actions">
                 <a href="/bookings/<%= booking._id %>" class="booking-card-details-link">View details <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+                <% if (booking.paymentStatus === 'paid' || booking.paymentStatus === 'refunded') { %>
+                  <a href="/bookings/<%= booking._id %>/receipt" class="booking-card-details-link"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Receipt</a>
+                <% } else if (bookingStatus !== 'cancelled' && bookingStatus !== 'declined') { %>
+                  <a href="/bookings/<%= booking._id %>" class="booking-card-details-link booking-pay-mini"><i class="fa-solid fa-lock" aria-hidden="true"></i> Pay now</a>
+                <% } %>
                 <% if (canCancel) { %>
                   <form method="POST" action="/bookings/<%= booking._id %>/cancel" onsubmit="return confirm('Are you sure you want to cancel this booking?');">
                     <input type="hidden" name="redirectTo" value="/bookings">

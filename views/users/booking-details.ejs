@@ -215,12 +215,31 @@
       </div>
 
       <dl class="booking-detail-meta-list">
+        <% const paymentStatus = booking.paymentStatus || "unpaid"; %>
         <div>
           <dt>Booking status</dt>
           <dd class="booking-status-<%= status %>">
             <%= status === "confirmed" ? "Confirmed" : status === "declined" ? "Declined" : status === "cancelled" ? "Cancelled" : "Pending host confirmation" %>
           </dd>
         </div>
+        <div>
+          <dt>Payment status</dt>
+          <dd class="booking-payment-status-<%= paymentStatus %>">
+            <%= paymentStatus === "paid" ? "Paid" : paymentStatus === "refunded" ? "Refunded" : "Unpaid" %>
+          </dd>
+        </div>
+        <% if (booking.razorpayPaymentId) { %>
+          <div>
+            <dt>Payment ID</dt>
+            <dd><%= booking.razorpayPaymentId %></dd>
+          </div>
+        <% } %>
+        <% if (booking.refundId) { %>
+          <div>
+            <dt>Refund ID</dt>
+            <dd><%= booking.refundId %></dd>
+          </div>
+        <% } %>
         <% if (status === "confirmed") { %>
           <div>
             <dt>Confirmed on</dt>
@@ -254,6 +273,39 @@
       </dl>
 
       <%
+        const showPayBtn = !isListingHost && paymentStatus === "unpaid" && status !== "cancelled" && status !== "declined";
+        const showReceiptBtn = paymentStatus === "paid" || paymentStatus === "refunded";
+      %>
+      <% if (showPayBtn || showReceiptBtn) { %>
+        <div class="booking-payment-actions">
+          <% if (showPayBtn) { %>
+            <% if (booking.lastPaymentFailure?.reason) { %>
+              <div id="paymentStatusAlert" class="booking-payment-alert is-error" role="alert">
+                Last payment attempt failed: <%= booking.lastPaymentFailure.reason %>
+              </div>
+            <% } else { %>
+              <div id="paymentStatusAlert" class="booking-payment-alert" role="alert" hidden></div>
+            <% } %>
+            <button
+              type="button"
+              id="rzpPayBtn"
+              class="booking-submit-btn booking-detail-primary-link booking-pay-btn"
+              data-booking-id="<%= booking._id %>"
+            >
+              <span>Pay &#8377; <%= Number(booking.totalAmount).toLocaleString("en-IN") %> via Razorpay</span>
+              <i class="fa-solid fa-lock" aria-hidden="true"></i>
+            </button>
+          <% } %>
+          <% if (showReceiptBtn) { %>
+            <a href="/bookings/<%= booking._id %>/receipt" class="booking-receipt-btn">
+              <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+              <span>Download PDF Receipt</span>
+            </a>
+          <% } %>
+        </div>
+      <% } %>
+
+      <%
         const showCancelBtn = typeof canCancelBooking !== "undefined"
           ? canCancelBooking
           : (!isListingHost && (status === "pending" || status === "requested" || (status === "confirmed" && checkInDate > new Date(new Date().toISOString().slice(0, 10) + "T00:00:00.000Z"))));
@@ -276,3 +328,7 @@
     </aside>
   </div>
 </main>
+<% if (showPayBtn) { %>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <script src="/js/razorpayPayment.js"></script>
+<% } %>

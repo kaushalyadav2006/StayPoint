@@ -5137,13 +5137,14 @@ html.dark-mode .bookings-empty-icon {
     font-size: 0.74rem;
   }
   .booking-card-actions {
-    display: grid;
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 0.45rem;
     margin-top: 0;
   }
-  .booking-card-actions:has(form) {
-    grid-template-columns: minmax(0, 1fr) auto;
+  .booking-card-actions > .booking-card-details-link {
+    flex: 1 1 auto;
   }
   .booking-card-details-link,
   .cancel-booking-btn {
@@ -5713,6 +5714,71 @@ html.dark-mode .booking-listing-copy .listing-badge {
 }
 .booking-detail-footer-links form {
   margin: 0;
+}
+.booking-payment-status-paid {
+  color: #167a56 !important;
+}
+.booking-payment-status-unpaid {
+  color: #b47718 !important;
+}
+.booking-payment-status-refunded {
+  color: #b42338 !important;
+}
+.booking-payment-actions {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.9rem;
+}
+.booking-pay-btn {
+  width: 100%;
+  justify-content: space-between;
+}
+.booking-receipt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  min-height: 40px;
+  padding: 0.48rem 0.95rem;
+  border: 1px solid #d5e6de;
+  border-radius: 999px;
+  color: #167a56;
+  background: #effbf5;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+.booking-receipt-btn:hover {
+  color: #ffffff;
+  background: #167a56;
+}
+.booking-payment-alert {
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #f3cdd2;
+  border-radius: 0.6rem;
+  color: #b42338;
+  background: #fff2f4;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.booking-pay-mini {
+  color: #ff385c !important;
+}
+html.dark-mode .booking-receipt-btn {
+  border-color: #275341;
+  color: #6ee7b7;
+  background: #182e25;
+}
+html.dark-mode .booking-receipt-btn:hover {
+  color: #ffffff;
+  background: #167a56;
+}
+html.dark-mode .booking-payment-alert {
+  border-color: #692e36;
+  color: #fda4af;
+  background: #361d21;
 }
 html.dark-mode .booking-detail-status-banner {
   border-color: #4a3c3c;

@@ -33,6 +33,12 @@ module.exports.isHost = (req, res, next) => {
 
 module.exports.isGuest = (req, res, next) => {
   if (!req.isAuthenticated()) {
+    if (req.originalUrl.includes("/payment/")) {
+      return res.status(401).json({
+        ok: false,
+        message: "Please log in to complete your booking payment.",
+      });
+    }
     req.session.redirectUrl = req.originalUrl;
     req.flash("error", "Please log in to book a stay.");
     return res.redirect("/login");
