@@ -51,11 +51,33 @@ const bookingSchema = new Schema(
     },
     status: {
       type: String,
-      enum: ["pending", "confirmed", "declined"],
+      enum: ["pending", "confirmed", "declined", "cancelled"],
       default: "pending",
     },
   },
   { timestamps: true },
 );
+
+function normalizeToUtcMidnight(value) {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) return null;
+  return new Date(
+    Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()),
+  );
+}
+
+bookingSchema.pre("validate", function () {
+  const normalizedCheckIn = normalizeToUtcMidnight(this.checkIn);
+  const normalizedCheckOut = normalizeToUtcMidnight(this.checkOut);
+
+  if (normalizedCheckIn) this.checkIn = normalizedCheckIn;
+  if (normalizedCheckOut) this.checkOut = normalizedCheckOut;
+
+  if (normalizedCheckIn && normalizedCheckOut && normalizedCheckOut <= normalizedCheckIn) {
+    this.invalidate("checkOut", "Check-out date must be after check-in date.");
+  }
+});
+
+bookingSchema.index({ listing: 1, status: 1, checkIn: 1, checkOut: 1 });
+bookingSchema.index({ guest: 1, status: 1, checkIn: 1, checkOut: 1 });
 
 module.exports = mongoose.model("Booking", bookingSchema);

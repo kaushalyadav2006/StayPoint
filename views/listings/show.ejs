@@ -188,19 +188,46 @@
             <div><strong>Rate unavailable</strong><small>Bookings are paused until the host sets a valid nightly price.</small></div>
           </div>
         <% } else { %>
-          <form action="/listings/<%= listing._id %>/bookings" method="POST" class="booking-form show-inline-booking-form needs-validation" novalidate>
+          <% const activeBookedRanges = Array.isArray(typeof bookedRanges !== 'undefined' ? bookedRanges : null) ? bookedRanges : []; %>
+          <% const activeUserBookedRanges = Array.isArray(typeof userBookedRanges !== 'undefined' ? userBookedRanges : null) ? userBookedRanges : []; %>
+          <% if (activeBookedRanges.length) { %>
+            <div class="booking-availability-box" aria-live="polite">
+              <div class="booking-availability-header">
+                <i class="fa-solid fa-calendar-xmark" aria-hidden="true"></i>
+                <span>Unavailable dates for this stay</span>
+              </div>
+              <div class="booked-dates-list">
+                <% activeBookedRanges.forEach((range) => { %>
+                  <span class="booked-date-pill" title="<%= range.status === 'confirmed' ? 'Confirmed booking' : 'Pending booking request' %>">
+                    <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
+                    <small><%= range.status === 'confirmed' ? 'Confirmed' : 'Pending' %></small>
+                  </span>
+                <% }) %>
+              </div>
+            </div>
+          <% } %>
+          <form
+            action="/listings/<%= listing._id %>/bookings"
+            method="POST"
+            class="booking-form show-inline-booking-form needs-validation"
+            data-booked-ranges="<%= JSON.stringify(activeBookedRanges) %>"
+            data-user-booked-ranges="<%= JSON.stringify(activeUserBookedRanges) %>"
+            novalidate
+          >
             <div class="booking-date-grid">
               <div>
                 <label for="checkIn">Check-in <span class="required-star" aria-hidden="true">*</span></label>
                 <input id="checkIn" name="booking[checkIn]" type="date" required min="<%= today %>">
-                <div class="invalid-feedback">Choose a valid check-in date.</div>
+                <div id="checkInDateFeedback" class="invalid-feedback">Choose a valid check-in date.</div>
               </div>
               <div>
                 <label for="checkOut">Check-out <span class="required-star" aria-hidden="true">*</span></label>
                 <input id="checkOut" name="booking[checkOut]" type="date" required min="<%= today %>">
-                <div class="invalid-feedback">Check-out must be after check-in.</div>
+                <div id="checkOutDateFeedback" class="invalid-feedback">Check-out must be after check-in.</div>
               </div>
             </div>
+
+            <div id="bookingConflictAlert" class="booking-conflict-alert" role="alert" hidden></div>
 
             <div id="bookingEstimate" class="booking-estimate" data-nightly-price="<%= basePrice %>" hidden>
               <div><span id="bookingEstimateNights"></span><strong id="bookingEstimateSubtotal"></strong></div>

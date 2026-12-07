@@ -2,6 +2,10 @@ const Listing = require("../models/listing");
 const mongoose = require("mongoose");
 const mbxGeocoding = require("@mapbox/mapbox-sdk/services/geocoding");
 const { isHostUser } = require("../middleware.js");
+const {
+  getUpcomingBookedRanges,
+  getUserUpcomingBookedRanges,
+} = require("./bookings.js");
 const mapToken = process.env.MAP_TOKEN;
 const geocodingClient = mbxGeocoding({ accessToken: mapToken });
 
@@ -298,8 +302,17 @@ module.exports.showListing = async (req, res) => {
     req.flash("error", "Listing you requested does not exist or was removed.");
     return res.redirect("/listings");
   }
-  // console.log(listing); // for showing the listing data
-  res.render("listings/show.ejs", { listing, reviews: listing.reviews });
+  const [bookedRanges, userBookedRanges] = await Promise.all([
+    getUpcomingBookedRanges(listing._id),
+    req.user ? getUserUpcomingBookedRanges(req.user._id) : Promise.resolve([]),
+  ]);
+
+  res.render("listings/show.ejs", {
+    listing,
+    reviews: listing.reviews,
+    bookedRanges,
+    userBookedRanges,
+  });
 };
 
 module.exports.createNewListing = async (req, res, next) => {

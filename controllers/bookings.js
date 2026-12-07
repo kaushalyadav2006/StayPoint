@@ -2,6 +2,8 @@ const mongoose = require("mongoose");
 const Booking = require("../models/booking.js");
 const Listing = require("../models/listing.js");
 
+const INACTIVE_BOOKING_STATUSES = ["cancelled", "declined", "rejected"];
+
 function parseUtcDateOnly(value) {
   if (typeof value !== "string" && !(value instanceof Date)) return null;
   if (value instanceof Date) {
@@ -33,6 +35,71 @@ function getTodayUtc() {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 }
 
+function formatIsoUtcDate(date) {
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(date.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function formatDisplayUtcDate(date) {
+  return date.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function serializeBookedRanges(bookings) {
+  return bookings
+    .map((booking) => {
+      const start = parseUtcDateOnly(booking.checkIn);
+      const end = parseUtcDateOnly(booking.checkOut);
+      if (!start || !end || end <= start) return null;
+      return {
+        start: formatIsoUtcDate(start),
+        end: formatIsoUtcDate(end),
+        startLabel: formatDisplayUtcDate(start),
+        endLabel: formatDisplayUtcDate(end),
+        status: booking.status === "confirmed" ? "confirmed" : "pending",
+      };
+    })
+    .filter(Boolean);
+}
+
+async function getUpcomingBookedRanges(listingId) {
+  if (!mongoose.isValidObjectId(listingId)) return [];
+  const bookings = await Booking.find({
+    listing: listingId,
+    status: { $nin: INACTIVE_BOOKING_STATUSES },
+    checkOut: { $gt: getTodayUtc() },
+  })
+    .select("checkIn checkOut status")
+    .sort({ checkIn: 1 })
+    .lean();
+  return serializeBookedRanges(bookings);
+}
+
+async function getUserUpcomingBookedRanges(userId) {
+  if (!userId || !mongoose.isValidObjectId(userId)) return [];
+  const bookings = await Booking.find({
+    guest: userId,
+    status: { $nin: INACTIVE_BOOKING_STATUSES },
+    checkOut: { $gt: getTodayUtc() },
+  })
+    .select("checkIn checkOut status")
+    .sort({ checkIn: 1 })
+    .lean();
+  return serializeBookedRanges(bookings);
+}
+
+module.exports.INACTIVE_BOOKING_STATUSES = INACTIVE_BOOKING_STATUSES;
+module.exports.parseUtcDateOnly = parseUtcDateOnly;
+module.exports.getTodayUtc = getTodayUtc;
+module.exports.getUpcomingBookedRanges = getUpcomingBookedRanges;
+module.exports.getUserUpcomingBookedRanges = getUserUpcomingBookedRanges;
+
 module.exports.renderBookingPage = async (req, res) => {
   const { id } = req.params;
 
@@ -53,7 +120,17 @@ module.exports.renderBookingPage = async (req, res) => {
     return res.redirect(`/listings/${id}`);
   }
 
-  res.render("listings/booking.ejs", { listing });
+  const [bookedRanges, userBookedRanges] = await Promise.all([
+    getUpcomingBookedRanges(listing._id),
+    req.user ? getUserUpcomingBookedRanges(req.user._id) : Promise.resolve([]),
+  ]);
+
+  res.render("listings/booking.ejs", {
+    listing,
+    bookedRanges,
+    userBookedRanges,
+    todayUtc: formatIsoUtcDate(getTodayUtc()),
+  });
 };
 
 module.exports.renderHostBookings = async (req, res) => {
@@ -85,6 +162,24 @@ module.exports.updateBookingStatus = async (req, res) => {
   if (!booking.listing.owner.equals(req.user._id)) {
     req.flash("error", "You can only manage bookings for your own listings.");
     return res.redirect("/host/bookings");
+  }
+
+  if (status === "confirmed") {
+    const overlappingConfirmed = await Booking.findOne({
+      _id: { $ne: booking._id },
+      listing: booking.listing._id,
+      status: "confirmed",
+      checkIn: { $lt: booking.checkOut },
+      checkOut: { $gt: booking.checkIn },
+    }).select("_id");
+
+    if (overlappingConfirmed) {
+      req.flash(
+        "error",
+        "Cannot confirm: another confirmed booking already overlaps these dates.",
+      );
+      return res.redirect("/host/bookings");
+    }
   }
 
   booking.status = status;
@@ -143,6 +238,42 @@ module.exports.createBooking = async (req, res) => {
     return res.redirect(`/listings/${id}/book`);
   }
 
+  const guestCount = Number(guests);
+  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > 50) {
+    req.flash("error", "Select between 1 and 50 guests.");
+    return res.redirect(`/listings/${id}/book`);
+  }
+
+  const overlappingListingBooking = await Booking.findOne({
+    listing: listing._id,
+    status: { $nin: INACTIVE_BOOKING_STATUSES },
+    checkIn: { $lt: endDate },
+    checkOut: { $gt: startDate },
+  }).select("_id checkIn checkOut status");
+
+  if (overlappingListingBooking) {
+    req.flash(
+      "error",
+      "This property is already booked or has a pending request for the selected dates.",
+    );
+    return res.redirect(`/listings/${id}/book`);
+  }
+
+  const overlappingGuestBooking = await Booking.findOne({
+    guest: req.user._id,
+    status: { $nin: INACTIVE_BOOKING_STATUSES },
+    checkIn: { $lt: endDate },
+    checkOut: { $gt: startDate },
+  }).select("_id checkIn checkOut status");
+
+  if (overlappingGuestBooking) {
+    req.flash(
+      "error",
+      "You already have an active or pending booking during these dates.",
+    );
+    return res.redirect(`/listings/${id}/book`);
+  }
+
   const nights = Math.round((endDate - startDate) / (1000 * 60 * 60 * 24));
   const subtotal = Math.round(nights * nightlyPrice);
   const totalAmount = subtotal + Math.round(subtotal * 0.18);
@@ -158,7 +289,7 @@ module.exports.createBooking = async (req, res) => {
     guestPhone: cleanPhone,
     checkIn: startDate,
     checkOut: endDate,
-    guests: Number(guests),
+    guests: guestCount,
     totalAmount,
   });
 
