@@ -108,6 +108,13 @@ const bookingSchema = new Schema(
     confirmationEmailSentAt: {
       type: Date,
     },
+    hostNotificationSent: {
+      type: Boolean,
+      default: false,
+    },
+    hostNotificationSentAt: {
+      type: Date,
+    },
   },
   { timestamps: true },
 );

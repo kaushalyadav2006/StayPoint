@@ -2,6 +2,7 @@ const nodemailer = require("nodemailer");
 const Booking = require("../models/booking.js");
 const {
   computeBookingBreakdown,
+  computeRefundDetails,
   formatUtcDisplayDate,
   formatBookingRef,
 } = require("./bookingPricing.js");
@@ -72,6 +73,81 @@ function escapeHtml(value) {
     .replace(/"/g, "&quot;");
 }
 
+function renderEmailLayout({
+  title,
+  intro,
+  listingName,
+  propertyLocation,
+  metaRows = [],
+  summaryRows = [],
+  footerNote = "",
+}) {
+  const metaHtml = metaRows
+    .map(
+      ([label, value]) =>
+        `<tr><td style="padding: 4px 0; color: #717171;">${escapeHtml(label)}</td><td style="padding: 4px 0; text-align: right; font-weight: 700;">${escapeHtml(value)}</td></tr>`,
+    )
+    .join("");
+
+  const summaryHtml = summaryRows
+    .map((row) => {
+      const borderStyle = row.isTotal
+        ? "border-top: 1px solid #eeeeee; padding: 10px 0 0; font-size: 15px; font-weight: 700;"
+        : "padding: 6px 0; color: #717171;";
+      const valueStyle = row.isTotal
+        ? `padding: 10px 0 0; text-align: right; font-size: 15px; font-weight: 700; color: ${row.color || "#FF385C"};`
+        : `padding: 6px 0; text-align: right; font-weight: 600; color: ${row.color || "#222222"};`;
+      return `<tr><td style="${borderStyle}">${escapeHtml(row.label)}</td><td style="${valueStyle}">${escapeHtml(row.value)}</td></tr>`;
+    })
+    .join("");
+
+  return `
+    <div style="font-family: Arial, sans-serif; color: #222222; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #eeeeee; border-radius: 14px; background: #ffffff;">
+      <div style="margin-bottom: 18px;">
+        <span style="color: #FF385C; font-size: 20px; font-weight: 800;">StayPoint</span>
+      </div>
+      <h2 style="margin: 0 0 8px; font-size: 20px; color: #222222;">${escapeHtml(title)}</h2>
+      <p style="margin: 0 0 18px; color: #717171; font-size: 14px;">${escapeHtml(intro)}</p>
+
+      <div style="padding: 16px; border: 1px solid #eeeeee; border-radius: 10px; background: #faf7f5; margin-bottom: 18px;">
+        <p style="margin: 0 0 6px; font-size: 15px; font-weight: 700; color: #222222;">${escapeHtml(listingName)}</p>
+        <p style="margin: 0 0 10px; font-size: 13px; color: #717171;">${escapeHtml(propertyLocation)}</p>
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px;">${metaHtml}</table>
+      </div>
+
+      ${summaryHtml ? `<table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 14px;">${summaryHtml}</table>` : ""}
+      ${footerNote ? `<p style="margin: 14px 0 0; color: #717171; font-size: 12.5px;">${escapeHtml(footerNote)}</p>` : ""}
+    </div>
+  `;
+}
+
+async function deliverMail({
+  customTransporter = null,
+  to,
+  subject,
+  text,
+  html,
+  attachments = [],
+}) {
+  const transporter = customTransporter || (await getMailTransporter());
+  const fromAddress =
+    process.env.EMAIL_FROM ||
+    process.env.SMTP_USER ||
+    process.env.EMAIL_USER ||
+    "StayPoint Bookings <no-reply@staypoint.local>";
+
+  const info = await transporter.sendMail({
+    from: fromAddress,
+    to,
+    subject,
+    text,
+    html,
+    attachments,
+  });
+
+  return { sent: true, to, messageId: info.messageId };
+}
+
 function buildBookingConfirmationEmailContent(booking) {
   const listing = booking.listing || {};
   const { nights, subtotal, gstAmount, totalAmount } =
@@ -91,7 +167,7 @@ function buildBookingConfirmationEmailContent(booking) {
   const text = [
     `Hi ${guestName},`,
     "",
-    `Your payment was successful and your StayPoint booking is confirmed.`,
+    `Your payment was successful and your StayPoint booking request has been sent.`,
     "",
     `Listing: ${listingName}`,
     `Location: ${propertyLocation}`,
@@ -110,34 +186,216 @@ function buildBookingConfirmationEmailContent(booking) {
     `Your PDF payment receipt is attached to this email and also available to download from your StayPoint booking details page.`,
   ].join("\n");
 
-  const html = `
-    <div style="font-family: Arial, sans-serif; color: #222222; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #eeeeee; border-radius: 14px; background: #ffffff;">
-      <div style="margin-bottom: 18px;">
-        <span style="color: #FF385C; font-size: 20px; font-weight: 800;">StayPoint</span>
-      </div>
-      <h2 style="margin: 0 0 8px; font-size: 20px; color: #222222;">Booking &amp; Payment Confirmed</h2>
-      <p style="margin: 0 0 18px; color: #717171; font-size: 14px;">Hi ${escapeHtml(guestName)}, thank you for booking with StayPoint. Your payment receipt is attached.</p>
-
-      <div style="padding: 16px; border: 1px solid #eeeeee; border-radius: 10px; background: #faf7f5; margin-bottom: 18px;">
-        <p style="margin: 0 0 6px; font-size: 15px; font-weight: 700; color: #222222;">${escapeHtml(listingName)}</p>
-        <p style="margin: 0 0 10px; font-size: 13px; color: #717171;">${escapeHtml(propertyLocation)}</p>
-        <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
-          <tr><td style="padding: 4px 0; color: #717171;">Booking ID</td><td style="padding: 4px 0; text-align: right; font-weight: 700;">${escapeHtml(bookingIdStr)}</td></tr>
-          <tr><td style="padding: 4px 0; color: #717171;">Check-in</td><td style="padding: 4px 0; text-align: right; font-weight: 700;">${escapeHtml(checkInLabel)}</td></tr>
-          <tr><td style="padding: 4px 0; color: #717171;">Check-out</td><td style="padding: 4px 0; text-align: right; font-weight: 700;">${escapeHtml(checkOutLabel)}</td></tr>
-          <tr><td style="padding: 4px 0; color: #717171;">Razorpay Payment ID</td><td style="padding: 4px 0; text-align: right; font-weight: 700;">${escapeHtml(paymentId)}</td></tr>
-        </table>
-      </div>
-
-      <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 14px;">
-        <tr><td style="padding: 6px 0; color: #717171;">Stay charges (${nights} ${nights === 1 ? "night" : "nights"})</td><td style="padding: 6px 0; text-align: right; font-weight: 600;">&#8377; ${subtotal.toLocaleString("en-IN")}</td></tr>
-        <tr><td style="padding: 6px 0; color: #717171;">GST (18%)</td><td style="padding: 6px 0; text-align: right; font-weight: 600;">&#8377; ${gstAmount.toLocaleString("en-IN")}</td></tr>
-        <tr style="border-top: 1px solid #eeeeee;"><td style="padding: 10px 0 0; font-size: 15px; font-weight: 700;">Total Paid</td><td style="padding: 10px 0 0; text-align: right; font-size: 15px; font-weight: 700; color: #FF385C;">&#8377; ${totalAmount.toLocaleString("en-IN")}</td></tr>
-      </table>
-    </div>
-  `;
+  const html = renderEmailLayout({
+    title: "Booking & Payment Confirmed",
+    intro: `Hi ${guestName}, thank you for booking with StayPoint. Your payment receipt is attached.`,
+    listingName,
+    propertyLocation,
+    metaRows: [
+      ["Booking ID", bookingIdStr],
+      ["Check-in", checkInLabel],
+      ["Check-out", checkOutLabel],
+      ["Razorpay Payment ID", paymentId],
+    ],
+    summaryRows: [
+      {
+        label: `Stay charges (${nights} ${nights === 1 ? "night" : "nights"})`,
+        value: `₹ ${subtotal.toLocaleString("en-IN")}`,
+      },
+      {
+        label: "GST (18%)",
+        value: `₹ ${gstAmount.toLocaleString("en-IN")}`,
+      },
+      {
+        label: "Total Paid",
+        value: `₹ ${totalAmount.toLocaleString("en-IN")}`,
+        isTotal: true,
+      },
+    ],
+  });
 
   return { subject, text, html, bookingRef };
+}
+
+function buildHostNewBookingEmailContent(booking) {
+  const listing = booking.listing || {};
+  const { nights, totalAmount } = computeBookingBreakdown(booking);
+  const bookingIdStr = String(booking._id);
+  const bookingRef = formatBookingRef(bookingIdStr);
+  const listingName = listing.title || "Your StayPoint Listing";
+  const propertyLocation =
+    [listing.location, listing.country].filter(Boolean).join(", ") || "StayPoint";
+  const checkInLabel = formatUtcDisplayDate(booking.checkIn);
+  const checkOutLabel = formatUtcDisplayDate(booking.checkOut);
+  const hostName = listing.owner?.username || "Host";
+  const guestName = booking.guestName || booking.guest?.username || "Guest";
+
+  const subject = `New Paid Booking Request #${bookingRef} – ${listingName}`;
+  const text = [
+    `Hi ${hostName},`,
+    "",
+    `You have received a new paid booking request on StayPoint.`,
+    "",
+    `Listing: ${listingName}`,
+    `Location: ${propertyLocation}`,
+    `Booking ID: ${bookingIdStr}`,
+    `Guest: ${guestName} (${booking.guestEmail || "-"}, ${booking.guestPhone || "-"})`,
+    `Check-in: ${checkInLabel}`,
+    `Check-out: ${checkOutLabel}`,
+    `Nights: ${nights} | Guests: ${booking.guests}`,
+    `Total Paid: Rs. ${totalAmount.toLocaleString("en-IN")} (Payment ID: ${booking.razorpayPaymentId || "N/A"})`,
+    "",
+    `Open your Hosting Dashboard (/host/bookings) to confirm or decline this request.`,
+  ].join("\n");
+
+  const html = renderEmailLayout({
+    title: "New Paid Booking Request",
+    intro: `Hi ${hostName}, ${guestName} completed Razorpay payment and sent a booking request for your property.`,
+    listingName,
+    propertyLocation,
+    metaRows: [
+      ["Booking ID", bookingIdStr],
+      ["Guest", guestName],
+      ["Guest Contact", `${booking.guestEmail || "-"} · ${booking.guestPhone || "-"}`],
+      ["Check-in", checkInLabel],
+      ["Check-out", checkOutLabel],
+      ["Duration & Guests", `${nights} ${nights === 1 ? "night" : "nights"} · ${booking.guests}`],
+    ],
+    summaryRows: [
+      {
+        label: "Total Paid (incl. 18% GST)",
+        value: `₹ ${totalAmount.toLocaleString("en-IN")}`,
+        isTotal: true,
+        color: "#167a56",
+      },
+    ],
+    footerNote: "Visit Guest bookings (/host/bookings) on StayPoint to confirm or decline this request.",
+  });
+
+  return { subject, text, html, bookingRef };
+}
+
+function buildBookingStatusUpdateEmailContent(booking, eventType) {
+  const listing = booking.listing || {};
+  const { nights } = computeBookingBreakdown(booking);
+  const { totalPaid, cancellationFee, refundAmount } = computeRefundDetails(booking);
+  const bookingIdStr = String(booking._id);
+  const bookingRef = formatBookingRef(bookingIdStr);
+  const listingName = listing.title || "StayPoint Property";
+  const propertyLocation =
+    [listing.location, listing.country].filter(Boolean).join(", ") || "StayPoint";
+  const checkInLabel = formatUtcDisplayDate(booking.checkIn);
+  const checkOutLabel = formatUtcDisplayDate(booking.checkOut);
+  const guestName = booking.guestName || booking.guest?.username || "Guest";
+  const isRefunded = booking.paymentStatus === "refunded";
+
+  let subject;
+  let title;
+  let intro;
+  if (eventType === "confirmed") {
+    subject = `Booking Confirmed #${bookingRef} – ${listingName}`;
+    title = "Your Booking Is Confirmed!";
+    intro = `Hi ${guestName}, great news — the host has confirmed your upcoming stay.`;
+  } else if (eventType === "declined") {
+    subject = `Booking Declined & Refunded #${bookingRef} – ${listingName}`;
+    title = "Booking Declined — Refund Initiated";
+    intro = `Hi ${guestName}, unfortunately the host could not accept your request for these dates.${isRefunded ? " A full refund has been initiated." : ""}`;
+  } else if (eventType === "listing_deleted") {
+    subject = `Booking Cancelled & Refunded #${bookingRef} – ${listingName}`;
+    title = "Listing Removed — Full Refund Initiated";
+    intro = `Hi ${guestName}, the host removed this listing, so your booking has been cancelled.${isRefunded ? " A full refund has been initiated." : ""}`;
+  } else {
+    subject = `Booking Cancelled #${bookingRef} – ${listingName}`;
+    title = isRefunded ? "Booking Cancelled & Refund Initiated" : "Booking Cancelled";
+    intro = isRefunded
+      ? `Hi ${guestName}, your booking has been cancelled. After deducting the cancellation charge, your refund details are below.`
+      : `Hi ${guestName}, your StayPoint booking has been cancelled.`;
+  }
+
+  const metaRows = [
+    ["Booking ID", bookingIdStr],
+    ["Check-in", checkInLabel],
+    ["Check-out", checkOutLabel],
+    ["Duration & Guests", `${nights} ${nights === 1 ? "night" : "nights"} · ${booking.guests}`],
+  ];
+  if (eventType === "confirmed" && (listing.hostPhone || listing.hostEmail)) {
+    metaRows.push([
+      "Host Contact",
+      [listing.hostPhone, listing.hostEmail].filter(Boolean).join(" · "),
+    ]);
+  }
+  if (booking.razorpayPaymentId) {
+    metaRows.push(["Razorpay Payment ID", booking.razorpayPaymentId]);
+  }
+  if (booking.refundId) {
+    metaRows.push(["Razorpay Refund ID", booking.refundId]);
+  }
+
+  const summaryRows = [];
+  if (isRefunded) {
+    summaryRows.push({
+      label: "Total Paid",
+      value: `₹ ${totalPaid.toLocaleString("en-IN")}`,
+    });
+    if (cancellationFee > 0) {
+      summaryRows.push({
+        label: "Less: Cancellation Charge",
+        value: `- ₹ ${cancellationFee.toLocaleString("en-IN")}`,
+        color: "#b42338",
+      });
+    }
+    summaryRows.push({
+      label: "Total Refunded",
+      value: `₹ ${refundAmount.toLocaleString("en-IN")}`,
+      isTotal: true,
+      color: "#b42338",
+    });
+  } else if (booking.paymentStatus === "paid") {
+    summaryRows.push({
+      label: "Total Paid",
+      value: `₹ ${totalPaid.toLocaleString("en-IN")}`,
+      isTotal: true,
+      color: "#167a56",
+    });
+  }
+
+  const textLines = [
+    `Hi ${guestName},`,
+    "",
+    intro,
+    "",
+    `Listing: ${listingName}`,
+    `Location: ${propertyLocation}`,
+    `Booking ID: ${bookingIdStr}`,
+    `Check-in: ${checkInLabel}`,
+    `Check-out: ${checkOutLabel}`,
+  ];
+  if (isRefunded) {
+    textLines.push(
+      "",
+      `Refund Breakdown:`,
+      `- Total Paid: Rs. ${totalPaid.toLocaleString("en-IN")}`,
+      `- Cancellation Charge: Rs. ${cancellationFee.toLocaleString("en-IN")}`,
+      `- Total Refunded: Rs. ${refundAmount.toLocaleString("en-IN")}`,
+      `- Refund ID: ${booking.refundId || "N/A"}`,
+      "",
+      "Your Cancellation & Refund PDF receipt is attached.",
+    );
+  }
+
+  const html = renderEmailLayout({
+    title,
+    intro,
+    listingName,
+    propertyLocation,
+    metaRows,
+    summaryRows,
+    footerNote: isRefunded
+      ? "Your Cancellation & Refund PDF receipt is attached to this email."
+      : "",
+  });
+
+  return { subject, text: textLines.join("\n"), html, bookingRef, isRefunded };
 }
 
 async function sendBookingConfirmationEmail(bookingIdOrDoc, { customTransporter = null } = {}) {
@@ -177,19 +435,12 @@ async function sendBookingConfirmationEmail(bookingIdOrDoc, { customTransporter 
   }
 
   try {
-    const transporter = customTransporter || (await getMailTransporter());
     const { subject, text, html, bookingRef } =
       buildBookingConfirmationEmailContent(claimedBooking);
     const pdfBuffer = await generatePaymentReceiptPdf(claimedBooking);
 
-    const fromAddress =
-      process.env.EMAIL_FROM ||
-      process.env.SMTP_USER ||
-      process.env.EMAIL_USER ||
-      "StayPoint Bookings <no-reply@staypoint.local>";
-
-    const info = await transporter.sendMail({
-      from: fromAddress,
+    return await deliverMail({
+      customTransporter,
       to: recipient,
       subject,
       text,
@@ -202,8 +453,6 @@ async function sendBookingConfirmationEmail(bookingIdOrDoc, { customTransporter 
         },
       ],
     });
-
-    return { sent: true, to: recipient, messageId: info.messageId };
   } catch (err) {
     // Roll back lock so a transient mail error can be retried cleanly.
     await Booking.findByIdAndUpdate(bookingId, {
@@ -215,9 +464,130 @@ async function sendBookingConfirmationEmail(bookingIdOrDoc, { customTransporter 
   }
 }
 
+async function sendHostNewBookingEmail(bookingIdOrDoc, { customTransporter = null } = {}) {
+  const bookingId = bookingIdOrDoc?._id || bookingIdOrDoc;
+  if (!bookingId) return { sent: false, reason: "missing-booking-id" };
+
+  const claimedBooking = await Booking.findOneAndUpdate(
+    {
+      _id: bookingId,
+      paymentStatus: "paid",
+      hostNotificationSent: { $ne: true },
+    },
+    {
+      $set: {
+        hostNotificationSent: true,
+        hostNotificationSentAt: new Date(),
+      },
+    },
+    { new: true },
+  )
+    .populate({
+      path: "listing",
+      populate: { path: "owner", select: "username email" },
+    })
+    .populate("guest", "username email");
+
+  if (!claimedBooking) {
+    return { sent: false, alreadySentOrUnpaid: true };
+  }
+
+  const hostRecipient = String(
+    claimedBooking.listing?.hostEmail ||
+      claimedBooking.listing?.owner?.email ||
+      "",
+  ).trim();
+  if (!hostRecipient) {
+    await Booking.findByIdAndUpdate(bookingId, {
+      $set: { hostNotificationSent: false },
+      $unset: { hostNotificationSentAt: 1 },
+    });
+    return { sent: false, reason: "missing-host-recipient" };
+  }
+
+  try {
+    const { subject, text, html } =
+      buildHostNewBookingEmailContent(claimedBooking);
+    return await deliverMail({
+      customTransporter,
+      to: hostRecipient,
+      subject,
+      text,
+      html,
+    });
+  } catch (err) {
+    await Booking.findByIdAndUpdate(bookingId, {
+      $set: { hostNotificationSent: false },
+      $unset: { hostNotificationSentAt: 1 },
+    });
+    console.error("Failed to send host new-booking notification:", err);
+    return { sent: false, error: err.message };
+  }
+}
+
+async function sendBookingStatusUpdateEmail(
+  bookingIdOrDoc,
+  { eventType, listingFallback = null, customTransporter = null } = {},
+) {
+  const bookingId = bookingIdOrDoc?._id || bookingIdOrDoc;
+  let booking = null;
+  if (bookingId) {
+    booking = await Booking.findById(bookingId)
+      .populate({
+        path: "listing",
+        populate: { path: "owner", select: "username email" },
+      })
+      .populate("guest", "username email");
+  }
+  if (!booking && bookingIdOrDoc && typeof bookingIdOrDoc === "object") {
+    booking = bookingIdOrDoc;
+  }
+  if (!booking) return { sent: false, reason: "booking-not-found" };
+
+  if (!booking.listing && listingFallback) {
+    booking.listing = listingFallback;
+  }
+
+  const recipient = String(
+    booking.guest?.email || booking.guestEmail || "",
+  ).trim();
+  if (!recipient) return { sent: false, reason: "missing-recipient" };
+
+  try {
+    const { subject, text, html, bookingRef, isRefunded } =
+      buildBookingStatusUpdateEmailContent(booking, eventType);
+
+    const attachments = [];
+    if (isRefunded) {
+      const pdfBuffer = await generatePaymentReceiptPdf(booking);
+      attachments.push({
+        filename: `StayPoint-Cancellation-Refund-${bookingRef}.pdf`,
+        content: pdfBuffer,
+        contentType: "application/pdf",
+      });
+    }
+
+    return await deliverMail({
+      customTransporter,
+      to: recipient,
+      subject,
+      text,
+      html,
+      attachments,
+    });
+  } catch (err) {
+    console.error("Failed to send booking status update email:", err);
+    return { sent: false, error: err.message };
+  }
+}
+
 module.exports = {
   isSmtpConfigured,
   getMailTransporter,
   buildBookingConfirmationEmailContent,
+  buildHostNewBookingEmailContent,
+  buildBookingStatusUpdateEmailContent,
   sendBookingConfirmationEmail,
+  sendHostNewBookingEmail,
+  sendBookingStatusUpdateEmail,
 };

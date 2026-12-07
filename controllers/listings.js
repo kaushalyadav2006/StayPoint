@@ -12,6 +12,7 @@ const {
   canGuestCancelBooking,
   processPaidBookingRefund,
 } = require("./bookings.js");
+const mailerService = require("../utils/mailer.js");
 const mapToken = process.env.MAP_TOKEN;
 const geocodingClient = mbxGeocoding({ accessToken: mapToken });
 
@@ -648,6 +649,7 @@ module.exports.destoryListing = async (req, res) => {
   });
 
   let refundedBookingsCount = 0;
+  const refundedBookings = [];
   for (const activeBooking of activePaidBookings) {
     try {
       const refundResult = await processPaidBookingRefund(
@@ -657,6 +659,7 @@ module.exports.destoryListing = async (req, res) => {
       );
       activeBooking.status = "cancelled";
       await activeBooking.save();
+      refundedBookings.push(activeBooking);
       if (refundResult.refunded) {
         refundedBookingsCount += 1;
       }
@@ -671,13 +674,19 @@ module.exports.destoryListing = async (req, res) => {
     }
   }
 
+  const listingFallback = {
+    title: listing.title,
+    location: listing.location,
+    country: listing.country,
+  };
+
   const deletedListing = await Listing.findByIdAndDelete(id);
   if (!deletedListing) {
     req.flash("error", "Listing you requested does not exist or was removed.");
     return res.redirect(redirectTarget);
   }
 
-  // Clean up Cloudinary photos and stale wishlist entries without blocking deletion response.
+  // Clean up Cloudinary photos, stale wishlist entries, and notify refunded guests.
   const filenames = collectListingFilenames(deletedListing);
   const cleanupTasks = [
     User.updateMany(
@@ -685,6 +694,12 @@ module.exports.destoryListing = async (req, res) => {
       { $pull: { wishlist: deletedListing._id } },
     ),
     ...filenames.map((filename) => cloudinary.uploader.destroy(filename)),
+    ...refundedBookings.map((refundedBooking) =>
+      mailerService.sendBookingStatusUpdateEmail(refundedBooking._id, {
+        eventType: "listing_deleted",
+        listingFallback,
+      }),
+    ),
   ];
   await Promise.allSettled(cleanupTasks);
 

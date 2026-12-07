@@ -508,6 +508,9 @@ module.exports.updateBookingStatus = async (req, res) => {
     }
   }
   await booking.save();
+  await mailerService.sendBookingStatusUpdateEmail(booking._id, {
+    eventType: status,
+  });
   req.flash(
     "success",
     refundResult.refunded
@@ -894,9 +897,10 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
 
   delete pendingMap[orderId];
 
-  const emailResult = await mailerService.sendBookingConfirmationEmail(
-    createdBooking._id,
-  );
+  const [emailResult] = await Promise.all([
+    mailerService.sendBookingConfirmationEmail(createdBooking._id),
+    mailerService.sendHostNewBookingEmail(createdBooking._id),
+  ]);
 
   req.flash(
     "success",
@@ -1241,9 +1245,10 @@ module.exports.verifyBookingPayment = async (req, res) => {
     });
   }
 
-  const emailResult = await mailerService.sendBookingConfirmationEmail(
-    updatedBooking._id,
-  );
+  const [emailResult] = await Promise.all([
+    mailerService.sendBookingConfirmationEmail(updatedBooking._id),
+    mailerService.sendHostNewBookingEmail(updatedBooking._id),
+  ]);
 
   return res.json({
     ok: true,
@@ -1430,6 +1435,9 @@ module.exports.cancelBooking = async (req, res) => {
 
   booking.status = "cancelled";
   await booking.save();
+  await mailerService.sendBookingStatusUpdateEmail(booking._id, {
+    eventType: "cancelled",
+  });
 
   let successMessage = "Your booking has been cancelled.";
   if (booking.paymentStatus === "refunded") {
