@@ -54,6 +54,9 @@ const bookingSchema = new Schema(
       enum: ["pending", "confirmed", "declined", "cancelled"],
       default: "pending",
     },
+    confirmedAt: {
+      type: Date,
+    },
   },
   { timestamps: true },
 );

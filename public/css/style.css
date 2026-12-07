@@ -4635,6 +4635,202 @@ html.dark-mode .booking-listing-copy .listing-badge {
   .booking-date-grid {
     grid-template-columns: 1fr;
   }
+  .booking-detail-status-banner {
+    padding: 1.15rem;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .booking-detail-dates-box {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Booking confirmation & details page */
+.booking-detail-status-banner {
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+  margin: 1.6rem 0 1.5rem;
+  padding: 1.4rem 1.55rem;
+  border: 1px solid #f0dfd7;
+  border-radius: 1.35rem;
+  background: linear-gradient(120deg, #fff5ef, #fffaf4 60%, #f4fbf8);
+  box-shadow: 0 12px 30px rgba(55, 38, 31, 0.05);
+}
+.booking-detail-status-banner.is-confirmed {
+  border-color: #bfe6d6;
+  background: linear-gradient(120deg, #effbf5, #f6fcfa 60%, #eef9f4);
+}
+.booking-detail-status-banner.is-declined,
+.booking-detail-status-banner.is-cancelled {
+  border-color: #f3cdd2;
+  background: linear-gradient(120deg, #fff3f4, #fff9f9);
+}
+.booking-status-banner-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 3.1rem;
+  height: 3.1rem;
+  border-radius: 50%;
+  color: #fff;
+  background: #b47718;
+  font-size: 1.3rem;
+}
+.booking-detail-status-banner.is-confirmed .booking-status-banner-icon {
+  background: #18825c;
+}
+.booking-detail-status-banner.is-declined .booking-status-banner-icon,
+.booking-detail-status-banner.is-cancelled .booking-status-banner-icon {
+  background: #bd4b58;
+}
+.booking-status-kicker {
+  display: inline-block;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9a8e89;
+}
+.booking-status-banner-copy h1 {
+  margin: 0.2rem 0 0.35rem;
+  color: #302927;
+  font-size: clamp(1.45rem, 3vw, 2.05rem);
+  letter-spacing: -0.05em;
+}
+.booking-status-banner-copy p {
+  margin: 0;
+  color: #6b5f5a;
+  font-size: 0.74rem;
+  line-height: 1.55;
+}
+.booking-detail-description {
+  margin-top: 0.8rem !important;
+  color: #685d58 !important;
+  line-height: 1.6;
+}
+.booking-detail-listing-actions {
+  padding: 0 1.35rem 1.35rem;
+}
+.booking-detail-primary-link {
+  margin-top: 0;
+}
+.booking-detail-status-pill {
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
+  background: #fff6e6;
+  font-size: 0.62rem;
+  font-weight: 800;
+}
+.booking-detail-status-pill.booking-status-confirmed {
+  background: #eaf8f1;
+}
+.booking-detail-status-pill.booking-status-declined,
+.booking-detail-status-pill.booking-status-cancelled {
+  background: #fff0f2;
+}
+.booking-detail-dates-box {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-top: 0.9rem;
+  padding: 0.9rem;
+  border: 1px solid #f0e6e1;
+  border-radius: 0.9rem;
+  background: #fff9f7;
+}
+.booking-detail-dates-box small {
+  display: block;
+  color: #9a8e89;
+  font-size: 0.58rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.booking-detail-dates-box strong {
+  display: block;
+  margin-top: 0.22rem;
+  color: #302927;
+  font-size: 0.74rem;
+}
+.booking-detail-dates-box span {
+  display: block;
+  margin-top: 0.14rem;
+  color: #857873;
+  font-size: 0.62rem;
+}
+.booking-detail-meta-list {
+  display: grid;
+  gap: 0.65rem;
+  margin: 1rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid #f0e6e1;
+}
+.booking-detail-meta-list div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.booking-detail-meta-list dt {
+  color: #8a7d78;
+  font-size: 0.67rem;
+  font-weight: 600;
+}
+.booking-detail-meta-list dd {
+  margin: 0;
+  color: #302927;
+  font-size: 0.69rem;
+  font-weight: 700;
+  text-align: right;
+  word-break: break-word;
+}
+.booking-detail-footer-links {
+  margin-top: 1.15rem;
+  padding-top: 1rem;
+  border-top: 1px solid #f0e6e1;
+}
+html.dark-mode .booking-detail-status-banner {
+  border-color: #4a3c3c;
+  background: linear-gradient(120deg, #2a2122, #221d1d);
+}
+html.dark-mode .booking-detail-status-banner.is-confirmed {
+  border-color: #265442;
+  background: linear-gradient(120deg, #1b2c25, #1f2624);
+}
+html.dark-mode .booking-detail-status-banner.is-declined,
+html.dark-mode .booking-detail-status-banner.is-cancelled {
+  border-color: #633138;
+  background: linear-gradient(120deg, #321f22, #251d1e);
+}
+html.dark-mode .booking-status-banner-copy h1,
+html.dark-mode .booking-detail-dates-box strong,
+html.dark-mode .booking-detail-meta-list dd {
+  color: #f1ece9;
+}
+html.dark-mode .booking-status-banner-copy p,
+html.dark-mode .booking-detail-description,
+html.dark-mode .booking-detail-dates-box span,
+html.dark-mode .booking-detail-meta-list dt {
+  color: #aaa09d !important;
+}
+html.dark-mode .booking-detail-dates-box {
+  border-color: #433938;
+  background: #292323;
+}
+html.dark-mode .booking-detail-meta-list,
+html.dark-mode .booking-detail-footer-links {
+  border-color: #433938;
+}
+html.dark-mode .booking-detail-status-pill {
+  background: #362c1e;
+}
+html.dark-mode .booking-detail-status-pill.booking-status-confirmed {
+  background: #1d362c;
+}
+html.dark-mode .booking-detail-status-pill.booking-status-declined,
+html.dark-mode .booking-detail-status-pill.booking-status-cancelled {
+  background: #3c2226;
 }
 
 /* Wishlist page */

@@ -46,6 +46,11 @@ router
   .delete(isloggedIn, wrapAsyc(userController.removeProfilePicture));
 router.get("/bookings", isGuest, wrapAsyc(userController.renderBookings));
 router.get(
+  "/bookings/:id",
+  isGuest,
+  wrapAsyc(bookingController.renderBookingDetails),
+);
+router.get(
   "/host/bookings",
   isHost,
   wrapAsyc(bookingController.renderHostBookings),

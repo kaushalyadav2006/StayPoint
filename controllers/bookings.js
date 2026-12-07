@@ -183,6 +183,9 @@ module.exports.updateBookingStatus = async (req, res) => {
   }
 
   booking.status = status;
+  if (status === "confirmed") {
+    booking.confirmedAt = new Date();
+  }
   await booking.save();
   req.flash(
     "success",
@@ -281,7 +284,7 @@ module.exports.createBooking = async (req, res) => {
   const cleanEmail = String(guestEmail || "").trim().toLowerCase();
   const cleanPhone = String(guestPhone || "").trim();
 
-  await Booking.create({
+  const createdBooking = await Booking.create({
     listing: listing._id,
     guest: req.user._id,
     guestName: String(guestName || "").trim(),
@@ -297,5 +300,41 @@ module.exports.createBooking = async (req, res) => {
     "success",
     `Booking request sent for ${listing.title}. We will contact you at ${cleanEmail}.`,
   );
-  res.redirect(`/listings/${id}/book`);
+  res.redirect(`/bookings/${createdBooking._id}`);
+};
+
+module.exports.renderBookingDetails = async (req, res) => {
+  const { id } = req.params;
+
+  if (!mongoose.isValidObjectId(id)) {
+    req.flash("error", "Invalid booking link.");
+    return res.redirect("/bookings");
+  }
+
+  const booking = await Booking.findById(id)
+    .populate({
+      path: "listing",
+      populate: { path: "owner", select: "username" },
+    })
+    .populate("guest", "username email");
+
+  if (!booking) {
+    req.flash("error", "Booking not found.");
+    return res.redirect("/bookings");
+  }
+
+  const guestId = booking.guest?._id || booking.guest;
+  const hostId = booking.listing?.owner?._id || booking.listing?.owner;
+  const isBookingGuest = Boolean(guestId && guestId.equals(req.user._id));
+  const isListingHost = Boolean(hostId && hostId.equals(req.user._id));
+
+  if (!isBookingGuest && !isListingHost) {
+    req.flash("error", "You do not have permission to view that booking.");
+    return res.redirect("/bookings");
+  }
+
+  res.render("users/booking-details.ejs", {
+    booking,
+    isListingHost,
+  });
 };
