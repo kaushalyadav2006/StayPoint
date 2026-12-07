@@ -8,10 +8,9 @@ const {
 const { generatePaymentReceiptPdf } = require("./receiptPdf.js");
 
 let cachedTransporter = null;
+let warnedFallback = false;
 
-async function getMailTransporter() {
-  if (cachedTransporter) return cachedTransporter;
-
+function getSmtpConfig() {
   const smtpHost = String(process.env.SMTP_HOST || "").trim();
   const smtpPort = Number(process.env.SMTP_PORT || 587);
   const smtpUser = String(
@@ -20,6 +19,18 @@ async function getMailTransporter() {
   const smtpPass = String(
     process.env.SMTP_PASS || process.env.EMAIL_PASS || "",
   ).trim();
+  return { smtpHost, smtpPort, smtpUser, smtpPass };
+}
+
+function isSmtpConfigured() {
+  const { smtpUser, smtpPass } = getSmtpConfig();
+  return Boolean(smtpUser && smtpPass);
+}
+
+async function getMailTransporter() {
+  if (cachedTransporter) return cachedTransporter;
+
+  const { smtpHost, smtpPort, smtpUser, smtpPass } = getSmtpConfig();
 
   if (smtpHost && smtpUser && smtpPass) {
     cachedTransporter = nodemailer.createTransport({
@@ -37,6 +48,13 @@ async function getMailTransporter() {
       auth: { user: smtpUser, pass: smtpPass },
     });
     return cachedTransporter;
+  }
+
+  if (!warnedFallback) {
+    warnedFallback = true;
+    console.warn(
+      "[Mailer] SMTP_USER / SMTP_PASS not set in .env — using non-delivery jsonTransport fallback.",
+    );
   }
 
   // Safe development/test fallback when SMTP credentials are not configured in .env
@@ -198,6 +216,7 @@ async function sendBookingConfirmationEmail(bookingIdOrDoc, { customTransporter 
 }
 
 module.exports = {
+  isSmtpConfigured,
   getMailTransporter,
   buildBookingConfirmationEmailContent,
   sendBookingConfirmationEmail,
