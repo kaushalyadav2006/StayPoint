@@ -2,7 +2,7 @@ const express = require("express");
 const passport = require("passport");
 const router = express.Router();
 const User = require("../models/user");
-const wrapAsyc = require("../utils/wrapAsyc");
+const wrapAsync = require("../utils/wrapAsync.js");
 const {
   saveRedirectUrl,
   isloggedIn,
@@ -21,7 +21,7 @@ const upload = multer({ storage });
 router
   .route("/signup")
   .get(userController.renderSignUpform)
-  .post(authLimiter, wrapAsyc(userController.signUp));
+  .post(authLimiter, wrapAsync(userController.signUp));
 
 router
   .route("/login")
@@ -39,98 +39,98 @@ router
   );
 
 router.get("/forgot", userController.renderForgotForm);
-router.post("/forgot/username", authLimiter, wrapAsyc(userController.recoverUsername));
-router.post("/forgot/password", authLimiter, wrapAsyc(userController.requestPasswordReset));
+router.post("/forgot/username", authLimiter, wrapAsync(userController.recoverUsername));
+router.post("/forgot/password", authLimiter, wrapAsync(userController.requestPasswordReset));
 router
   .route("/reset-password/:token")
-  .get(wrapAsyc(userController.renderResetPasswordForm))
-  .post(authLimiter, wrapAsyc(userController.resetPasswordWithToken));
+  .get(wrapAsync(userController.renderResetPasswordForm))
+  .post(authLimiter, wrapAsync(userController.resetPasswordWithToken));
 
 router.get("/logout", userController.logout);
-router.get("/profile", isloggedIn, wrapAsyc(userController.renderProfile));
-router.post("/profile/update", isloggedIn, wrapAsyc(userController.updateProfile));
-router.post("/profile/become-host", isloggedIn, wrapAsyc(userController.becomeHost));
+router.get("/profile", isloggedIn, wrapAsync(userController.renderProfile));
+router.post("/profile/update", isloggedIn, wrapAsync(userController.updateProfile));
+router.post("/profile/become-host", isloggedIn, wrapAsync(userController.becomeHost));
 router.post(
   "/profile/settings/email",
   isloggedIn,
-  wrapAsyc(userController.updateSettingsEmail),
+  wrapAsync(userController.updateSettingsEmail),
 );
 router.post(
   "/profile/settings/password",
   isloggedIn,
-  wrapAsyc(userController.updateSettingsPassword),
+  wrapAsync(userController.updateSettingsPassword),
 );
 router.post(
   "/profile/settings/preferences",
   isloggedIn,
-  wrapAsyc(userController.updateSettingsPreferences),
+  wrapAsync(userController.updateSettingsPreferences),
 );
 router.get(
   "/profile/listings",
   isHost,
-  wrapAsyc(userController.renderMyListings),
+  wrapAsync(userController.renderMyListings),
 );
 router.post(
   "/profile/listings/:id/price",
   isHost,
   isOwner,
-  wrapAsyc(userController.updateListingQuickPrice),
+  wrapAsync(userController.updateListingQuickPrice),
 );
 router
   .route("/profile/avatar")
   .post(
     isloggedIn,
     upload.single("profilePicture"),
-    wrapAsyc(userController.updateProfilePicture),
+    wrapAsync(userController.updateProfilePicture),
   )
-  .delete(isloggedIn, wrapAsyc(userController.removeProfilePicture));
-router.get("/bookings", isGuest, wrapAsyc(userController.renderBookings));
+  .delete(isloggedIn, wrapAsync(userController.removeProfilePicture));
+router.get("/bookings", isGuest, wrapAsync(userController.renderBookings));
 router.get(
   "/bookings/:id",
   isGuest,
-  wrapAsyc(bookingController.renderBookingDetails),
+  wrapAsync(bookingController.renderBookingDetails),
 );
 router.post(
   "/bookings/:id/payment/order",
   paymentLimiter,
   isGuest,
-  wrapAsyc(bookingController.createBookingPaymentOrder),
+  wrapAsync(bookingController.createBookingPaymentOrder),
 );
 router.post(
   "/bookings/:id/payment/verify",
   paymentLimiter,
   isGuest,
-  wrapAsyc(bookingController.verifyBookingPayment),
+  wrapAsync(bookingController.verifyBookingPayment),
 );
 router.post(
   "/bookings/:id/payment/failed",
   paymentLimiter,
   isGuest,
-  wrapAsyc(bookingController.recordFailedPayment),
+  wrapAsync(bookingController.recordFailedPayment),
 );
 router.get(
   "/bookings/:id/receipt",
   isGuest,
-  wrapAsyc(bookingController.downloadBookingReceipt),
+  wrapAsync(bookingController.downloadBookingReceipt),
 );
 router
   .route("/bookings/:id/cancel")
-  .post(isGuest, wrapAsyc(bookingController.cancelBooking))
-  .patch(isGuest, wrapAsyc(bookingController.cancelBooking));
+  .post(isGuest, wrapAsync(bookingController.cancelBooking))
+  .patch(isGuest, wrapAsync(bookingController.cancelBooking));
 router.get(
   "/host/bookings",
   isHost,
-  wrapAsyc(bookingController.renderHostBookings),
+  wrapAsync(bookingController.renderHostBookings),
 );
 router.post(
   "/host/bookings/:id/confirm",
   isHost,
-  wrapAsyc(bookingController.updateBookingStatus),
+  wrapAsync(bookingController.updateBookingStatus),
 );
 router.post(
   "/host/bookings/:id/decline",
   isHost,
-  wrapAsyc(bookingController.updateBookingStatus),
+  wrapAsync(bookingController.updateBookingStatus),
 );
 
 router.get("/privacy", userController.renderPrivacyPage);

@@ -1,0 +1,209 @@
+const assert = require("assert");
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+const ejs = require("ejs");
+const mongoose = require("mongoose");
+
+if (!process.env.MAP_TOKEN) {
+  process.env.MAP_TOKEN = "pk.eyJ1Ijoic21va2UiLCJhIjoic21va2UifQ.c21va2U";
+}
+
+const Booking = require("../models/booking.js");
+const {
+  GUEST_CANCELLATION_FEE_INR,
+  computeBookingBreakdown,
+  computeRefundDetails,
+} = require("../utils/bookingPricing.js");
+const razorpayService = require("../utils/razorpay.js");
+const { generatePaymentReceiptPdf } = require("../utils/receiptPdf.js");
+const mailerService = require("../utils/mailer.js");
+const userRouter = require("../routes/user.js");
+const listingRouter = require("../routes/listing.js");
+
+async function run() {
+  // 1. Booking pricing & cancellation fee calculations
+  assert.strictEqual(GUEST_CANCELLATION_FEE_INR, 200);
+  const checkIn = new Date("2027-06-10T00:00:00.000Z");
+  const checkOut = new Date("2027-06-13T00:00:00.000Z");
+  const breakdown = computeBookingBreakdown({
+    checkIn,
+    checkOut,
+    totalAmount: 14160,
+    listing: { price: 4000 },
+  });
+  assert.strictEqual(breakdown.nights, 3);
+  assert.strictEqual(breakdown.subtotal, 12000);
+  assert.strictEqual(breakdown.gstAmount, 2160);
+  assert.strictEqual(breakdown.totalAmount, 14160);
+
+  const refundBreakdown = computeRefundDetails({
+    totalAmount: 1180,
+    cancellationFee: 200,
+  });
+  assert.strictEqual(refundBreakdown.totalPaid, 1180);
+  assert.strictEqual(refundBreakdown.cancellationFee, 200);
+  assert.strictEqual(refundBreakdown.refundAmount, 980);
+
+  // 2. Booking schema defaults
+  const sampleBooking = new Booking({
+    listing: new mongoose.Types.ObjectId(),
+    guest: new mongoose.Types.ObjectId(),
+    guestName: "Smoke Test",
+    guestEmail: "smoke@example.com",
+    guestPhone: "9876543210",
+    checkIn,
+    checkOut,
+    guests: 2,
+    totalAmount: 1180,
+  });
+  await sampleBooking.validate();
+  assert.strictEqual(sampleBooking.paymentStatus, "unpaid");
+  assert.strictEqual(sampleBooking.cancellationFee, 0);
+  assert.strictEqual(sampleBooking.hostNotificationSent, false);
+
+  // 3. Razorpay checkout & webhook HMAC signature checks
+  const prevSecret = process.env.RAZORPAY_KEY_SECRET;
+  const prevWhSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  process.env.RAZORPAY_KEY_SECRET = "smoke_test_secret";
+  process.env.RAZORPAY_WEBHOOK_SECRET = "smoke_wh_secret";
+  try {
+    const validSig = crypto
+      .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+      .update("order_1|pay_1")
+      .digest("hex");
+    assert.strictEqual(
+      razorpayService.verifyRazorpaySignature({
+        orderId: "order_1",
+        paymentId: "pay_1",
+        signature: validSig,
+      }),
+      true,
+    );
+    assert.strictEqual(
+      razorpayService.verifyRazorpaySignature({
+        orderId: "order_1",
+        paymentId: "pay_1",
+        signature: "bad_sig",
+      }),
+      false,
+    );
+
+    const rawBody = Buffer.from('{"event":"payment.captured"}');
+    const validWhSig = crypto
+      .createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET)
+      .update(rawBody)
+      .digest("hex");
+    assert.strictEqual(
+      razorpayService.verifyRazorpayWebhookSignature(rawBody, validWhSig),
+      true,
+    );
+    assert.strictEqual(
+      razorpayService.verifyRazorpayWebhookSignature(rawBody, "wrong_sig"),
+      false,
+    );
+  } finally {
+    if (prevSecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+    else process.env.RAZORPAY_KEY_SECRET = prevSecret;
+    if (prevWhSecret === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
+    else process.env.RAZORPAY_WEBHOOK_SECRET = prevWhSecret;
+  }
+
+  // 4. PDF generation (paid + cancelled/refunded)
+  const listingMock = {
+    _id: new mongoose.Types.ObjectId(),
+    title: "Smoke Villa",
+    location: "Goa",
+    country: "India",
+    price: 1000,
+    owner: { username: "host_demo", email: "host@example.com" },
+  };
+  const paidPdf = await generatePaymentReceiptPdf({
+    _id: sampleBooking._id,
+    listing: listingMock,
+    guest: { username: "guest_demo", email: "guest@example.com" },
+    guestName: "Smoke Test",
+    guestEmail: "smoke@example.com",
+    guestPhone: "9876543210",
+    checkIn,
+    checkOut,
+    guests: 2,
+    totalAmount: 1180,
+    paymentStatus: "paid",
+    razorpayPaymentId: "pay_1",
+    razorpayOrderId: "order_1",
+  });
+  assert.strictEqual(paidPdf.toString("ascii", 0, 5), "%PDF-");
+
+  const refundPdf = await generatePaymentReceiptPdf({
+    _id: sampleBooking._id,
+    listing: listingMock,
+    guest: { username: "guest_demo", email: "guest@example.com" },
+    guestName: "Smoke Test",
+    guestEmail: "smoke@example.com",
+    guestPhone: "9876543210",
+    checkIn,
+    checkOut,
+    guests: 2,
+    totalAmount: 1180,
+    status: "cancelled",
+    paymentStatus: "refunded",
+    cancellationFee: 200,
+    refundAmount: 980,
+    refundId: "rfnd_1",
+    razorpayPaymentId: "pay_1",
+    razorpayOrderId: "order_1",
+  });
+  assert.strictEqual(refundPdf.toString("ascii", 0, 5), "%PDF-");
+
+  // 5. Email builder checks
+  const hostMail = mailerService.buildHostNewBookingEmailContent({
+    _id: sampleBooking._id,
+    listing: listingMock,
+    guestName: "Smoke Test",
+    guestEmail: "smoke@example.com",
+    guestPhone: "9876543210",
+    checkIn,
+    checkOut,
+    guests: 2,
+    totalAmount: 1180,
+    razorpayPaymentId: "pay_1",
+  });
+  assert(hostMail.subject.includes("New Paid Booking Request"));
+
+  // 6. Core route registration checks
+  const userRoutes = userRouter.stack
+    .filter((l) => l.route)
+    .map((l) => `${Object.keys(l.route.methods).join(",").toUpperCase()} ${l.route.path}`);
+  assert(userRoutes.includes("GET /privacy"));
+  assert(userRoutes.includes("GET /terms"));
+  assert(userRoutes.some((r) => r.includes("/bookings/:id/receipt")));
+
+  const listingRoutes = listingRouter.stack
+    .filter((l) => l.route)
+    .map((l) => `${Object.keys(l.route.methods).join(",").toUpperCase()} ${l.route.path}`);
+  assert(listingRoutes.includes("POST /:id/bookings/payment/order"));
+  assert(listingRoutes.includes("POST /:id/bookings/payment/verify"));
+
+  // 7. EJS compilation checks
+  const viewsToCheck = [
+    "views/legal.ejs",
+    "views/listings/booking.ejs",
+    "views/listings/show.ejs",
+    "views/users/booking-details.ejs",
+    "views/users/bookings.ejs",
+    "views/users/host-bookings.ejs",
+    "views/users/my-listings.ejs",
+    "views/users/profile.ejs",
+  ];
+  for (const rel of viewsToCheck) {
+    ejs.compile(fs.readFileSync(path.join(__dirname, "..", rel), "utf8"));
+  }
+
+  console.log("ALL SMOKE TESTS PASSED");
+}
+
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -2,7 +2,7 @@ const express = require("express");
 const router = express.Router();
 const Listing = require("../models/listing.js");
 const Review = require("../models/review.js");
-const wrapAsync = require("../utils/wrapAsyc.js");
+const wrapAsync = require("../utils/wrapAsync.js");
 
 const flash = require("connect-flash");
 const {
@@ -81,7 +81,7 @@ router
     validateListing,
     wrapAsync(listingController.updateListing),
   )
-  .delete(isHost, isOwner, wrapAsync(listingController.destoryListing));
+  .delete(isHost, isOwner, wrapAsync(listingController.destroyListing));
 
 //EDIT ROUTE
 router.get(

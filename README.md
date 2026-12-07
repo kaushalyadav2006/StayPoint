@@ -1,52 +1,55 @@
 # StayPoint
 
-StayPoint is a full‑stack travel listing web app where users can create, browse, review, and manage travel destinations. Built with Node.js, Express, MongoDB (Mongoose), and EJS templates, with image uploads (Cloudinary) and map support (Mapbox).
+StayPoint is a full-stack travel stay & booking web application built with Node.js, Express, MongoDB (Mongoose), and EJS templates. It supports property listings with multi-image Cloudinary uploads, interactive Mapbox maps, guest reviews, user profiles, **pay-first Razorpay booking checkout**, automated GST breakdowns, **PDF receipts**, **email notifications**, and **automatic Razorpay refunds**.
 
 **Live demo (Render)**: `https://staypoint-3fj2.onrender.com/listings`
 
-## 🚀 Tech Stack
+## Tech Stack
 
-- **Node.js** (project configured for Node **22.22.2**)
-- **Express.js**
-- **MongoDB** + **Mongoose**
-- **EJS** + **EJS-Mate**
-- **Passport (Local)** (authentication)
-- **Joi** (validation)
-- **Cloudinary** + **Multer** (image upload + hosting)
-- **Mapbox** (maps token)
-- **Bootstrap 5** (UI)
+- **Node.js** (v22 recommended) & **Express.js**
+- **MongoDB** + **Mongoose** + **connect-mongo** session store
+- **EJS** + **EJS-Mate** + **Bootstrap 5** (light & dark mode UI)
+- **Passport Local** (`passport-local-mongoose`) authentication & email-verified password resets
+- **Razorpay** (`razorpay` SDK) Standard Checkout + webhook reconciliation
+- **PDFKit** (`pdfkit`) for payment & cancellation refund receipts
+- **Nodemailer** (`nodemailer`) for booking, host alert, and status emails
+- **Cloudinary** + **Multer** for image uploads
+- **Mapbox SDK** for geocoding & location maps
+- **Security**: `helmet` CSP headers, `express-rate-limit` on auth & payment routes, constant-time HMAC verification, and **Joi** validation
 
-## ✨ Features
+## Key Features
 
-- **Auth**: signup, login, logout (Passport local)
-- **Listings**: create, browse, edit, delete listings
-- **Uploads**: listing image upload to Cloudinary
-- **Reviews**: add/delete reviews
-- **Validation**: server-side validation with Joi
-- **UX**: flash messages for success/error feedback
-- **Errors**: centralized error handling + 404 page
+- **Auth & Profile**: Sign up with username, email & 10-digit phone; log in with any of the three; email-verified password reset; role toggle (`Become a Host`); wishlist; My Trips; My Listings; Profile & Preferences.
+- **Listings & Reviews**: Browse/filter/sort stays, multi-room capacity tracking, interactive Mapbox pinpicker, Cloudinary multi-photo upload & reordering, guest reviews.
+- **Pay-First Booking & Razorpay Checkout**:
+  - Calculates stay subtotal + **18% GST** (`totalAmount`).
+  - Opens Razorpay Checkout before sending the request to the host; verifies HMAC-SHA256 payment signatures on the backend (plus `/webhooks/razorpay` reconciliation).
+  - Prevents duplicate payments and duplicate confirmation/host emails via atomic MongoDB updates.
+- **Cancellations, Refunds & PDF Receipts**:
+  - Guest cancellation (pending bookings or confirmed bookings on/before check-in) deducts a **₹200 cancellation charge** and refunds the remaining balance via Razorpay.
+  - Host decline or listing deletion automatically refunds the **full paid amount** via Razorpay (`₹0` deduction) and cleans up assets/wishlists.
+  - Guests and hosts can download **Official Payment Receipts** (`StayPoint-Receipt-*.pdf`) and **Cancellation & Refund PDFs** (`StayPoint-Cancellation-Refund-*.pdf`).
+- **Email Alerts**: Automated guest payment receipt, host new paid booking alert, confirm/decline/cancel refund emails, and password reset links.
 
-## 📁 Project Structure (high level)
+## Project Structure
 
-- `app.js` — main server entry
+- `app.js` — Express server setup, Helmet CSP, `/webhooks/razorpay` raw-body route, sessions, Passport, and error handling
 - `routes/` — `listing.js`, `review.js`, `user.js`
-- `controllers/` — route handlers
-- `models/` — Mongoose models
-- `views/` — EJS templates (`views/listings/*`, `views/users/*`, layouts/includes)
-- `public/` — static assets (CSS/JS/images)
-- `schema.js` — Joi schemas
-- `cloudConfig.js` — Cloudinary + Multer storage
-- `middleware.js` — auth/ownership + validators
-- `utils/` — helpers (`ExpressError`, `wrapAsync`)
+- `controllers/` — `bookings.js`, `listings.js`, `reviews.js`, `user.js`
+- `models/` — `booking.js`, `listing.js`, `review.js`, `user.js`
+- `utils/` — `bookingPricing.js`, `razorpay.js`, `receiptPdf.js`, `mailer.js`, `wrapAsync.js`, `ExpressError.js`
+- `views/` — EJS templates (`views/listings/*`, `views/users/*`, `views/legal.ejs`, layouts/includes)
+- `public/` — static CSS, client JS (`booking.js`, `razorpayPayment.js`, etc.), and brand assets
+- `tests/smoke.test.js` — offline unit & template verification suite
 
-## 🛠️ Local Development
+## Local Development
 
 ### Prerequisites
 
-- **Node.js** (22.22.2 recommended)
-- A **MongoDB URI** (Atlas recommended)
-- **Cloudinary** credentials
-- **Mapbox** token
+- **Node.js** `22.22.2+`
+- **MongoDB** URI (Atlas recommended)
+- **Cloudinary** credentials, **Mapbox** token, and **Razorpay** Test API keys
+- *(Optional)* **SMTP** credentials (e.g., Gmail App Password) for real inbox email delivery
 
 ### Setup
 
@@ -58,8 +61,9 @@ npm install
 
 2. Create a `.env` file in the project root:
 
-```bash
-ATLASDB_URL="your_mongodb_connection_string"
+```env
+# Database & Session
+MONGO_URI="your_mongodb_connection_string"
 SECRET="a_long_random_session_secret"
 
 # Cloudinary
@@ -69,59 +73,60 @@ CLOUD_API_SECRET="your_cloudinary_api_secret"
 
 # Mapbox
 MAP_TOKEN="your_mapbox_token"
+
+# Razorpay (Test or Live)
+RAZORPAY_KEY_ID="rzp_test_..."
+RAZORPAY_KEY_SECRET="your_razorpay_key_secret"
+RAZORPAY_WEBHOOK_SECRET="your_razorpay_webhook_secret"
+
+# Email / SMTP (optional; falls back to jsonTransport if omitted)
+SMTP_HOST="smtp.gmail.com"
+SMTP_PORT=587
+SMTP_USER="your_email@gmail.com"
+SMTP_PASS="your_16_char_app_password"
+EMAIL_FROM="StayPoint Bookings <your_email@gmail.com>"
 ```
 
-3. Run the app:
+3. Run verification tests & start the server:
 
 ```bash
-node app.js
+npm test
+npm start
 ```
 
-4. Open:
+4. Open `http://localhost:8080/listings`.
 
-- `http://localhost:8080/listings`
+## Main Routes
 
-## 🌐 Main Routes
+### Auth, Profile & Legal
+- `GET/POST /signup`, `GET/POST /login`, `GET /logout`
+- `GET /forgot`, `POST /forgot/username`, `POST /forgot/password`, `GET/POST /reset-password/:token`
+- `GET /profile`, `POST /profile/update`, `POST /profile/become-host`, `POST/DELETE /profile/avatar`
+- `GET /privacy`, `GET /terms`
 
-### Auth
+### Listings & Reviews
+- `GET/POST /listings`, `GET /listings/new`, `GET/PUT/DELETE /listings/:id`, `GET /listings/:id/edit`
+- `GET /listings/wishlist`, `POST /listings/:id/wishlist`
+- `POST /listings/:id/reviews`, `DELETE /listings/:id/reviews/:reviewId`
 
-- `GET /signup` — signup form
-- `POST /signup` — create account
-- `GET /login` — login form
-- `POST /login` — login
-- `GET /logout` — logout
+### Bookings, Payments & Webhooks
+- `GET /listings/:id/book`, `POST /listings/:id/bookings` (non-JS fallback)
+- `POST /listings/:id/bookings/payment/order`, `POST /listings/:id/bookings/payment/verify`, `POST /listings/:id/bookings/payment/failed`
+- `GET /bookings`, `GET /bookings/:id`, `GET /bookings/:id/receipt`, `POST /bookings/:id/cancel`
+- `POST /bookings/:id/payment/order`, `POST /bookings/:id/payment/verify`, `POST /bookings/:id/payment/failed`
+- `GET /host/bookings`, `POST /host/bookings/:id/confirm`, `POST /host/bookings/:id/decline`, `GET /profile/listings`
+- `POST /webhooks/razorpay` (raw-body HMAC verified webhook)
 
-### Listings
-
-- `GET /listings` — all listings
-- `GET /listings/new` — new listing form (auth required)
-- `POST /listings` — create listing (auth required, image upload)
-- `GET /listings/:id` — listing details
-- `GET /listings/:id/edit` — edit listing form (owner only)
-- `PUT /listings/:id` — update listing (owner only, optional image upload)
-- `DELETE /listings/:id` — delete listing (owner only)
-
-### Reviews
-
-- `POST /listings/:id/reviews` — add review (auth required)
-- `DELETE /listings/:id/reviews/:reviewId` — delete review (author only)
-
-## 🚢 Deploy (Render)
+## Deploy (Render)
 
 - **Build command**: `npm install`
-- **Start command**: `node app.js`
-- **Environment variables** (Render dashboard → Environment):
-  - `ATLASDB_URL`
-  - `SECRET`
-  - `CLOUD_NAME`
-  - `CLOUD_API_KEY`
-  - `CLOUD_API_SECRET`
-  - `MAP_TOKEN`
+- **Start command**: `npm start` (`node app.js`)
+- **Environment variables**: Add `MONGO_URI` (or `ATLASDB_URL`), `SECRET`, `CLOUD_NAME`, `CLOUD_API_KEY`, `CLOUD_API_SECRET`, `MAP_TOKEN`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and `SMTP_*` / `EMAIL_FROM` in the Render dashboard.
 
-## 📝 License
+## License
 
 ISC
 
-## 👤 Author
+## Author
 
 Kaushal Yadav

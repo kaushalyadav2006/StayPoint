@@ -625,7 +625,7 @@ function collectListingFilenames(listing) {
   return [...filenames];
 }
 
-module.exports.destoryListing = async (req, res) => {
+module.exports.destroyListing = async (req, res) => {
   const { id } = req.params;
   const fromMyListings =
     req.body?.redirectTo === "/profile/listings" ||
