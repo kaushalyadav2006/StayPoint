@@ -310,7 +310,7 @@
                   <div class="sp-row-actions">
                     <a href="/bookings/<%= trip._id %>" class="sp-btn-sm-outline">Details</a>
                     <% if (trip.canCancel) { %>
-                      <form method="POST" action="/bookings/<%= trip._id %>/cancel" onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+                      <form method="POST" action="/bookings/<%= trip._id %>/cancel" onsubmit="return confirm('<%= trip.paymentStatus === "paid" ? "Cancelling this booking deducts a ₹200 cancellation charge and refunds the remaining balance. Continue?" : "Are you sure you want to cancel this booking?" %>');">
                         <input type="hidden" name="redirectTo" value="/profile">
                         <button type="submit" class="sp-btn-sm-danger">Cancel</button>
                       </form>
@@ -438,7 +438,7 @@
               <div class="sp-row-actions">
                 <a href="/bookings/<%= trip._id %>" class="sp-btn-sm-outline">Details</a>
                 <% if (trip.canCancel) { %>
-                  <form method="POST" action="/bookings/<%= trip._id %>/cancel" onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+                  <form method="POST" action="/bookings/<%= trip._id %>/cancel" onsubmit="return confirm('<%= trip.paymentStatus === "paid" ? "Cancelling this booking deducts a ₹200 cancellation charge and refunds the remaining balance. Continue?" : "Are you sure you want to cancel this booking?" %>');">
                     <input type="hidden" name="redirectTo" value="/profile#tab-trips">
                     <button type="submit" class="sp-btn-sm-danger">Cancel</button>
                   </form>
@@ -570,7 +570,7 @@
                       <input type="hidden" name="redirectTo" value="/profile#tab-guest-bookings">
                       <button type="submit" class="sp-btn-sm-confirm">Confirm</button>
                     </form>
-                    <form method="POST" action="/host/bookings/<%= hb._id %>/decline" class="sp-submit-loading-form">
+                    <form method="POST" action="/host/bookings/<%= hb._id %>/decline" class="sp-submit-loading-form" <% if (hb.paymentStatus === "paid") { %>onsubmit="return confirm('Declining this paid booking will initiate a full Razorpay refund. Continue?');"<% } %>>
                       <input type="hidden" name="redirectTo" value="/profile#tab-guest-bookings">
                       <button type="submit" class="sp-btn-sm-danger">Decline</button>
                     </form>

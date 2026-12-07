@@ -295,7 +295,10 @@ module.exports.renderProfile = async (req, res) => {
 
   const [userBookings, authoredReviewsRaw, wishlistCatalog, hostListingsRaw] =
     await Promise.all([
-      Booking.find({ guest: req.user._id })
+      Booking.find({
+        guest: req.user._id,
+        status: { $ne: "awaiting_payment" },
+      })
         .populate({
           path: "listing",
           select: "_id title location country price category image images totalRooms",
