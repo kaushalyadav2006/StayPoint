@@ -62,6 +62,7 @@ if (isProduction) {
 app.use(
   helmet({
     crossOriginEmbedderPolicy: false,
+    crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
@@ -70,7 +71,7 @@ app.use(
           "'unsafe-inline'",
           "https://cdn.jsdelivr.net",
           "https://api.mapbox.com",
-          "https://checkout.razorpay.com",
+          "https://*.razorpay.com",
           "https://unpkg.com",
         ],
         scriptSrcAttr: ["'unsafe-inline'"],
@@ -81,6 +82,7 @@ app.use(
           "https://cdnjs.cloudflare.com",
           "https://api.mapbox.com",
           "https://fonts.googleapis.com",
+          "https://*.razorpay.com",
           "https://unpkg.com",
         ],
         fontSrc: [
@@ -94,16 +96,21 @@ app.use(
           "'self'",
           "https://api.mapbox.com",
           "https://events.mapbox.com",
-          "https://api.razorpay.com",
-          "https://lumberjack.razorpay.com",
+          "https://*.razorpay.com",
           "https://cdn.jsdelivr.net",
         ],
         frameSrc: [
           "'self'",
-          "https://api.razorpay.com",
-          "https://checkout.razorpay.com",
+          "https://*.razorpay.com",
+          "https:",
+        ],
+        formAction: [
+          "'self'",
+          "https://*.razorpay.com",
+          "https:",
         ],
         workerSrc: ["'self'", "blob:"],
+        upgradeInsecureRequests: isProduction ? [] : null,
       },
     },
   }),
