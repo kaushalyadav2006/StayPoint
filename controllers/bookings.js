@@ -207,6 +207,15 @@ function canGuestCancelBooking(booking) {
   return false;
 }
 
+function canHostDeclineBooking(booking) {
+  if (!booking) return false;
+  const status = booking.status || "pending";
+  return (
+    (status === "pending" || status === "requested") &&
+    booking.paymentStatus === "unpaid"
+  );
+}
+
 async function getListingAvailability(listingId, totalRooms = 1) {
   const rooms = getListingCapacity({ totalRooms });
   if (!mongoose.isValidObjectId(listingId)) {
@@ -274,6 +283,7 @@ module.exports.getUpcomingBookedRanges = getUpcomingBookedRanges;
 module.exports.getUserUpcomingBookedRanges = getUserUpcomingBookedRanges;
 module.exports.getUserActiveBookingForListing = getUserActiveBookingForListing;
 module.exports.canGuestCancelBooking = canGuestCancelBooking;
+module.exports.canHostDeclineBooking = canHostDeclineBooking;
 module.exports.processPaidBookingRefund = processPaidBookingRefund;
 
 module.exports.renderBookingPage = async (req, res) => {
@@ -460,6 +470,16 @@ module.exports.updateBookingStatus = async (req, res) => {
     return res.redirect(redirectTarget);
   }
 
+  if (status === "declined" && !canHostDeclineBooking(booking)) {
+    req.flash(
+      "error",
+      booking.paymentStatus === "paid"
+        ? "Hosts cannot decline a booking after payment has been confirmed. The guest must cancel the booking."
+        : "Only unpaid pending bookings can be declined.",
+    );
+    return res.redirect(redirectTarget);
+  }
+
   if (status === "confirmed") {
     const totalRooms = getListingCapacity(booking.listing);
     const overlappingConfirmed = await Booking.find({
@@ -491,33 +511,11 @@ module.exports.updateBookingStatus = async (req, res) => {
   if (status === "confirmed") {
     booking.confirmedAt = new Date();
   }
-  let refundResult = { refunded: false };
-  if (status === "declined" && booking.paymentStatus === "paid") {
-    try {
-      refundResult = await processPaidBookingRefund(
-        booking,
-        "Host declined booking",
-      );
-    } catch (err) {
-      req.flash(
-        "error",
-        err?.error?.description ||
-          err?.message ||
-          "Could not process Razorpay refund for this paid booking.",
-      );
-      return res.redirect(redirectTarget);
-    }
-  }
   await booking.save();
   await mailerService.sendBookingStatusUpdateEmail(booking._id, {
     eventType: status,
   });
-  req.flash(
-    "success",
-    refundResult.refunded
-      ? "Booking declined and payment refund initiated."
-      : `Booking ${status === "confirmed" ? "confirmed" : "declined"}.`,
-  );
+  req.flash("success", `Booking ${status === "confirmed" ? "confirmed" : "declined"}.`);
   res.redirect(redirectTarget);
 };
 

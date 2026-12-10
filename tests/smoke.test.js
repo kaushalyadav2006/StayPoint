@@ -20,6 +20,7 @@ const { generatePaymentReceiptPdf } = require("../utils/receiptPdf.js");
 const mailerService = require("../utils/mailer.js");
 const userRouter = require("../routes/user.js");
 const listingRouter = require("../routes/listing.js");
+const bookingController = require("../controllers/bookings.js");
 
 async function run() {
   // 1. Booking pricing & cancellation fee calculations
@@ -61,6 +62,27 @@ async function run() {
   assert.strictEqual(sampleBooking.paymentStatus, "unpaid");
   assert.strictEqual(sampleBooking.cancellationFee, 0);
   assert.strictEqual(sampleBooking.hostNotificationSent, false);
+  assert.strictEqual(
+    bookingController.canHostDeclineBooking({
+      status: "pending",
+      paymentStatus: "unpaid",
+    }),
+    true,
+  );
+  assert.strictEqual(
+    bookingController.canHostDeclineBooking({
+      status: "pending",
+      paymentStatus: "paid",
+    }),
+    false,
+  );
+  assert.strictEqual(
+    bookingController.canHostDeclineBooking({
+      status: "confirmed",
+      paymentStatus: "unpaid",
+    }),
+    false,
+  );
 
   // 3. Razorpay checkout & webhook HMAC signature checks
   const prevSecret = process.env.RAZORPAY_KEY_SECRET;

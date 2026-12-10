@@ -70,6 +70,8 @@ listingSchema.post("findOneAndDelete", async (listing) => {
   if (listing) {
     await Review.deleteMany({ _id: { $in: listing.reviews } });
     const BookingModel = mongoose.models.Booking || require("./booking.js");
+    const todayUtc = new Date();
+    todayUtc.setUTCHours(0, 0, 0, 0);
     await BookingModel.deleteMany({
       listing: listing._id,
       status: "awaiting_payment",
@@ -78,6 +80,7 @@ listingSchema.post("findOneAndDelete", async (listing) => {
       {
         listing: listing._id,
         status: { $in: ["pending", "requested", "confirmed"] },
+        checkOut: { $gt: todayUtc },
       },
       { $set: { status: "cancelled" } },
     );

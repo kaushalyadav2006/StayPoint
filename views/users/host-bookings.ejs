@@ -159,13 +159,15 @@
                         <span>Confirm</span>
                       </button>
                     </form>
-                    <form method="POST" action="/host/bookings/<%= booking._id %>/decline" <% if (paymentStatus === 'paid') { %>onsubmit="return confirm('Declining this paid booking will initiate a Razorpay refund. Continue?');"<% } %>>
-                      <input type="hidden" name="redirectTo" value="<%= redirectBackTo %>">
-                      <button type="submit" class="decline-booking-btn">
-                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                        <span>Decline</span>
-                      </button>
-                    </form>
+                    <% if (paymentStatus === 'unpaid') { %>
+                      <form method="POST" action="/host/bookings/<%= booking._id %>/decline">
+                        <input type="hidden" name="redirectTo" value="<%= redirectBackTo %>">
+                        <button type="submit" class="decline-booking-btn">
+                          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                          <span>Decline</span>
+                        </button>
+                      </form>
+                    <% } %>
                   </div>
                 <% } %>
               </div>

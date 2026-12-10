@@ -27,7 +27,7 @@ StayPoint is a full-stack travel stay & booking web application built with Node.
   - Prevents duplicate payments and duplicate confirmation/host emails via atomic MongoDB updates.
 - **Cancellations, Refunds & PDF Receipts**:
   - Guest cancellation (pending bookings or confirmed bookings on/before check-in) deducts a **₹200 cancellation charge** and refunds the remaining balance via Razorpay.
-  - Host decline or listing deletion automatically refunds the **full paid amount** via Razorpay (`₹0` deduction) and cleans up assets/wishlists.
+  - Hosts can decline unpaid booking requests, but cannot decline paid bookings or delete a listing while an upcoming paid booking exists. Guests retain control of cancelling their own eligible bookings.
   - Guests and hosts can download **Official Payment Receipts** (`StayPoint-Receipt-*.pdf`) and **Cancellation & Refund PDFs** (`StayPoint-Cancellation-Refund-*.pdf`).
 - **Email Alerts**: Automated guest payment receipt, host new paid booking alert, confirm/decline/cancel refund emails, and password reset links.
 

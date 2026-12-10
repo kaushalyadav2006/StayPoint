@@ -962,7 +962,7 @@ const LEGAL_PAGES = {
         ],
         bullets: [
           "Guest cancellation: Pending bookings and confirmed bookings cancelled on or before the check-in date are eligible for cancellation. A ₹200 cancellation charge is deducted from paid bookings, and the remaining balance is refunded via Razorpay.",
-          "Host decline: If a host declines a paid booking request, no cancellation fee is charged and the full amount is refunded automatically via Razorpay.",
+          "Host actions: Hosts may decline unpaid pending requests, but cannot decline a booking after payment has been confirmed or delete a listing with an upcoming paid booking. The guest must initiate cancellation under the guest cancellation policy.",
           "Refund receipts: A downloadable Cancellation & Refund PDF receipt showing the deducted fee and refunded total is available from My bookings.",
         ],
       },

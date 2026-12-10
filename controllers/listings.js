@@ -10,9 +10,8 @@ const {
   getUserUpcomingBookedRanges,
   getUserActiveBookingForListing,
   canGuestCancelBooking,
-  processPaidBookingRefund,
+  getTodayUtc,
 } = require("./bookings.js");
-const mailerService = require("../utils/mailer.js");
 const mapToken = process.env.MAP_TOKEN;
 const geocodingClient = mbxGeocoding({ accessToken: mapToken });
 
@@ -641,44 +640,19 @@ module.exports.destroyListing = async (req, res) => {
     return res.redirect(redirectTarget);
   }
 
-  // Refund active paid bookings in full before deleting the listing so guests are never stranded.
-  const activePaidBookings = await Booking.find({
+  const activePaidBooking = await Booking.exists({
     listing: listing._id,
     status: { $in: ["pending", "requested", "confirmed"] },
     paymentStatus: "paid",
+    checkOut: { $gt: getTodayUtc() },
   });
-
-  let refundedBookingsCount = 0;
-  const refundedBookings = [];
-  for (const activeBooking of activePaidBookings) {
-    try {
-      const refundResult = await processPaidBookingRefund(
-        activeBooking,
-        "Listing deleted by host",
-        { cancellationFee: 0 },
-      );
-      activeBooking.status = "cancelled";
-      await activeBooking.save();
-      refundedBookings.push(activeBooking);
-      if (refundResult.refunded) {
-        refundedBookingsCount += 1;
-      }
-    } catch (err) {
-      req.flash(
-        "error",
-        err?.error?.description ||
-          err?.message ||
-          "Unable to refund an active paid booking on this listing right now. Listing was not deleted.",
-      );
-      return res.redirect(redirectTarget);
-    }
+  if (activePaidBooking) {
+    req.flash(
+      "error",
+      "This listing cannot be deleted while it has upcoming paid bookings. The guest must cancel the booking first.",
+    );
+    return res.redirect(redirectTarget);
   }
-
-  const listingFallback = {
-    title: listing.title,
-    location: listing.location,
-    country: listing.country,
-  };
 
   const deletedListing = await Listing.findByIdAndDelete(id);
   if (!deletedListing) {
@@ -686,7 +660,7 @@ module.exports.destroyListing = async (req, res) => {
     return res.redirect(redirectTarget);
   }
 
-  // Clean up Cloudinary photos, stale wishlist entries, and notify refunded guests.
+  // Clean up Cloudinary photos and stale wishlist entries.
   const filenames = collectListingFilenames(deletedListing);
   const cleanupTasks = [
     User.updateMany(
@@ -694,21 +668,10 @@ module.exports.destroyListing = async (req, res) => {
       { $pull: { wishlist: deletedListing._id } },
     ),
     ...filenames.map((filename) => cloudinary.uploader.destroy(filename)),
-    ...refundedBookings.map((refundedBooking) =>
-      mailerService.sendBookingStatusUpdateEmail(refundedBooking._id, {
-        eventType: "listing_deleted",
-        listingFallback,
-      }),
-    ),
   ];
   await Promise.allSettled(cleanupTasks);
 
-  req.flash(
-    "success",
-    refundedBookingsCount > 0
-      ? `Listing deleted, and ${refundedBookingsCount} paid ${refundedBookingsCount === 1 ? "booking was" : "bookings were"} cancelled and refunded.`
-      : "Listing deleted!",
-  );
+  req.flash("success", "Listing deleted!");
   res.redirect(redirectTarget);
 };
 
