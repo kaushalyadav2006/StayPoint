@@ -199,6 +199,29 @@ async function run() {
   });
   assert.strictEqual(refundPdf.toString("ascii", 0, 5), "%PDF-");
 
+  const mailCredentialKeys = [
+    "SMTP_USER",
+    "SMTP_PASS",
+    "EMAIL_USER",
+    "EMAIL_PASS",
+  ];
+  const savedMailCredentials = Object.fromEntries(
+    mailCredentialKeys.map((key) => [key, process.env[key]]),
+  );
+  for (const key of mailCredentialKeys) delete process.env[key];
+  try {
+    assert.strictEqual(mailerService.isSmtpConfigured(), false);
+    await assert.rejects(
+      mailerService.getMailTransporter(),
+      /SMTP credentials are not configured/,
+    );
+  } finally {
+    for (const [key, value] of Object.entries(savedMailCredentials)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+
   // 5. Email builder checks
   const hostMail = mailerService.buildHostNewBookingEmailContent({
     _id: sampleBooking._id,

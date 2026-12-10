@@ -80,13 +80,15 @@ RAZORPAY_KEY_ID="rzp_test_..."
 RAZORPAY_KEY_SECRET="your_razorpay_key_secret"
 RAZORPAY_WEBHOOK_SECRET="your_razorpay_webhook_secret"
 
-# Email / SMTP (optional; falls back to jsonTransport if omitted)
+# Email / SMTP (required to deliver booking and password-reset emails)
 SMTP_HOST="smtp.gmail.com"
 SMTP_PORT=587
 SMTP_USER="your_email@gmail.com"
 SMTP_PASS="your_16_char_app_password"
 EMAIL_FROM="StayPoint Bookings <your_email@gmail.com>"
 ```
+
+Booking and password-reset emails are not delivered until valid SMTP credentials are configured. For Gmail, use a Google App Password; never commit real credentials.
 
 3. Run verification tests & start the server:
 

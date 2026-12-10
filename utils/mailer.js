@@ -9,7 +9,6 @@ const {
 const { generatePaymentReceiptPdf } = require("./receiptPdf.js");
 
 let cachedTransporter = null;
-let warnedFallback = false;
 
 function getSmtpConfig() {
   const smtpHost = String(process.env.SMTP_HOST || "").trim();
@@ -33,6 +32,12 @@ async function getMailTransporter() {
 
   const { smtpHost, smtpPort, smtpUser, smtpPass } = getSmtpConfig();
 
+  if (!smtpUser || !smtpPass) {
+    throw new Error(
+      "SMTP credentials are not configured. Set SMTP_USER and SMTP_PASS to enable email delivery.",
+    );
+  }
+
   if (smtpHost && smtpUser && smtpPass) {
     cachedTransporter = nodemailer.createTransport({
       host: smtpHost,
@@ -43,24 +48,9 @@ async function getMailTransporter() {
     return cachedTransporter;
   }
 
-  if (smtpUser && smtpPass) {
-    cachedTransporter = nodemailer.createTransport({
-      service: process.env.EMAIL_SERVICE || "gmail",
-      auth: { user: smtpUser, pass: smtpPass },
-    });
-    return cachedTransporter;
-  }
-
-  if (!warnedFallback) {
-    warnedFallback = true;
-    console.warn(
-      "[Mailer] SMTP_USER / SMTP_PASS not set in .env — using non-delivery jsonTransport fallback.",
-    );
-  }
-
-  // Safe development/test fallback when SMTP credentials are not configured in .env
   cachedTransporter = nodemailer.createTransport({
-    jsonTransport: true,
+    service: process.env.EMAIL_SERVICE || "gmail",
+    auth: { user: smtpUser, pass: smtpPass },
   });
   return cachedTransporter;
 }
