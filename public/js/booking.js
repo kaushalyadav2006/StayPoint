@@ -273,6 +273,74 @@ function updateBookingEstimate() {
   estimateBox.hidden = false;
 }
 
+function formatBookingReviewDate(value) {
+  const dateMs = parseIsoUtcMs(value);
+  if (Number.isNaN(dateMs)) return "—";
+  return new Date(dateMs).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function setBookingReviewValue(id, value) {
+  const element = document.getElementById(id);
+  if (element) element.textContent = value;
+}
+
+function populateBookingReview() {
+  const checkInValue = checkInInput?.value || "";
+  const checkOutValue = checkOutInput?.value || "";
+  const checkInMs = parseIsoUtcMs(checkInValue);
+  const checkOutMs = parseIsoUtcMs(checkOutValue);
+  const nightlyPrice = Number(estimateBox?.dataset.nightlyPrice || 0);
+  const nights = Math.round((checkOutMs - checkInMs) / (1000 * 60 * 60 * 24));
+
+  if (
+    Number.isNaN(checkInMs) ||
+    Number.isNaN(checkOutMs) ||
+    nights < 1 ||
+    !Number.isFinite(nightlyPrice) ||
+    nightlyPrice <= 0
+  ) {
+    return false;
+  }
+
+  const subtotal = Math.round(nights * nightlyPrice);
+  const gst = Math.round(subtotal * 0.18);
+  const total = subtotal + gst;
+  const formatInr = (amount) => `₹ ${amount.toLocaleString("en-IN")}`;
+  const guestCount = Number(document.getElementById("guests")?.value || 1);
+
+  setBookingReviewValue(
+    "reviewGuestName",
+    document.getElementById("guestName")?.value.trim() || "—",
+  );
+  setBookingReviewValue(
+    "reviewGuestEmail",
+    guestEmailInput?.value.trim() || "—",
+  );
+  setBookingReviewValue(
+    "reviewGuestPhone",
+    guestPhoneInput?.value.trim() || "—",
+  );
+  setBookingReviewValue(
+    "reviewGuestCount",
+    `${guestCount} ${guestCount === 1 ? "guest" : "guests"}`,
+  );
+  setBookingReviewValue("reviewCheckIn", formatBookingReviewDate(checkInValue));
+  setBookingReviewValue("reviewCheckOut", formatBookingReviewDate(checkOutValue));
+  setBookingReviewValue(
+    "reviewNights",
+    `${nights} ${nights === 1 ? "night" : "nights"}`,
+  );
+  setBookingReviewValue("reviewSubtotal", formatInr(subtotal));
+  setBookingReviewValue("reviewGst", formatInr(gst));
+  setBookingReviewValue("reviewTotal", formatInr(total));
+  return true;
+}
+
 if (guestEmailInput) {
   guestEmailInput.addEventListener("input", validateEmailField);
   guestEmailInput.addEventListener("blur", () => {
@@ -305,8 +373,14 @@ if (checkInInput && checkOutInput) {
 }
 
 const bookingPaymentAlert = document.getElementById("bookingPaymentAlert");
+const bookingReviewDialog = document.getElementById("bookingReviewDialog");
+const editBookingDetailsButton = document.getElementById("editBookingDetails");
+const confirmBookingPaymentButton = document.getElementById(
+  "confirmBookingPayment",
+);
 const defaultSubmitBtnHtml = submitButton?.innerHTML || "";
 let isCheckoutProcessing = false;
+let hasReviewedBooking = false;
 
 function showBookingPaymentAlert(message, type = "error") {
   if (!bookingPaymentAlert) return;
@@ -317,10 +391,26 @@ function showBookingPaymentAlert(message, type = "error") {
 
 function resetBookingSubmitBtn() {
   isCheckoutProcessing = false;
+  hasReviewedBooking = false;
   if (!submitButton) return;
   submitButton.disabled = false;
   submitButton.innerHTML = defaultSubmitBtnHtml;
 }
+
+editBookingDetailsButton?.addEventListener("click", () => {
+  bookingReviewDialog?.close();
+});
+
+document.getElementById("closeBookingReview")?.addEventListener("click", () => {
+  bookingReviewDialog?.close();
+});
+
+confirmBookingPaymentButton?.addEventListener("click", () => {
+  if (!bookingForm || !bookingReviewDialog) return;
+  hasReviewedBooking = true;
+  bookingReviewDialog.close();
+  bookingForm.requestSubmit();
+});
 
 async function reportPreBookingFailure(listingId, payload) {
   try {
@@ -359,6 +449,18 @@ if (bookingForm) {
 
     event.preventDefault();
     if (isCheckoutProcessing) return;
+    if (bookingReviewDialog && !hasReviewedBooking) {
+      if (!populateBookingReview()) {
+        showBookingPaymentAlert(
+          "Please check your booking dates and nightly rate before continuing.",
+        );
+        return;
+      }
+      if (bookingPaymentAlert) bookingPaymentAlert.hidden = true;
+      bookingReviewDialog.showModal();
+      return;
+    }
+
     isCheckoutProcessing = true;
 
     if (bookingPaymentAlert) bookingPaymentAlert.hidden = true;

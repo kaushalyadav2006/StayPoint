@@ -5712,6 +5712,198 @@ html.dark-mode .booking-listing-copy .listing-badge {
   color: #ffb2ae;
   background: #49313a;
 }
+.booking-review-dialog {
+  width: min(580px, calc(100vw - 1.5rem));
+  max-width: 100%;
+  max-height: min(88vh, 780px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid #eee5e0;
+  border-radius: 1.15rem;
+  color: #302927;
+  background: #fff;
+  box-shadow: 0 20px 55px rgba(32, 24, 21, 0.22);
+}
+.booking-review-dialog::backdrop {
+  background: rgba(25, 20, 20, 0.56);
+}
+.booking-review-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.15rem 1.25rem;
+  border-bottom: 1px solid #eee5e0;
+}
+.booking-review-header h2 {
+  margin: 0.25rem 0 0;
+  color: #302927;
+  font-size: 1.35rem;
+}
+.booking-review-close {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: 0 0 auto;
+  border: 1px solid #eee5e0;
+  border-radius: 50%;
+  color: #5d514d;
+  background: #fff;
+}
+.booking-review-content {
+  padding: 1.15rem 1.25rem 0.6rem;
+}
+.booking-review-listing {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0 0 1rem;
+}
+.booking-review-listing strong {
+  color: #302927;
+  font-size: 0.95rem;
+}
+.booking-review-listing span {
+  color: #81736d;
+  font-size: 0.76rem;
+}
+.booking-review-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin: 0 0 1rem;
+}
+.booking-review-details > div {
+  min-width: 0;
+  padding: 0.68rem 0.75rem;
+  border: 1px solid #f0e6e1;
+  border-radius: 0.75rem;
+  background: #fffaf7;
+}
+.booking-review-details dt {
+  margin-bottom: 0.2rem;
+  color: #81736d;
+  font-size: 0.65rem;
+  font-weight: 600;
+}
+.booking-review-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: #302927;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.booking-review-fare {
+  display: grid;
+  gap: 0.55rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid #eee5e0;
+}
+.booking-review-fare > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  color: #81736d;
+  font-size: 0.78rem;
+}
+.booking-review-fare strong {
+  color: #302927;
+}
+.booking-review-fare .booking-review-total {
+  margin-top: 0.2rem;
+  padding-top: 0.7rem;
+  border-top: 1px dashed #e6dad4;
+  color: #302927;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+.booking-review-fare .booking-review-total strong {
+  color: #ff385c;
+  font-size: 1rem;
+}
+.booking-review-note {
+  margin: 0.9rem 0 0;
+  padding: 0.75rem;
+  border-radius: 0.7rem;
+  color: #5e514d;
+  background: #fff5f1;
+  font-size: 0.72rem;
+  line-height: 1.55;
+}
+.booking-review-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  padding: 0.65rem 1.25rem 1.15rem;
+}
+.booking-review-actions button {
+  min-height: 42px;
+  padding: 0.65rem 0.9rem;
+  border: 0;
+  border-radius: 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.booking-review-edit {
+  color: #514541;
+  background: #f5efec;
+}
+.booking-review-confirm {
+  color: #fff;
+  background: #ff385c;
+}
+.booking-review-confirm:hover {
+  background: #e93152;
+}
+.booking-review-actions button:focus-visible,
+.booking-review-close:focus-visible {
+  outline: 3px solid rgba(255, 56, 92, 0.35);
+  outline-offset: 2px;
+}
+html.dark-mode .booking-review-dialog {
+  border-color: #433938;
+  color: #f1ece9;
+  background: #211d1d;
+}
+html.dark-mode .booking-review-header {
+  border-color: #433938;
+}
+html.dark-mode .booking-review-header h2,
+html.dark-mode .booking-review-listing strong,
+html.dark-mode .booking-review-details dd,
+html.dark-mode .booking-review-fare strong {
+  color: #f1ece9;
+}
+html.dark-mode .booking-review-close,
+html.dark-mode .booking-review-details > div {
+  border-color: #433938;
+  color: #e8dfdb;
+  background: #2a2525;
+}
+html.dark-mode .booking-review-listing span,
+html.dark-mode .booking-review-details dt,
+html.dark-mode .booking-review-fare > div {
+  color: #aaa09d;
+}
+html.dark-mode .booking-review-fare {
+  border-color: #433938;
+}
+html.dark-mode .booking-review-fare .booking-review-total {
+  border-color: #51413f;
+  color: #f1ece9;
+}
+html.dark-mode .booking-review-fare .booking-review-total strong {
+  color: #ff9daf;
+}
+html.dark-mode .booking-review-note {
+  color: #d3c8c4;
+  background: #2a2525;
+}
+html.dark-mode .booking-review-edit {
+  color: #eee5e1;
+  background: #3a3231;
+}
 @media (max-width: 900px) {
   .booking-page-layout {
     grid-template-columns: 1fr;
@@ -5733,6 +5925,29 @@ html.dark-mode .booking-listing-copy .listing-badge {
   }
   .booking-date-grid {
     grid-template-columns: 1fr;
+  }
+  .booking-review-dialog {
+    width: calc(100vw - 1rem);
+    max-height: 92vh;
+    border-radius: 1rem;
+  }
+  .booking-review-header,
+  .booking-review-content {
+    padding-right: 1rem;
+    padding-left: 1rem;
+  }
+  .booking-review-details {
+    gap: 0.45rem;
+  }
+  .booking-review-details > div {
+    padding: 0.58rem;
+  }
+  .booking-review-actions {
+    flex-direction: column-reverse;
+    padding: 0.55rem 1rem 1rem;
+  }
+  .booking-review-actions button {
+    width: 100%;
   }
 }
 

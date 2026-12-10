@@ -159,8 +159,10 @@ listing.images?.length ? listing.images : (listing.image?.url ? [listing.image]
           <input id="guests" name="booking[guests]" type="number" required min="1" max="50" value="1">
           <div class="invalid-feedback">Enter between 1 and 50 guests.</div>
           <div id="bookingPaymentAlert" class="booking-payment-alert" role="alert" hidden></div>
-          <button class="booking-submit-btn" type="submit">Pay &amp; book <i class="fa-solid fa-lock" aria-hidden="true"></i></button>
+          <button class="booking-submit-btn" type="submit">Review booking <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
         </form>
+
+        <%- include("_booking-review-dialog.ejs") %>
       <% } %>
     </section>
   </div>

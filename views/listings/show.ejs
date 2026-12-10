@@ -259,8 +259,9 @@
             </div>
 
             <div id="bookingPaymentAlert" class="booking-payment-alert" role="alert" hidden></div>
-            <button class="booking-submit-btn show-inline-submit" type="submit">Pay &amp; confirm booking <i class="fa-solid fa-lock" aria-hidden="true"></i></button>
+            <button class="booking-submit-btn show-inline-submit" type="submit">Review booking <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
           </form>
+          <%- include("_booking-review-dialog.ejs") %>
           <div class="show-card-footer">
             <span><i class="fa-solid fa-lock" aria-hidden="true"></i> Details kept private</span>
             <a href="/listings/<%= listing._id %>/book" class="show-secondary-link">Full booking page <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
