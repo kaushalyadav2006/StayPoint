@@ -7300,6 +7300,10 @@ html.dark-mode .edit-cancel-link:hover {
   color: #ff385c;
   background: #fff6f4;
 }
+.edit-map-btn:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
 .edit-map-btn.is-primary {
   border-color: #ff385c;
   color: #fff;
@@ -7334,6 +7338,14 @@ html.dark-mode .edit-cancel-link:hover {
 }
 .edit-map-draggable-pin:active {
   cursor: grabbing;
+}
+.new-listing-page .edit-location-map {
+  height: 280px;
+}
+@media (max-width: 640px) {
+  .new-listing-page .edit-location-map {
+    height: 230px;
+  }
 }
 .show-owner-contacts {
   display: flex;

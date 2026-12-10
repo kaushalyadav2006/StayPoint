@@ -129,11 +129,13 @@
         <a href="/listings/new" class="sp-btn-accent">Add Listing</a>
         <form class="sp-mode-switch-form" action="/profile/switch-mode" method="POST">
           <input type="hidden" name="mode" value="guest">
+          <input type="hidden" name="returnTo" value="/profile">
           <button type="submit" class="sp-btn-subtle">Switch to Guest</button>
         </form>
       <% } else if (canHost) { %>
         <form class="sp-mode-switch-form" action="/profile/switch-mode" method="POST">
           <input type="hidden" name="mode" value="host">
+          <input type="hidden" name="returnTo" value="/profile">
           <button type="submit" class="sp-btn-accent">Switch to Host</button>
         </form>
       <% } else { %>
@@ -360,6 +362,7 @@
             <div class="sp-block-links">
               <form action="/profile/switch-mode" method="POST">
                 <input type="hidden" name="mode" value="host">
+                <input type="hidden" name="returnTo" value="/profile">
                 <button type="submit" class="sp-link-btn sp-accent-text">Switch to Host</button>
               </form>
             </div>

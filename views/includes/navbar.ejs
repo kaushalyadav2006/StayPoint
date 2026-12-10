@@ -63,6 +63,7 @@
                 <li>
                   <form action="/profile/switch-mode" method="POST" class="account-mode-switch-form">
                     <input type="hidden" name="mode" value="<%= activeAccountMode === 'host' ? 'guest' : 'host' %>">
+                    <input type="hidden" name="returnTo" value="/listings">
                     <button class="dropdown-item" type="submit">
                       <i class="fa-solid <%= activeAccountMode === 'host' ? 'fa-suitcase-rolling' : 'fa-house-chimney-window' %>" aria-hidden="true"></i>
                       <span>

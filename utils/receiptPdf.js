@@ -5,6 +5,7 @@ const {
   formatUtcDisplayDate,
   formatBookingRef,
 } = require("./bookingPricing.js");
+const getListingMapUrl = require("./listingMapUrl.js");
 
 function formatInr(amount) {
   return `Rs. ${Number(amount || 0).toLocaleString("en-IN")}`;
@@ -32,6 +33,7 @@ function generatePaymentReceiptPdf(booking) {
     const locationText = [listing.location, listing.country]
       .filter(Boolean)
       .join(", ") || "StayPoint Property";
+    const mapUrl = getListingMapUrl(listing);
 
     // Top brand header
     doc
@@ -152,6 +154,24 @@ function generatePaymentReceiptPdf(booking) {
         .font("Helvetica-Bold")
         .fontSize(10)
         .text(String(value), 205, y, { width: 342 });
+      y += 20;
+    }
+
+    if (mapUrl) {
+      doc
+        .fillColor("#717171")
+        .font("Helvetica")
+        .fontSize(10)
+        .text("Map location", 48, y, { width: 150 });
+      doc
+        .fillColor("#1769AA")
+        .font("Helvetica-Bold")
+        .fontSize(10)
+        .text("Open listing location in Google Maps", 205, y, {
+          width: 342,
+          link: mapUrl,
+          underline: true,
+        });
       y += 20;
     }
 

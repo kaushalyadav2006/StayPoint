@@ -636,9 +636,14 @@ module.exports.switchAccountMode = (req, res) => {
       ? "Switched to Host mode."
       : "Switched to Guest mode.",
   );
-  return res.redirect(
-    requestedMode === "host" ? "/profile/listings" : "/listings",
-  );
+  const returnTo = String(req.body?.returnTo || "");
+  const redirectTarget =
+    returnTo === "/profile" || returnTo === "/listings"
+      ? returnTo
+      : requestedMode === "host"
+        ? "/profile/listings"
+        : "/listings";
+  return res.redirect(redirectTarget);
 };
 
 module.exports.updateSettingsEmail = async (req, res, next) => {

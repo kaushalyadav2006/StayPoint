@@ -7,6 +7,7 @@ const {
   formatBookingRef,
 } = require("./bookingPricing.js");
 const { generatePaymentReceiptPdf } = require("./receiptPdf.js");
+const getListingMapUrl = require("./listingMapUrl.js");
 
 let cachedTransporter = null;
 
@@ -68,6 +69,7 @@ function renderEmailLayout({
   intro,
   listingName,
   propertyLocation,
+  mapUrl = null,
   metaRows = [],
   summaryRows = [],
   footerNote = "",
@@ -102,6 +104,7 @@ function renderEmailLayout({
       <div style="padding: 16px; border: 1px solid #eeeeee; border-radius: 10px; background: #faf7f5; margin-bottom: 18px;">
         <p style="margin: 0 0 6px; font-size: 15px; font-weight: 700; color: #222222;">${escapeHtml(listingName)}</p>
         <p style="margin: 0 0 10px; font-size: 13px; color: #717171;">${escapeHtml(propertyLocation)}</p>
+        ${mapUrl ? `<p style="margin: 0 0 10px; font-size: 13px;"><a href="${escapeHtml(mapUrl)}" style="color: #1769AA; font-weight: 700;">Open listing location in Google Maps</a></p>` : ""}
         <table style="width: 100%; border-collapse: collapse; font-size: 13px;">${metaHtml}</table>
       </div>
 
@@ -140,6 +143,7 @@ async function deliverMail({
 
 function buildBookingConfirmationEmailContent(booking) {
   const listing = booking.listing || {};
+  const mapUrl = getListingMapUrl(listing);
   const { nights, subtotal, gstAmount, totalAmount } =
     computeBookingBreakdown(booking);
   const bookingIdStr = String(booking._id);
@@ -166,6 +170,7 @@ function buildBookingConfirmationEmailContent(booking) {
     "",
     `Listing: ${listingName}`,
     `Location: ${propertyLocation}`,
+    ...(mapUrl ? [`Map: ${mapUrl}`] : []),
     `Booking ID: ${bookingIdStr}`,
     `Check-in: ${checkInLabel}`,
     `Check-out: ${checkOutLabel}`,
@@ -190,6 +195,7 @@ function buildBookingConfirmationEmailContent(booking) {
       : `Hi ${guestName}, thank you for booking with StayPoint. Your payment receipt is attached.`,
     listingName,
     propertyLocation,
+    mapUrl,
     metaRows: [
       ["Booking ID", bookingIdStr],
       ["Check-in", checkInLabel],
@@ -218,6 +224,7 @@ function buildBookingConfirmationEmailContent(booking) {
 
 function buildHostNewBookingEmailContent(booking) {
   const listing = booking.listing || {};
+  const mapUrl = getListingMapUrl(listing);
   const { nights, totalAmount } = computeBookingBreakdown(booking);
   const bookingIdStr = String(booking._id);
   const bookingRef = formatBookingRef(bookingIdStr);
@@ -242,6 +249,7 @@ function buildHostNewBookingEmailContent(booking) {
     "",
     `Listing: ${listingName}`,
     `Location: ${propertyLocation}`,
+    ...(mapUrl ? [`Map: ${mapUrl}`] : []),
     `Booking ID: ${bookingIdStr}`,
     `Guest: ${guestName} (${booking.guestEmail || "-"}, ${booking.guestPhone || "-"})`,
     `Check-in: ${checkInLabel}`,
@@ -261,6 +269,7 @@ function buildHostNewBookingEmailContent(booking) {
       : `Hi ${hostName}, ${guestName} completed Razorpay payment and sent a booking request for your property.`,
     listingName,
     propertyLocation,
+    mapUrl,
     metaRows: [
       ["Booking ID", bookingIdStr],
       ["Guest", guestName],
@@ -287,6 +296,7 @@ function buildHostNewBookingEmailContent(booking) {
 
 function buildBookingStatusUpdateEmailContent(booking, eventType) {
   const listing = booking.listing || {};
+  const mapUrl = getListingMapUrl(listing);
   const { nights } = computeBookingBreakdown(booking);
   const { totalPaid, cancellationFee, refundAmount } = computeRefundDetails(booking);
   const bookingIdStr = String(booking._id);
@@ -376,6 +386,7 @@ function buildBookingStatusUpdateEmailContent(booking, eventType) {
     "",
     `Listing: ${listingName}`,
     `Location: ${propertyLocation}`,
+    ...(mapUrl ? [`Map: ${mapUrl}`] : []),
     `Booking ID: ${bookingIdStr}`,
     `Check-in: ${checkInLabel}`,
     `Check-out: ${checkOutLabel}`,
@@ -398,6 +409,7 @@ function buildBookingStatusUpdateEmailContent(booking, eventType) {
     intro,
     listingName,
     propertyLocation,
+    mapUrl,
     metaRows,
     summaryRows,
     footerNote: isRefunded

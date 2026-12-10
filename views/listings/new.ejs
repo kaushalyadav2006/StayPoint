@@ -321,6 +321,58 @@
           ></div>
         </div>
 
+        <div class="new-form-section" id="step-map">
+          <div class="edit-map-toolbar edit-map-header-row">
+            <div class="new-form-section-title edit-map-section-title">
+              <span>04</span>
+              <div>
+                <strong>Pin the exact location</strong>
+                <small>Search for your area, then click or drag the pin to the property.</small>
+              </div>
+            </div>
+            <span id="mapCoordsDisplay" class="edit-map-coords-pill">
+              Lat 20.59370, Lng 78.96290
+            </span>
+          </div>
+
+          <div class="edit-map-controls mb-2">
+            <button type="button" id="geocodeAddressBtn" class="edit-map-btn is-primary">
+              <i class="fa-solid fa-magnifying-glass-location" aria-hidden="true"></i>
+              Find entered location
+            </button>
+            <button type="button" id="useCurrentLocationBtn" class="edit-map-btn">
+              <i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i>
+              Use my current location
+            </button>
+            <button type="button" id="reverseGeocodePinBtn" class="edit-map-btn">
+              <i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i>
+              Use address from pin
+            </button>
+            <button type="button" id="resetMapPinBtn" class="edit-map-btn">
+              <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+              Reset map
+            </button>
+          </div>
+
+          <div
+            id="editLocationMap"
+            class="edit-location-map"
+            data-lng="78.9629"
+            data-lat="20.5937"
+            data-zoom="4"
+            data-map-token="<%= typeof mapToken !== 'undefined' && mapToken ? mapToken : '' %>"
+            role="application"
+            aria-label="Map to pin your listing's exact location"
+          ></div>
+          <div id="mapPickerStatus" class="edit-map-status" aria-live="polite">
+            Enter a location above, then find it on the map and fine-tune the pin.
+          </div>
+
+          <input id="listingLng" type="hidden" name="listing[longitude]" value="78.9629" />
+          <input id="listingLat" type="hidden" name="listing[latitude]" value="20.5937" />
+          <input id="coordsPinnedInput" type="hidden" name="listing[coordsPinned]" value="false" />
+        </div>
+
         <div class="new-form-submit-row">
           <p>
             <i class="fa-solid fa-shield-heart" aria-hidden="true"></i> You can

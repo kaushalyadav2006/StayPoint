@@ -15,6 +15,7 @@ const {
   computeGuestCancellationDetails,
   computeRefundDetails,
 } = require("../utils/bookingPricing.js");
+const getListingMapUrl = require("../utils/listingMapUrl.js");
 const razorpayService = require("../utils/razorpay.js");
 const { generatePaymentReceiptPdf } = require("../utils/receiptPdf.js");
 const mailerService = require("../utils/mailer.js");
@@ -227,9 +228,19 @@ async function run() {
     title: "Smoke Villa",
     location: "Goa",
     country: "India",
+    geometry: { type: "Point", coordinates: [73.8278, 15.4909] },
     price: 1000,
     owner: { username: "host_demo", email: "host@example.com" },
   };
+  assert.strictEqual(
+    getListingMapUrl(listingMock),
+    "https://www.google.com/maps/search/?api=1&query=15.4909%2C73.8278",
+  );
+  assert.strictEqual(
+    getListingMapUrl({ location: "Goa", country: "India" }),
+    "https://www.google.com/maps/search/?api=1&query=Goa%2C%20India",
+  );
+  assert.strictEqual(getListingMapUrl({}), null);
   const paidPdf = await generatePaymentReceiptPdf({
     _id: sampleBooking._id,
     listing: listingMock,

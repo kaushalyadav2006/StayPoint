@@ -85,6 +85,7 @@
   const coordsDisplay = document.getElementById("mapCoordsDisplay");
   const pickerStatus = document.getElementById("mapPickerStatus");
   const findOnMapBtn = document.getElementById("geocodeAddressBtn");
+  const useCurrentLocationBtn = document.getElementById("useCurrentLocationBtn");
   const fillFromPinBtn = document.getElementById("reverseGeocodePinBtn");
   const resetPinBtn = document.getElementById("resetMapPinBtn");
   const locationInput = document.getElementById("location");
@@ -93,8 +94,12 @@
   const mapToken = (mapContainer.dataset.mapToken || "").trim();
   const parsedInitialLng = Number(mapContainer.dataset.lng);
   const parsedInitialLat = Number(mapContainer.dataset.lat);
+  const parsedInitialZoom = Number(mapContainer.dataset.zoom);
   const initialLng = Number.isFinite(parsedInitialLng) ? parsedInitialLng : 77.209;
   const initialLat = Number.isFinite(parsedInitialLat) ? parsedInitialLat : 28.6139;
+  const initialZoom = Number.isFinite(parsedInitialZoom)
+    ? Math.min(20, Math.max(1, parsedInitialZoom))
+    : 11;
 
   function setStatus(message, isError = false) {
     if (!pickerStatus) return;
@@ -132,7 +137,7 @@
     container: mapContainer,
     style: "mapbox://styles/mapbox/streets-v12",
     center: [initialLng, initialLat],
-    zoom: 11,
+    zoom: initialZoom,
   });
   map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "top-right");
 
@@ -227,6 +232,44 @@
     });
   }
 
+  if (useCurrentLocationBtn) {
+    useCurrentLocationBtn.addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        setStatus("Your browser does not support current location. Move the pin manually.", true);
+        return;
+      }
+
+      useCurrentLocationBtn.disabled = true;
+      setStatus("Getting your current location...");
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => {
+          useCurrentLocationBtn.disabled = false;
+          if (!Number.isFinite(coords.longitude) || !Number.isFinite(coords.latitude)) {
+            setStatus("Your browser returned an invalid location. Move the pin manually.", true);
+            return;
+          }
+
+          movePin(coords.longitude, coords.latitude, { markPinned: true, fly: true });
+          setStatus("Current location found. Looking up the address...");
+          fillFromPinBtn?.click();
+        },
+        (error) => {
+          useCurrentLocationBtn.disabled = false;
+          const message =
+            error.code === error.PERMISSION_DENIED
+              ? "Location access was denied. Allow it in your browser settings and try again."
+              : error.code === error.POSITION_UNAVAILABLE
+                ? "Your current location is unavailable. Move the pin manually or try again."
+                : error.code === error.TIMEOUT
+                  ? "Finding your location timed out. Try again or move the pin manually."
+                  : "Unable to get your current location. Move the pin manually.";
+          setStatus(message, true);
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+      );
+    });
+  }
+
   if (fillFromPinBtn) {
     fillFromPinBtn.addEventListener("click", async () => {
       const { lng, lat } = marker.getLngLat();
@@ -267,8 +310,13 @@
 
   if (resetPinBtn) {
     resetPinBtn.addEventListener("click", () => {
-      movePin(initialLng, initialLat, { markPinned: false, fly: true });
-      setStatus("Pin reset to saved listing coordinates.");
+      movePin(initialLng, initialLat, { markPinned: false });
+      map.flyTo({
+        center: [initialLng, initialLat],
+        zoom: initialZoom,
+        essential: true,
+      });
+      setStatus("Pin reset. Choose the listing location on the map.");
     });
   }
 
