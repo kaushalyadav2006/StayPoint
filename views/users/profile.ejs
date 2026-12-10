@@ -1051,7 +1051,10 @@
     aria-labelledby="editProfileDialogTitle"
   >
     <div class="sp-dialog-header">
-      <h1 id="editProfileDialogTitle">Edit profile</h1>
+      <div>
+        <h1 id="editProfileDialogTitle">Edit profile</h1>
+        <p class="sp-dialog-description">Update your username and bio here. Change your email in Account settings.</p>
+      </div>
       <button
         type="button"
         id="closeEditProfileDialogBtn"
@@ -1081,23 +1084,6 @@
           required
         >
         <div class="invalid-feedback">Please enter a username between 2 and 40 characters.</div>
-      </div>
-
-      <div class="sp-dialog-field">
-        <label for="editProfileEmail" class="form-label">Email address <span aria-hidden="true">*</span></label>
-        <input
-          type="email"
-          id="editProfileEmail"
-          name="email"
-          class="form-control"
-          value="<%= currUser.email %>"
-          autocomplete="email"
-          autocorrect="off"
-          autocapitalize="none"
-          spellcheck="false"
-          required
-        >
-        <div class="invalid-feedback">Please enter a valid email address.</div>
       </div>
 
       <div class="sp-dialog-field">

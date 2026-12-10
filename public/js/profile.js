@@ -359,7 +359,6 @@
 
     const form = dialog.querySelector(".sp-edit-profile-form");
     const usernameInput = document.getElementById("editProfileUsername");
-    const emailInput = document.getElementById("editProfileEmail");
     const bioInput = document.getElementById("editProfileBio");
     const bioCountEl = document.getElementById("editProfileBioCount");
     const openBtn = document.getElementById("openEditProfileBtn");
@@ -387,16 +386,6 @@
       return setFieldValidity(usernameInput, "");
     };
 
-    const validateEmail = () => {
-      if (!emailInput) return true;
-      const val = emailInput.value.trim();
-      if (!val) return setFieldValidity(emailInput, "Please enter an email address.");
-      if (!EMAIL_PATTERN.test(val)) {
-        return setFieldValidity(emailInput, "Please enter a valid email address.");
-      }
-      return setFieldValidity(emailInput, "");
-    };
-
     const validateBio = () => {
       if (!bioInput) return true;
       if (bioInput.value.length > 240) {
@@ -407,7 +396,7 @@
 
     const resetValidation = () => {
       form?.classList.remove("was-validated");
-      [usernameInput, emailInput, bioInput].forEach((input) => {
+      [usernameInput, bioInput].forEach((input) => {
         if (!input) return;
         if (typeof input.setCustomValidity === "function") {
           input.setCustomValidity("");
@@ -459,13 +448,6 @@
       }
     });
 
-    emailInput?.addEventListener("blur", validateEmail);
-    emailInput?.addEventListener("input", () => {
-      if (emailInput.classList.contains("is-invalid") || form?.classList.contains("was-validated")) {
-        validateEmail();
-      }
-    });
-
     bioInput?.addEventListener("input", () => {
       updateBioCounter();
       if (bioInput.classList.contains("is-invalid") || form?.classList.contains("was-validated")) {
@@ -476,11 +458,9 @@
 
     form?.addEventListener("submit", (event) => {
       const okUsername = validateUsername();
-      const okEmail = validateEmail();
       const okBio = validateBio();
       const valid =
         okUsername &&
-        okEmail &&
         okBio &&
         (typeof form.checkValidity === "function" ? form.checkValidity() : true);
 
@@ -490,7 +470,6 @@
         form.classList.add("was-validated");
         const firstInvalid =
           (!okUsername && usernameInput) ||
-          (!okEmail && emailInput) ||
           (!okBio && bioInput) ||
           form.querySelector(":invalid");
         firstInvalid?.focus?.();
@@ -498,7 +477,6 @@
       }
 
       if (usernameInput) usernameInput.value = usernameInput.value.trim();
-      if (emailInput) emailInput.value = emailInput.value.trim();
       if (bioInput) bioInput.value = bioInput.value.trim();
     });
   }

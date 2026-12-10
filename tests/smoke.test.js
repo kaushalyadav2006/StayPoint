@@ -10,6 +10,7 @@ if (!process.env.MAP_TOKEN) {
 }
 
 const Booking = require("../models/booking.js");
+const User = require("../models/user.js");
 const {
   computeBookingBreakdown,
   computeGuestCancellationDetails,
@@ -26,6 +27,7 @@ const {
 const userRouter = require("../routes/user.js");
 const listingRouter = require("../routes/listing.js");
 const bookingController = require("../controllers/bookings.js");
+const userController = require("../controllers/user.js");
 
 async function run() {
   // 0. Host/Guest mode switching is UI state, not a role change
@@ -389,6 +391,44 @@ async function run() {
   assert(userRoutes.includes("POST /forgot/request-otp"));
   assert(userRoutes.includes("POST /forgot/verify-otp"));
   assert(!userRoutes.includes("POST /forgot/password"));
+
+  const originalFindOne = User.findOne;
+  let profileUpdateQuery;
+  const profileUser = {
+    _id: new mongoose.Types.ObjectId(),
+    username: "old-name",
+    email: "existing@example.com",
+    bio: "",
+    save: async () => {},
+  };
+  let profileRedirect;
+  try {
+    User.findOne = (query) => {
+      profileUpdateQuery = query;
+      return { select: async () => null };
+    };
+    await userController.updateProfile(
+      {
+        body: {
+          username: "new-name",
+          email: "another-account@example.com",
+          bio: "Updated bio",
+        },
+        user: profileUser,
+        flash: () => {},
+        login: (_user, callback) => callback(null),
+      },
+      { redirect: (url) => { profileRedirect = url; } },
+      (err) => { throw err; },
+    );
+  } finally {
+    User.findOne = originalFindOne;
+  }
+  assert.strictEqual(profileRedirect, "/profile");
+  assert.strictEqual(profileUser.username, "new-name");
+  assert.strictEqual(profileUser.bio, "Updated bio");
+  assert.strictEqual(profileUser.email, "existing@example.com");
+  assert.strictEqual(profileUpdateQuery.email, undefined);
 
   const listingRoutes = listingRouter.stack
     .filter((l) => l.route)

@@ -601,9 +601,8 @@ module.exports.renderProfile = async (req, res) => {
 };
 
 module.exports.updateProfile = async (req, res, next) => {
-  const { username, email, bio } = req.body || {};
+  const { username, bio } = req.body || {};
   const cleanUsername = String(username || "").trim();
-  const cleanEmail = String(email || "").trim().toLowerCase();
   const cleanBio = String(bio ?? "")
     .replace(/\r\n/g, "\n")
     .trim();
@@ -613,34 +612,15 @@ module.exports.updateProfile = async (req, res, next) => {
     return res.redirect("/profile");
   }
 
-  if (!EMAIL_REGEX.test(cleanEmail)) {
-    req.flash(
-      "error",
-      "Please enter a valid email address (e.g. name@example.com).",
-    );
-    return res.redirect("/profile");
-  }
-
   if (cleanBio.length > 240) {
     req.flash("error", "Bio must be 240 characters or fewer.");
     return res.redirect("/profile");
   }
 
-  const [duplicateEmail, duplicateUsername] = await Promise.all([
-    User.findOne({
-      _id: { $ne: req.user._id },
-      email: new RegExp(`^${escapeRegex(cleanEmail)}$`, "i"),
-    }).select("_id"),
-    User.findOne({
-      _id: { $ne: req.user._id },
-      username: new RegExp(`^${escapeRegex(cleanUsername)}$`, "i"),
-    }).select("_id"),
-  ]);
-
-  if (duplicateEmail) {
-    req.flash("error", "That email address is already registered to another account.");
-    return res.redirect("/profile");
-  }
+  const duplicateUsername = await User.findOne({
+    _id: { $ne: req.user._id },
+    username: new RegExp(`^${escapeRegex(cleanUsername)}$`, "i"),
+  }).select("_id");
 
   if (duplicateUsername) {
     req.flash("error", "That username is already taken. Please choose another.");
@@ -648,7 +628,6 @@ module.exports.updateProfile = async (req, res, next) => {
   }
 
   req.user.username = cleanUsername;
-  req.user.email = cleanEmail;
   req.user.bio = cleanBio;
   await req.user.save();
 
