@@ -4617,6 +4617,99 @@ html.dark-mode .role-choice legend {
   border-color: #ff8e9b;
   background: #493137;
 }
+.signup-shell .auth-card-wrap {
+  padding: 1.35rem 1.55rem;
+}
+.signup-shell .auth-card {
+  max-width: 430px;
+}
+.signup-shell .auth-card-heading {
+  margin-bottom: 0.9rem;
+}
+.signup-shell .auth-card-heading h2 {
+  font-size: 1.4rem;
+}
+.signup-shell .auth-card-heading p {
+  font-size: 0.78rem;
+}
+.signup-shell .auth-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem 0.8rem;
+}
+.signup-shell .auth-field {
+  min-width: 0;
+}
+.signup-shell .auth-field label {
+  margin-bottom: 0.3rem;
+  font-size: 0.72rem;
+}
+.signup-shell .auth-input-wrap {
+  min-height: 40px;
+}
+.signup-shell .auth-input-wrap > i {
+  margin-left: 0.7rem;
+}
+.signup-shell .auth-input-wrap input {
+  padding: 0.52rem 0.6rem;
+  font-size: 0.81rem;
+}
+.signup-shell .auth-field .invalid-feedback {
+  font-size: 0.66rem;
+  line-height: 1.35;
+}
+.signup-shell .role-choice {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin: 0.05rem 0 0;
+}
+.signup-shell .role-choice legend {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+  font-size: 0.66rem;
+}
+.signup-shell .role-choice label span {
+  min-height: 62px;
+  padding: 0.52rem 0.62rem;
+  border-radius: 0.75rem;
+}
+.signup-shell .role-choice label strong {
+  font-size: 0.67rem;
+}
+.signup-shell .role-choice label small {
+  font-size: 0.57rem;
+}
+.signup-shell .auth-submit {
+  grid-column: 1 / -1;
+  min-height: 42px;
+  margin-top: 0;
+}
+.signup-shell .auth-divider {
+  margin: 0.95rem 0 0.65rem;
+}
+.signup-shell .auth-privacy {
+  margin-top: 0.9rem;
+}
+@media (max-width: 560px) {
+  .signup-shell .auth-card-wrap {
+    padding: 1.15rem 0.9rem;
+  }
+  .signup-shell .auth-form {
+    grid-template-columns: 1fr;
+    gap: 0.7rem;
+  }
+  .signup-shell .role-choice label span {
+    min-height: 68px;
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 0.12rem;
+    text-align: center;
+  }
+  .signup-shell .role-choice label span i {
+    grid-row: auto;
+  }
+}
 .profile-identity-card {
   position: relative;
   overflow: hidden;
