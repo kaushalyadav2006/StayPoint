@@ -1139,6 +1139,42 @@
       </form>
     </dialog>
   <% } %>
+
+  <dialog
+    id="profileCropDialog"
+    class="sp-dialog profile-crop-dialog"
+    aria-labelledby="profileCropTitle"
+  >
+    <div class="sp-dialog-header">
+      <div>
+        <h1 id="profileCropTitle">Crop profile photo</h1>
+        <p class="sp-dialog-description">Drag to adjust the photo, then choose the part to keep.</p>
+      </div>
+      <button
+        type="button"
+        id="closeProfileCropDialog"
+        class="sp-dialog-close"
+        aria-label="Close crop dialog"
+      >
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="profile-crop-content">
+      <div id="profileCropStage" class="profile-crop-stage" tabindex="0" role="group" aria-label="Crop position. Drag the photo or use arrow keys to adjust.">
+        <img id="profileCropImage" class="profile-crop-image" alt="Profile photo crop preview" draggable="false">
+      </div>
+      <div id="profileCropControls" class="profile-crop-controls">
+        <label for="profileCropZoom">Zoom</label>
+        <input id="profileCropZoom" type="range" min="1" max="3" step="0.01" value="1">
+        <p>Use arrow keys or drag the photo to reposition it.</p>
+      </div>
+      <p id="profileCropError" class="profile-crop-error" role="alert" hidden></p>
+      <div class="profile-crop-actions">
+        <button type="button" id="cancelProfileCrop" class="sp-btn-outline">Cancel</button>
+        <button type="button" id="applyProfileCrop" class="sp-btn-accent">Use photo</button>
+      </div>
+    </div>
+  </dialog>
 </main>
 
 <script src="/js/profilePicture.js"></script>

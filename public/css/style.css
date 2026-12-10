@@ -12113,6 +12113,85 @@ html.dark-mode .profile-avatar-menu-danger:focus-visible {
   background: #492a33;
 }
 
+dialog.profile-crop-dialog {
+  width: min(440px, calc(100vw - 2rem));
+}
+.profile-crop-content {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.15rem 1.25rem 1.25rem;
+}
+.profile-crop-stage {
+  position: relative;
+  width: min(320px, 100%);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--sp-border);
+  border-radius: 50%;
+  background: #211d1d;
+  cursor: grab;
+  touch-action: none;
+}
+.profile-crop-stage.is-dragging {
+  cursor: grabbing;
+}
+.profile-crop-stage:focus-visible {
+  outline: 3px solid var(--sp-accent);
+  outline-offset: 3px;
+}
+.profile-crop-stage[hidden],
+.profile-crop-controls[hidden],
+.profile-crop-error[hidden] {
+  display: none;
+}
+.profile-crop-image {
+  position: absolute;
+  display: block;
+  max-width: none;
+  user-select: none;
+  pointer-events: none;
+}
+.profile-crop-controls {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--sp-text);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.profile-crop-controls input {
+  width: 100%;
+  accent-color: var(--sp-accent);
+}
+.profile-crop-controls p {
+  margin: 0;
+  color: var(--sp-text-muted);
+  font-size: 0.7rem;
+  font-weight: 400;
+}
+.profile-crop-error {
+  margin: 0;
+  color: #b4233c;
+  font-size: 0.78rem;
+}
+.profile-crop-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  padding-top: 0.3rem;
+}
+.profile-crop-actions button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+html.dark-mode .profile-crop-stage {
+  border-color: #4a4140;
+  background: #100e0e;
+}
+html.dark-mode .profile-crop-error {
+  color: #ff9daf;
+}
+
 /* Consistent Plus Jakarta Sans typography across every page and component */
 body,
 h1,
