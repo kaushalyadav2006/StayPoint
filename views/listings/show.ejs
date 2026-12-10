@@ -8,10 +8,14 @@
 <% const gstAmount = Math.round(basePrice * 0.18); %>
 <% const totalPrice = basePrice + gstAmount; %>
 <% const galleryImages = listing.images?.length ? listing.images : (listing.image?.url ? [listing.image] : []); %>
+<% const reviews = Array.isArray(listing.reviews) ? listing.reviews : []; %>
+<% const ratedReviews = reviews.filter((review) => Number.isFinite(Number(review.rating)) && Number(review.rating) >= 1 && Number(review.rating) <= 5); %>
+<% const averageRating = ratedReviews.length ? (ratedReviews.reduce((sum, review) => sum + Number(review.rating), 0) / ratedReviews.length).toFixed(1) : null; %>
 <% const today = new Date().toISOString().split('T')[0]; %>
 <% const isBookable = Number.isFinite(basePrice) && basePrice > 0; %>
 <% const ownerId = listing.owner?._id || listing.owner; %>
 <% const isOwner = Boolean(currUser && ownerId && ownerId.equals(currUser._id)); %>
+<% const roomsCount = Math.max(1, Number(typeof totalRooms !== 'undefined' ? totalRooms : listing.totalRooms) || 1); %>
 
 <main class="listing-show-page">
   <div class="show-breadcrumb">
@@ -19,7 +23,7 @@
     <nav class="show-jump-links" aria-label="Property sections">
       <a href="#overview"><i class="fa-solid fa-house"></i> Details</a>
       <a href="#location"><i class="fa-solid fa-location-dot"></i> Map</a>
-      <a href="#reviews"><i class="fa-solid fa-star"></i> Reviews (<%= listing.reviews.length %>)</a>
+      <a href="#reviews"><i class="fa-solid fa-star"></i> Reviews (<%= reviews.length %>)</a>
       <a href="#booking"><i class="fa-solid fa-calendar-check"></i> Book</a>
     </nav>
   </div>
@@ -31,10 +35,12 @@
       <div class="show-meta">
         <span><i class="fa-solid fa-location-dot"></i> <%= listing.location %>, <%= listing.country %></span>
         <% if (listing.category) { %><span class="show-category"><%= listing.category %></span><% } %>
-        <a href="#reviews" class="show-meta-reviews"><i class="fa-solid fa-star"></i> <%= listing.reviews.length %> <%= listing.reviews.length === 1 ? 'review' : 'reviews' %></a>
+        <a href="#reviews" class="show-meta-reviews">
+          <% if (averageRating) { %><i class="fa-solid fa-star"></i> <%= averageRating %> &middot; <% } %>
+          <%= reviews.length ? `${reviews.length} ${reviews.length === 1 ? 'review' : 'reviews'}` : 'No reviews yet' %>
+        </a>
       </div>
     </div>
-    <div class="show-heading-mark"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>Curated by StayPoint</span></div>
   </header>
 
   <div class="show-layout">
@@ -43,7 +49,9 @@
         <div class="show-gallery">
           <img id="showMainImage" src="<%= galleryImages[0]?.url || '' %>" class="show-main-image" alt="<%= listing.title %>" />
           <div class="show-image-shade"></div>
-          <span class="show-image-badge"><i class="fa-solid fa-heart"></i> Guest favourite</span>
+          <% if (galleryImages.length) { %>
+            <span class="show-image-badge"><i class="fa-regular fa-images" aria-hidden="true"></i> <%= galleryImages.length %> <%= galleryImages.length === 1 ? 'photo' : 'photos' %></span>
+          <% } %>
           <button class="favorite-btn show-favorite-btn" type="button" aria-label="Save <%= listing.title %>" data-listing-id="<%= listing._id %>"><i class="fa-regular fa-heart"></i></button>
           <button class="show-share-btn" type="button" aria-label="Share this stay" data-title="<%= listing.title %>"><i class="fa-solid fa-arrow-up-from-bracket"></i></button>
           <% if (galleryImages.length > 1) { %>
@@ -66,16 +74,7 @@
             </div>
             <div>
               <span>Hosted by</span><strong><%= listing.owner?.username || "StayPoint host" %></strong>
-              <% if (listing.hostEmail || listing.hostPhone) { %>
-                <div class="show-owner-contacts">
-                  <% if (listing.hostPhone) { %>
-                    <a href="tel:<%= listing.hostPhone %>" class="show-owner-contact-pill"><i class="fa-solid fa-phone" aria-hidden="true"></i> <%= listing.hostPhone %></a>
-                  <% } %>
-                  <% if (listing.hostEmail) { %>
-                    <a href="mailto:<%= listing.hostEmail %>" class="show-owner-contact-pill"><i class="fa-regular fa-envelope" aria-hidden="true"></i> <%= listing.hostEmail %></a>
-                  <% } %>
-                </div>
-              <% } %>
+              <small class="show-host-contact-note"><i class="fa-solid fa-lock" aria-hidden="true"></i> Contact details are shared after booking confirmation.</small>
             </div>
           </div>
 
@@ -85,9 +84,9 @@
           </div>
 
           <div class="show-highlights">
-            <div><i class="fa-solid fa-location-dot"></i><span><strong>Great location</strong><small>Explore the surrounding area</small></span></div>
-            <div><i class="fa-solid fa-shield-heart"></i><span><strong>StayPoint quality</strong><small>A stay selected for you</small></span></div>
-            <div><i class="fa-solid fa-map"></i><span><strong>Local experience</strong><small>Find your next memory here</small></span></div>
+            <div><i class="fa-solid fa-bed"></i><span><strong><%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %></strong><small>Total rooms listed for this stay</small></span></div>
+            <div><i class="fa-solid fa-bolt"></i><span><strong>Automatic confirmation</strong><small>Confirmed after payment when rooms are available</small></span></div>
+            <div><i class="fa-solid fa-rotate-left"></i><span><strong>Full refund if unavailable</strong><small>If rooms are no longer available after payment</small></span></div>
           </div>
         </div>
       </article>
@@ -107,7 +106,6 @@
 
     <aside class="show-side-panel show-right-column" id="booking">
       <div class="price-panel show-booking-card">
-        <% const roomsCount = Math.max(1, Number(typeof totalRooms !== 'undefined' ? totalRooms : listing.totalRooms) || 1); %>
         <div class="price-panel-top">
           <span><i class="fa-solid fa-tag" aria-hidden="true"></i> StayPoint booking</span>
           <span class="show-rate-meta"><%= listing.category || "Stay" %><% if (roomsCount > 1) { %> &middot; <%= roomsCount %> rooms<% } else { %> &middot; <%= listing.country %><% } %></span>
@@ -133,15 +131,15 @@
             </div>
             <a href="/host/bookings" class="show-secondary-link">View guest bookings <i class="fa-solid fa-arrow-right"></i></a>
           </div>
-        <% } else if (!currUser) { %>
-          <p class="price-tax-note"><i class="fa-solid fa-circle-check"></i> GST is included in the displayed total</p>
-          <a href="/listings/<%= listing._id %>/book" class="show-primary-btn booking-cta">Log in to book <i class="fa-solid fa-arrow-right"></i></a>
-          <div class="price-panel-note"><i class="fa-solid fa-lock"></i> Sign in to pick dates and send a booking request.</div>
         <% } else if (!isBookable) { %>
           <div class="show-booking-notice" role="status">
             <i class="fa-solid fa-circle-info"></i>
             <div><strong>Rate unavailable</strong><small>Bookings are paused until the host sets a valid nightly price.</small></div>
           </div>
+        <% } else if (!currUser) { %>
+          <p class="price-tax-note"><i class="fa-solid fa-circle-check"></i> GST is included in the displayed total</p>
+          <a href="/listings/<%= listing._id %>/book" class="show-primary-btn booking-cta">Sign in to check dates <i class="fa-solid fa-arrow-right"></i></a>
+          <div class="price-panel-note"><i class="fa-solid fa-lock"></i> Sign in to select dates. Your booking is confirmed automatically after payment when rooms are available.</div>
         <% } else { %>
           <% if (typeof userListingBooking !== 'undefined' && userListingBooking) { %>
             <% const userBookingStatus = userListingBooking.status || 'pending'; %>
@@ -261,7 +259,7 @@
             </div>
 
             <div id="bookingPaymentAlert" class="booking-payment-alert" role="alert" hidden></div>
-            <button class="booking-submit-btn show-inline-submit" type="submit">Pay &amp; request to book <i class="fa-solid fa-lock" aria-hidden="true"></i></button>
+            <button class="booking-submit-btn show-inline-submit" type="submit">Pay &amp; confirm booking <i class="fa-solid fa-lock" aria-hidden="true"></i></button>
           </form>
           <div class="show-card-footer">
             <span><i class="fa-solid fa-lock" aria-hidden="true"></i> Details kept private</span>
@@ -273,7 +271,7 @@
       <section class="reviews-section show-sidebar-reviews" id="reviews">
         <div class="section-heading-row">
           <div><span class="section-kicker">Guestbook</span><h2>Guest reviews</h2></div>
-          <span class="review-count"><i class="fa-solid fa-star"></i> <%= listing.reviews.length %> <%= listing.reviews.length === 1 ? 'review' : 'reviews' %></span>
+          <span class="review-count"><i class="fa-solid fa-star"></i> <%= reviews.length %> <%= reviews.length === 1 ? 'review' : 'reviews' %></span>
         </div>
 
         <% if (currUser) { %>
@@ -297,9 +295,9 @@
           </div>
         <% } %>
 
-        <% if (listing.reviews.length > 0) { %>
+        <% if (reviews.length > 0) { %>
           <div class="reviews-grid">
-            <% for (let review of listing.reviews) { %>
+            <% for (let review of reviews) { %>
               <article class="review-card">
                 <div class="review-card-top">
                   <div class="review-avatar">
@@ -326,6 +324,12 @@
       </section>
     </aside>
   </div>
+  <% if (!isOwner && isBookable) { %>
+    <div class="mobile-booking-bar">
+      <span><strong>&#8377; <%= totalPrice.toLocaleString("en-IN") %></strong><small>/ night, incl. GST</small></span>
+      <a href="<%= currUser ? '#booking' : `/listings/${listing._id}/book` %>"><%= currUser ? 'Choose dates' : 'Sign in to book' %><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+    </div>
+  <% } %>
 </main>
 
 <script src="/js/map.js"></script>
