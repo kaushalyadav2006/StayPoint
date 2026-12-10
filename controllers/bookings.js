@@ -353,11 +353,22 @@ module.exports.renderHostBookings = async (req, res) => {
     ? [selectedListing._id]
     : listings.map((listing) => listing._id);
 
+  const requestedStatus = String(req.query?.status || "");
+  const statusFilter =
+    requestedStatus === "pending" || requestedStatus === "confirmed"
+      ? requestedStatus
+      : null;
+  const bookingQuery = {
+    listing: { $in: targetIds },
+    status: statusFilter === "pending"
+      ? { $in: ["pending", "requested"] }
+      : statusFilter === "confirmed"
+        ? "confirmed"
+        : { $ne: "awaiting_payment" },
+  };
+
   const bookings = targetIds.length
-    ? await Booking.find({
-        listing: { $in: targetIds },
-        status: { $ne: "awaiting_payment" },
-      })
+    ? await Booking.find(bookingQuery)
         .populate("listing")
         .populate("guest")
         .sort({ createdAt: -1 })
@@ -366,6 +377,7 @@ module.exports.renderHostBookings = async (req, res) => {
   res.render("users/host-bookings.ejs", {
     bookings,
     selectedListing,
+    statusFilter,
     hostListingsCount: listings.length,
   });
 };
@@ -380,11 +392,18 @@ function resolveHostBookingRedirect(req, booking) {
     return candidate;
   }
   if (candidate === "/host/bookings") return "/host/bookings";
-  if (
-    booking?.listing?._id &&
-    candidate === `/host/bookings?listing=${booking.listing._id}`
-  ) {
+  if (/^\/host\/bookings\?status=(pending|confirmed)$/.test(candidate)) {
     return candidate;
+  }
+  if (booking?.listing?._id) {
+    const listingTarget = `/host/bookings?listing=${booking.listing._id}`;
+    if (
+      candidate === listingTarget ||
+      candidate === `${listingTarget}&status=pending` ||
+      candidate === `${listingTarget}&status=confirmed`
+    ) {
+      return candidate;
+    }
   }
   const referrer = typeof req.get === "function" ? req.get("Referrer") || "" : "";
   if (referrer.includes("/profile/listings")) return "/profile/listings";

@@ -55,11 +55,24 @@
               <li class="profile-dropdown-header"><span class="profile-avatar profile-avatar-large"><% if (currUser.profilePicture?.url) { %><img src="<%= currUser.profilePicture.url %>" alt="<%= currUser.username %> profile picture"><% } else { %><%= (currUser.username || "S").slice(0, 1).toUpperCase() %><% } %></span><span><strong><%= currUser.username %></strong><small><%= currUser.email %></small></span></li>
               <li><hr class="dropdown-divider"></li>
               <li><a class="dropdown-item" href="/profile"><i class="fa-regular fa-id-card"></i><span><strong>My profile</strong><small>View your account details</small></span></a></li>
-              <% if (currUser && canGuest) { %><li><a class="dropdown-item" href="/listings/wishlist"><i class="fa-regular fa-heart"></i><span><strong>Wishlist</strong><small>Places you want to visit</small></span></a></li><% } %>
-              <% if (currUser && canHost) { %><li><a class="dropdown-item" href="/profile/listings"><i class="fa-solid fa-building-user"></i><span><strong>My listings</strong><small>Manage your properties</small></span></a></li><% } %>
-              <% if (currUser && canHost) { %><li><a class="dropdown-item" href="/listings/new"><i class="fa-solid fa-house-chimney-window"></i><span><strong>Share your home</strong><small>Create a new listing</small></span></a></li><% } %>
-              <% if (currUser && canGuest) { %><li><a class="dropdown-item" href="/bookings"><i class="fa-solid fa-calendar-check"></i><span><strong>My bookings</strong><small>Stays you booked earlier</small></span></a></li><% } %>
-              <% if (currUser && canHost) { %><li><a class="dropdown-item" href="/host/bookings"><i class="fa-solid fa-house-user"></i><span><strong>Guest bookings</strong><small>Bookings for my stays</small></span></a></li><% } %>
+              <% if (currUser && activeAccountMode === "guest") { %><li><a class="dropdown-item" href="/listings/wishlist"><i class="fa-regular fa-heart"></i><span><strong>Wishlist</strong><small>Places you want to visit</small></span></a></li><% } %>
+              <% if (currUser && activeAccountMode === "guest") { %><li><a class="dropdown-item" href="/bookings"><i class="fa-solid fa-calendar-check"></i><span><strong>My bookings</strong><small>Stays you booked earlier</small></span></a></li><% } %>
+              <% if (currUser && canHostAccount && activeAccountMode === "host") { %><li><a class="dropdown-item" href="/profile/listings"><i class="fa-solid fa-building-user"></i><span><strong>My listings</strong><small>Manage your properties</small></span></a></li><li><a class="dropdown-item" href="/listings/new"><i class="fa-solid fa-house-chimney-window"></i><span><strong>Share your home</strong><small>Create a new listing</small></span></a></li><li><a class="dropdown-item" href="/host/bookings"><i class="fa-solid fa-house-user"></i><span><strong>Guest bookings</strong><small>Bookings for my stays</small></span></a></li><% } %>
+              <% if (currUser && canHostAccount) { %>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                  <form action="/profile/switch-mode" method="POST" class="account-mode-switch-form">
+                    <input type="hidden" name="mode" value="<%= activeAccountMode === 'host' ? 'guest' : 'host' %>">
+                    <button class="dropdown-item" type="submit">
+                      <i class="fa-solid <%= activeAccountMode === 'host' ? 'fa-suitcase-rolling' : 'fa-house-chimney-window' %>" aria-hidden="true"></i>
+                      <span>
+                        <strong>Switch to <%= activeAccountMode === 'host' ? 'Guest' : 'Host' %> mode</strong>
+                        <small><%= activeAccountMode === 'host' ? 'Explore and book stays' : 'Manage your properties' %></small>
+                      </span>
+                    </button>
+                  </form>
+                </li>
+              <% } %>
               <li><hr class="dropdown-divider"></li>
               <li><a class="dropdown-item profile-logout" href="/logout"><i class="fa-solid fa-arrow-right-from-bracket"></i><span><strong>Log out</strong><small>See you next time</small></span></a></li>
             </ul>

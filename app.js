@@ -30,6 +30,7 @@ const ejsMate = require("ejs-mate");
 const ExpressError = require("./utils/ExpressError.js");
 const wrapAsync = require("./utils/wrapAsync.js");
 const { isHostUser } = require("./middleware.js");
+const { resolveActiveAccountMode } = require("./utils/accountMode.js");
 const bookingController = require("./controllers/bookings.js");
 
 const listingRouter = require("./routes/listing.js");
@@ -185,6 +186,14 @@ app.use((req, res, next) => {
   res.locals.currUser = req.user;
   res.locals.canHost = Boolean(req.user) && isHostUser(req.user);
   res.locals.canGuest = Boolean(req.user);
+  res.locals.canHostAccount = res.locals.canHost;
+  res.locals.activeAccountMode = resolveActiveAccountMode(
+    req.user,
+    req.session.accountMode,
+  );
+  if (req.user) {
+    req.session.accountMode = res.locals.activeAccountMode;
+  }
   res.locals.mapToken = process.env.MAP_TOKEN || "";
   next();
 });

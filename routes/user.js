@@ -51,6 +51,11 @@ router.get("/profile", isloggedIn, wrapAsync(userController.renderProfile));
 router.post("/profile/update", isloggedIn, wrapAsync(userController.updateProfile));
 router.post("/profile/become-host", isloggedIn, wrapAsync(userController.becomeHost));
 router.post(
+  "/profile/switch-mode",
+  isloggedIn,
+  userController.switchAccountMode,
+);
+router.post(
   "/profile/settings/email",
   isloggedIn,
   wrapAsync(userController.updateSettingsEmail),

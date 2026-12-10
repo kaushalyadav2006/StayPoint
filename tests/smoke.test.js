@@ -18,11 +18,23 @@ const {
 const razorpayService = require("../utils/razorpay.js");
 const { generatePaymentReceiptPdf } = require("../utils/receiptPdf.js");
 const mailerService = require("../utils/mailer.js");
+const {
+  canSwitchAccountMode,
+  resolveActiveAccountMode,
+} = require("../utils/accountMode.js");
 const userRouter = require("../routes/user.js");
 const listingRouter = require("../routes/listing.js");
 const bookingController = require("../controllers/bookings.js");
 
 async function run() {
+  // 0. Host/Guest mode switching is UI state, not a role change
+  assert.strictEqual(resolveActiveAccountMode({ role: "host" }), "host");
+  assert.strictEqual(resolveActiveAccountMode({ role: "host" }, "guest"), "guest");
+  assert.strictEqual(resolveActiveAccountMode({ role: "guest" }, "host"), "guest");
+  assert.strictEqual(canSwitchAccountMode({ role: "host" }, "guest"), true);
+  assert.strictEqual(canSwitchAccountMode({ role: "guest" }, "host"), false);
+  assert.strictEqual(canSwitchAccountMode({ role: "host" }, "admin"), false);
+
   // 1. Booking pricing & cancellation fee calculations
   const checkIn = new Date("2027-06-10T00:00:00.000Z");
   const checkOut = new Date("2027-06-13T00:00:00.000Z");
@@ -341,6 +353,7 @@ async function run() {
 
   // 7. EJS compilation checks
   const viewsToCheck = [
+    "views/includes/navbar.ejs",
     "views/legal.ejs",
     "views/listings/_booking-cancellation-policy.ejs",
     "views/listings/_booking-review-dialog.ejs",

@@ -20,15 +20,24 @@
 
   <%
     const filteredListing = typeof selectedListing !== 'undefined' ? selectedListing : null;
-    const redirectBackTo = filteredListing ? `/host/bookings?listing=${filteredListing._id}` : '/host/bookings';
+    const activeStatusFilter = typeof statusFilter !== 'undefined' ? statusFilter : null;
+    const redirectBackTo = filteredListing
+      ? `/host/bookings?listing=${filteredListing._id}${activeStatusFilter ? '&status=' + activeStatusFilter : ''}`
+      : activeStatusFilter ? `/host/bookings?status=${activeStatusFilter}` : '/host/bookings';
     const pendingCount = bookings.filter((b) => (b.status || 'pending') === 'pending' || b.status === 'requested').length;
     const confirmedCount = bookings.filter((b) => b.status === 'confirmed').length;
     const closedCount = bookings.filter((b) => b.status === 'declined' || b.status === 'cancelled').length;
   %>
 
-  <% if (filteredListing) { %>
+  <% if (filteredListing || activeStatusFilter) { %>
     <div class="host-filter-banner">
-      <span><i class="fa-solid fa-filter" aria-hidden="true"></i> Showing requests for <strong><%= filteredListing.title %></strong></span>
+      <span>
+        <i class="fa-solid fa-filter" aria-hidden="true"></i>
+        <% if (activeStatusFilter) { %>
+          Showing <strong><%= activeStatusFilter === 'pending' ? 'pending requests' : 'confirmed bookings' %></strong>
+        <% } %>
+        <% if (filteredListing) { %> for <strong><%= filteredListing.title %></strong><% } %>
+      </span>
       <div class="host-filter-banner-links">
         <a href="/host/bookings">Show all bookings</a>
         <a href="/profile/listings">Back to My listings</a>
@@ -208,9 +217,19 @@
   <% } else { %>
     <section class="bookings-empty">
       <div class="bookings-empty-icon"><i class="fa-regular fa-calendar" aria-hidden="true"></i></div>
-      <h2>No guest bookings yet</h2>
-      <p>Paid bookings are automatically confirmed when room capacity is available and will appear here.</p>
+      <h2>
+        <%= activeStatusFilter === 'pending' ? 'No pending requests' : activeStatusFilter === 'confirmed' ? 'No confirmed bookings' : 'No guest bookings yet' %>
+      </h2>
+      <p>
+        <%= activeStatusFilter
+          ? 'There are no bookings in this category right now.'
+          : 'Paid bookings are automatically confirmed when room capacity is available and will appear here.' %>
+      </p>
+      <% if (activeStatusFilter) { %>
+        <a href="/host/bookings" class="btn hero-primary wishlist-empty-btn">Show all bookings <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+      <% } else { %>
       <a href="/listings/new" class="btn hero-primary wishlist-empty-btn">List a stay <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+      <% } %>
     </section>
   <% } %>
 </main>

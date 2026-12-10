@@ -7,6 +7,7 @@ const Review = require("../models/review.js");
 const { cloudinary } = require("../cloudConfig.js");
 const { EMAIL_REGEX, PHONE_10_DIGIT_REGEX } = require("../schema.js");
 const { isHostUser } = require("../middleware.js");
+const { canSwitchAccountMode } = require("../utils/accountMode.js");
 const { canGuestCancelBooking } = require("./bookings.js");
 const mailerService = require("../utils/mailer.js");
 
@@ -94,6 +95,7 @@ module.exports.signUp = async (req, res, next) => {
       if (err) {
         return next(err);
       }
+      req.session.accountMode = isHostUser(registeredUser) ? "host" : "guest";
       req.flash("success", `Welcome to StayPoint, ${registeredUser.username}!`);
       res.redirect("/listings");
     });
@@ -608,6 +610,7 @@ module.exports.becomeHost = async (req, res, next) => {
   }
 
   req.user.role = "host";
+  req.session.accountMode = "host";
   await req.user.save();
 
   refreshSessionAndRedirect(
@@ -616,6 +619,25 @@ module.exports.becomeHost = async (req, res, next) => {
     next,
     "Host & Guest features are now unlocked on your account.",
     "/profile",
+  );
+};
+
+module.exports.switchAccountMode = (req, res) => {
+  const requestedMode = String(req.body?.mode || "");
+  if (!canSwitchAccountMode(req.user, requestedMode)) {
+    req.flash("error", "Only Host & Guest accounts can switch account modes.");
+    return res.redirect("/profile");
+  }
+
+  req.session.accountMode = requestedMode;
+  req.flash(
+    "success",
+    requestedMode === "host"
+      ? "Switched to Host mode."
+      : "Switched to Guest mode.",
+  );
+  return res.redirect(
+    requestedMode === "host" ? "/profile/listings" : "/listings",
   );
 };
 
@@ -855,6 +877,7 @@ module.exports.renderBookings = async (req, res) => {
 };
 
 module.exports.afterLoginMsg = async (req, res) => {
+  req.session.accountMode = isHostUser(req.user) ? "host" : "guest";
   req.flash("success", `Welcome back, ${req.user.username}!`);
   let redirectUrl = res.locals.redirectUrl || "/listings";
   res.redirect(redirectUrl);

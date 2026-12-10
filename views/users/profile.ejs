@@ -52,7 +52,7 @@
   };
 %>
 
-<main class="sp-profile-page" data-user-role="<%= canHost ? 'host' : 'guest' %>">
+<main class="sp-profile-page" data-user-role="<%= activeAccountMode %>">
   <!-- Clean Profile Header -->
   <header class="sp-profile-header" aria-label="Profile summary">
     <div class="sp-header-identity">
@@ -104,8 +104,8 @@
       <div class="sp-header-text">
         <div class="sp-header-name-row">
           <h1><%= currUser.username %></h1>
-          <span class="sp-role-pill <%= canHost ? 'is-host' : 'is-guest' %>">
-            <%= canHost ? "Host & Guest" : "Guest" %>
+          <span class="sp-role-pill <%= activeAccountMode === 'host' ? 'is-host' : 'is-guest' %>">
+            <%= activeAccountMode === 'host' ? "Host mode" : "Guest mode" %>
           </span>
         </div>
         <p class="sp-header-email"><%= currUser.email %></p>
@@ -120,8 +120,17 @@
         Edit Profile
       </button>
 
-      <% if (canHost) { %>
+      <% if (canHost && activeAccountMode === "host") { %>
         <a href="/listings/new" class="sp-btn-accent">Add Listing</a>
+        <form class="sp-mode-switch-form" action="/profile/switch-mode" method="POST">
+          <input type="hidden" name="mode" value="guest">
+          <button type="submit" class="sp-btn-subtle">Switch to Guest</button>
+        </form>
+      <% } else if (canHost) { %>
+        <form class="sp-mode-switch-form" action="/profile/switch-mode" method="POST">
+          <input type="hidden" name="mode" value="host">
+          <button type="submit" class="sp-btn-accent">Switch to Host</button>
+        </form>
       <% } else { %>
         <button type="button" id="openBecomeHostBtn" class="sp-btn-subtle" data-open-become-host>
           Become a Host

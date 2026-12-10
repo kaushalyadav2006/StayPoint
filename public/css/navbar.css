@@ -106,6 +106,15 @@
   border-radius: 1rem;
   box-shadow: 0 18px 40px rgba(55, 38, 31, 0.14);
 }
+.account-mode-switch-form {
+  margin: 0;
+}
+.account-mode-switch-form .dropdown-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
 .profile-dropdown-header {
   display: flex;
   align-items: center;

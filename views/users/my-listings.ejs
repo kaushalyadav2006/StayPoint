@@ -7,10 +7,10 @@
   </div>
 
   <header class="bookings-hero host-bookings-hero my-listings-hero">
-    <div>
+    <div class="my-listings-hero-copy">
       <span class="section-kicker"><i class="fa-solid fa-house-user" aria-hidden="true"></i> Host workspace</span>
       <h1>My listings</h1>
-      <p>Manage your published properties, nightly rates, room capacities, and incoming booking requests.</p>
+      <p>Keep your stays up to date, adjust nightly rates, and stay on top of guest requests.</p>
     </div>
     <div class="my-listings-hero-actions">
       <a href="/listings/new" class="hero-primary my-listings-add-btn">
@@ -20,27 +20,51 @@
   </header>
 
   <section class="my-listings-summary-strip" aria-label="Hosting summary">
-    <div class="profile-overview-item">
-      <span class="profile-detail-icon"><i class="fa-solid fa-house-chimney-window" aria-hidden="true"></i></span>
-      <span><small>Published properties</small><strong><%= hostStats.totalListings %> <%= hostStats.totalListings === 1 ? 'listing' : 'listings' %></strong></span>
-    </div>
-    <div class="profile-overview-item">
-      <span class="profile-detail-icon"><i class="fa-solid fa-clock" aria-hidden="true"></i></span>
-      <span><small>Pending requests</small><strong><%= hostStats.totalPending %> awaiting action</strong></span>
-    </div>
-    <div class="profile-overview-item">
-      <span class="profile-detail-icon"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
-      <span><small>Confirmed bookings</small><strong><%= hostStats.totalConfirmed %> confirmed</strong></span>
-    </div>
+    <a
+      href="<%= hostListings.length ? '/profile/listings#your-properties' : '/listings/new' %>"
+      class="my-listings-stat-card"
+      aria-label="<%= hostListings.length ? 'View published properties' : 'Create your first listing' %>"
+    >
+      <span class="my-listings-stat-icon is-listings"><i class="fa-solid fa-house-chimney-window" aria-hidden="true"></i></span>
+      <span class="my-listings-stat-copy">
+        <small>Published properties</small>
+        <strong><%= hostStats.totalListings %></strong>
+        <span><%= hostListings.length ? 'View properties' : 'Create your first listing' %> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+      </span>
+    </a>
+    <a
+      href="/host/bookings?status=pending"
+      class="my-listings-stat-card"
+      aria-label="Review pending booking requests"
+    >
+      <span class="my-listings-stat-icon is-pending"><i class="fa-solid fa-clock" aria-hidden="true"></i></span>
+      <span class="my-listings-stat-copy">
+        <small>Pending requests</small>
+        <strong><%= hostStats.totalPending %></strong>
+        <span>Review requests <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+      </span>
+    </a>
+    <a
+      href="/host/bookings?status=confirmed"
+      class="my-listings-stat-card"
+      aria-label="View confirmed bookings"
+    >
+      <span class="my-listings-stat-icon is-confirmed"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
+      <span class="my-listings-stat-copy">
+        <small>Confirmed bookings</small>
+        <strong><%= hostStats.totalConfirmed %></strong>
+        <span>View bookings <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+      </span>
+    </a>
   </section>
 
   <% if (hostListings.length) { %>
-    <div class="bookings-heading-row">
+    <div id="your-properties" class="bookings-heading-row my-listings-heading-row">
       <div>
         <span class="section-kicker">Your properties</span>
         <h2><%= hostListings.length %> <%= hostListings.length === 1 ? 'stay' : 'stays' %> listed</h2>
       </div>
-      <a href="/listings/new" class="wishlist-explore-link">+ Add New Listing <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+      <p>Update details or manage booking requests from each listing card.</p>
     </div>
 
     <div class="my-listings-list">

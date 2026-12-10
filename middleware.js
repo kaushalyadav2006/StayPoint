@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const rateLimit = require("express-rate-limit");
 const { listingSchema, reviewSchema, bookingSchema } = require("./schema.js");
 const ExpressError = require("./utils/ExpressError.js");
+const { isHostUser } = require("./utils/accountMode.js");
 
 module.exports.authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -49,8 +50,6 @@ module.exports.isloggedIn = (req, res, next) => {
   next();
 };
 
-// Allow "host" and legacy "both" accounts saved before the 2-role simplification.
-const isHostUser = (user) => user?.role === "host" || user?.role === "both";
 module.exports.isHostUser = isHostUser;
 
 module.exports.isHost = (req, res, next) => {
