@@ -344,7 +344,6 @@ async function run() {
     "views/legal.ejs",
     "views/listings/_booking-cancellation-policy.ejs",
     "views/listings/_booking-review-dialog.ejs",
-    "views/listings/booking.ejs",
     "views/listings/show.ejs",
     "views/users/booking-details.ejs",
     "views/users/bookings.ejs",

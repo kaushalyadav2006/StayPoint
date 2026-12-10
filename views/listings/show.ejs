@@ -172,7 +172,6 @@
               ? availabilityRanges
               : activeBookedRanges.map((r) => ({ ...r, isSoldOut: true, totalRooms: roomsCount, remainingRooms: 0 }));
             const activeUserBookedRanges = Array.isArray(typeof userBookedRanges !== 'undefined' ? userBookedRanges : null) ? userBookedRanges : [];
-            const hasSoldOut = activeAvailabilityRanges.some((r) => r.isSoldOut);
           %>
           <% if (activeAvailabilityRanges.length) { %>
             <details class="booking-availability-box booking-availability-compact">
@@ -264,7 +263,6 @@
           <%- include("_booking-review-dialog.ejs") %>
           <div class="show-card-footer">
             <span><i class="fa-solid fa-lock" aria-hidden="true"></i> Details kept private</span>
-            <a href="/listings/<%= listing._id %>/book" class="show-secondary-link">Full booking page <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
           </div>
         <% } %>
       </div>

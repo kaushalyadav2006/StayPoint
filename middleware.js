@@ -149,8 +149,7 @@ module.exports.validateBooking = (req, res, next) => {
     if (listingId && mongoose.isValidObjectId(listingId)) {
       req.flash("error", errorMsg);
       const referrer = req.get("Referrer") || "";
-      const fromBookPage = referrer.includes(`/listings/${listingId}/book`);
-      return res.redirect(fromBookPage ? `/listings/${listingId}/book` : `/listings/${listingId}#booking`);
+      return res.redirect(`/listings/${listingId}#booking`);
     }
     throw new ExpressError(400, errorMsg);
   }

@@ -38,7 +38,7 @@ router.get("/suggestions", wrapAsync(listingController.getLocationSuggestions));
 router.get(
   "/:id/book",
   isGuest,
-  wrapAsync(bookingController.renderBookingPage),
+  (req, res) => res.redirect(`/listings/${req.params.id}#booking`),
 );
 
 router.post(

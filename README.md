@@ -114,7 +114,7 @@ npm start
 - `POST /listings/:id/reviews`, `DELETE /listings/:id/reviews/:reviewId`
 
 ### Bookings, Payments & Webhooks
-- `GET /listings/:id/book`, `POST /listings/:id/bookings` (non-JS fallback)
+- `GET /listings/:id` (booking form and review step), `POST /listings/:id/bookings` (non-JS fallback)
 - `POST /listings/:id/bookings/payment/order`, `POST /listings/:id/bookings/payment/verify`, `POST /listings/:id/bookings/payment/failed`
 - `GET /bookings`, `GET /bookings/:id`, `GET /bookings/:id/receipt`, `POST /bookings/:id/cancel`
 - `POST /bookings/:id/payment/order`, `POST /bookings/:id/payment/verify`, `POST /bookings/:id/payment/failed`

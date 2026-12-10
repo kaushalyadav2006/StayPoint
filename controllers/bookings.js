@@ -339,41 +339,6 @@ module.exports.canGuestCancelBooking = canGuestCancelBooking;
 module.exports.canHostDeclineBooking = canHostDeclineBooking;
 module.exports.processPaidBookingRefund = processPaidBookingRefund;
 
-module.exports.renderBookingPage = async (req, res) => {
-  const { id } = req.params;
-
-  if (!mongoose.isValidObjectId(id)) {
-    req.flash("error", "Invalid listing link.");
-    return res.redirect("/listings");
-  }
-
-  const listing = await Listing.findById(id).populate("owner");
-  if (!listing) {
-    req.flash("error", "Listing you requested does not exist or was removed.");
-    return res.redirect("/listings");
-  }
-
-  const ownerId = listing.owner?._id || listing.owner;
-  if (ownerId && ownerId.equals(req.user._id)) {
-    req.flash("error", "You cannot book your own listing.");
-    return res.redirect(`/listings/${id}`);
-  }
-
-  const [availability, userBookedRanges] = await Promise.all([
-    getListingAvailability(listing._id, listing.totalRooms),
-    req.user ? getUserUpcomingBookedRanges(req.user._id) : Promise.resolve([]),
-  ]);
-
-  res.render("listings/booking.ejs", {
-    listing,
-    bookedRanges: availability.soldOutRanges,
-    availabilityRanges: availability.availabilityRanges,
-    totalRooms: availability.totalRooms,
-    userBookedRanges,
-    todayUtc: formatIsoUtcDate(getTodayUtc()),
-  });
-};
-
 module.exports.renderHostBookings = async (req, res) => {
   const listings = await Listing.find({ owner: req.user._id })
     .select("_id title")
@@ -742,7 +707,7 @@ async function validateBookingCreationInput({ listingId, userId, bookingPayload 
       ok: false,
       statusCode: 400,
       message: "Choose valid future dates with check-out after check-in.",
-      redirectUrl: `/listings/${listingId}/book`,
+      redirectUrl: `/listings/${listingId}#booking`,
     };
   }
 
@@ -752,7 +717,7 @@ async function validateBookingCreationInput({ listingId, userId, bookingPayload 
       ok: false,
       statusCode: 400,
       message: "This listing does not have a valid nightly rate for booking.",
-      redirectUrl: `/listings/${listingId}/book`,
+      redirectUrl: `/listings/${listingId}#booking`,
     };
   }
 
@@ -762,7 +727,7 @@ async function validateBookingCreationInput({ listingId, userId, bookingPayload 
       ok: false,
       statusCode: 400,
       message: "Select between 1 and 50 guests.",
-      redirectUrl: `/listings/${listingId}/book`,
+      redirectUrl: `/listings/${listingId}#booking`,
     };
   }
 
@@ -793,7 +758,7 @@ async function validateBookingCreationInput({ listingId, userId, bookingPayload 
         availability.reason === "guest-overlap"
           ? "You already have an active booking during these dates."
           : "Sorry, all rooms for this property are fully booked for the selected dates.",
-      redirectUrl: `/listings/${listingId}/book`,
+      redirectUrl: `/listings/${listingId}#booking`,
       listing,
       data,
     };
