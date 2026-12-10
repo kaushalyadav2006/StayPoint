@@ -113,6 +113,13 @@ function getPeakConcurrentBookings(overlappingBookings, rangeStart, rangeEnd) {
   return peak;
 }
 
+function hasAvailableRoomCapacity(overlappingBookings, totalRooms, startDate, endDate) {
+  return (
+    getPeakConcurrentBookings(overlappingBookings, startDate, endDate) <
+    getListingCapacity({ totalRooms })
+  );
+}
+
 function buildCapacitySegments(bookings, totalRooms) {
   const rooms = getListingCapacity({ totalRooms });
   const todayMs = getTodayUtc().getTime();
@@ -216,6 +223,51 @@ function canHostDeclineBooking(booking) {
   );
 }
 
+async function checkBookingAvailability({
+  listing,
+  guestId,
+  checkIn,
+  checkOut,
+  excludeBookingId,
+}) {
+  const startDate = parseUtcDateOnly(checkIn);
+  const endDate = parseUtcDateOnly(checkOut);
+  if (!listing || !startDate || !endDate || endDate <= startDate) {
+    return { available: false, reason: "invalid-booking" };
+  }
+
+  const overlapQuery = {
+    status: { $nin: INACTIVE_BOOKING_STATUSES },
+    checkIn: { $lt: endDate },
+    checkOut: { $gt: startDate },
+  };
+  if (excludeBookingId) overlapQuery._id = { $ne: excludeBookingId };
+
+  const [guestConflict, overlappingBookings] = await Promise.all([
+    Booking.findOne({ ...overlapQuery, guest: guestId }).select("_id"),
+    Booking.find({
+      ...overlapQuery,
+      listing: listing._id,
+    })
+      .select("checkIn checkOut")
+      .lean(),
+  ]);
+  if (guestConflict) {
+    return { available: false, reason: "guest-overlap" };
+  }
+
+  const available = hasAvailableRoomCapacity(
+    overlappingBookings,
+    listing.totalRooms,
+    startDate,
+    endDate,
+  );
+  return {
+    available,
+    reason: available ? null : "no-capacity",
+  };
+}
+
 async function getListingAvailability(listingId, totalRooms = 1) {
   const rooms = getListingCapacity({ totalRooms });
   if (!mongoose.isValidObjectId(listingId)) {
@@ -278,6 +330,7 @@ module.exports.parseUtcDateOnly = parseUtcDateOnly;
 module.exports.getTodayUtc = getTodayUtc;
 module.exports.getListingCapacity = getListingCapacity;
 module.exports.getPeakConcurrentBookings = getPeakConcurrentBookings;
+module.exports.hasAvailableRoomCapacity = hasAvailableRoomCapacity;
 module.exports.getListingAvailability = getListingAvailability;
 module.exports.getUpcomingBookedRanges = getUpcomingBookedRanges;
 module.exports.getUserUpcomingBookedRanges = getUserUpcomingBookedRanges;
@@ -435,6 +488,125 @@ async function processPaidBookingRefund(
   };
 }
 
+async function claimPaidBookingRefund(bookingId, allowedStatuses) {
+  const staleLockTime = new Date(Date.now() - 10 * 60 * 1000);
+  return Booking.findOneAndUpdate(
+    {
+      _id: bookingId,
+      status: { $in: allowedStatuses },
+      paymentStatus: "paid",
+      $or: [
+        { refundPendingAt: { $exists: false } },
+        { refundPendingAt: { $lt: staleLockTime } },
+      ],
+    },
+    { $set: { refundPendingAt: new Date() } },
+    { new: true },
+  );
+}
+
+async function finalizePaidBooking(booking) {
+  const currentBooking = await Booking.findById(booking._id);
+  if (!currentBooking) {
+    throw new Error("Booking not found while finalizing payment.");
+  }
+  if (currentBooking.status === "confirmed") {
+    return { confirmed: true, refunded: false, notify: false };
+  }
+  if (
+    currentBooking.status === "cancelled" &&
+    currentBooking.paymentStatus === "refunded"
+  ) {
+    return { confirmed: false, refunded: true, notify: false };
+  }
+  if (
+    currentBooking.status !== "pending" ||
+    currentBooking.paymentStatus !== "paid"
+  ) {
+    throw new Error("Booking is not ready for payment finalization.");
+  }
+
+  const listingId = currentBooking.listing?._id || currentBooking.listing;
+  const listing = await Listing.findById(listingId);
+  const availability = await checkBookingAvailability({
+    listing,
+    guestId: currentBooking.guest?._id || currentBooking.guest,
+    checkIn: currentBooking.checkIn,
+    checkOut: currentBooking.checkOut,
+    excludeBookingId: currentBooking._id,
+  });
+
+  if (availability.available) {
+    const confirmedAt = currentBooking.confirmedAt || new Date();
+    const confirmedBooking = await Booking.findOneAndUpdate(
+      {
+        _id: currentBooking._id,
+        status: "pending",
+        paymentStatus: "paid",
+        refundPendingAt: { $exists: false },
+      },
+      {
+        $set: { status: "confirmed", confirmedAt },
+        $unset: { refundPendingAt: 1 },
+      },
+      { new: true },
+    );
+    if (confirmedBooking) {
+      return { confirmed: true, refunded: false, notify: true };
+    }
+    const latestBooking = await Booking.findById(currentBooking._id);
+    if (latestBooking?.status === "confirmed") {
+      return { confirmed: true, refunded: false, notify: false };
+    }
+    if (
+      latestBooking?.status === "cancelled" &&
+      latestBooking.paymentStatus === "refunded"
+    ) {
+      return { confirmed: false, refunded: true, notify: false };
+    }
+    return { confirmed: false, refunded: false, processing: true, notify: false };
+  }
+
+  const refundClaim = await claimPaidBookingRefund(currentBooking._id, [
+    "pending",
+  ]);
+  if (!refundClaim) {
+    const latestBooking = await Booking.findById(currentBooking._id);
+    if (
+      latestBooking?.status === "cancelled" &&
+      latestBooking.paymentStatus === "refunded"
+    ) {
+      return { confirmed: false, refunded: true, notify: false };
+    }
+    if (latestBooking?.status === "confirmed") {
+      return { confirmed: true, refunded: false, notify: false };
+    }
+    return { confirmed: false, refunded: false, processing: true, notify: false };
+  }
+
+  await processPaidBookingRefund(
+    refundClaim,
+    "No rooms available after payment",
+  );
+  refundClaim.status = "cancelled";
+  refundClaim.set("refundPendingAt", undefined);
+  await refundClaim.save();
+  return { confirmed: false, refunded: true, notify: true };
+}
+
+async function notifyPaidBookingOutcome(booking, outcome) {
+  if (!outcome.notify || outcome.processing) return null;
+  if (outcome.confirmed) {
+    return Promise.all([
+      mailerService.sendBookingConfirmationEmail(booking._id),
+      mailerService.sendHostNewBookingEmail(booking._id),
+    ]);
+  }
+  return mailerService.sendBookingStatusUpdateEmail(booking._id, {
+    eventType: "cancelled",
+  });
+}
+
 module.exports.updateBookingStatus = async (req, res) => {
   const { id } = req.params;
   const status = req.path.endsWith("/confirm") ? "confirmed" : "declined";
@@ -470,6 +642,11 @@ module.exports.updateBookingStatus = async (req, res) => {
     return res.redirect(redirectTarget);
   }
 
+  if (status === "confirmed" && booking.paymentStatus === "paid") {
+    req.flash("error", "Paid bookings are confirmed automatically when rooms are available.");
+    return res.redirect(redirectTarget);
+  }
+
   if (status === "declined" && !canHostDeclineBooking(booking)) {
     req.flash(
       "error",
@@ -485,7 +662,7 @@ module.exports.updateBookingStatus = async (req, res) => {
     const overlappingConfirmed = await Booking.find({
       _id: { $ne: booking._id },
       listing: booking.listing._id,
-      status: "confirmed",
+      status: { $nin: INACTIVE_BOOKING_STATUSES },
       checkIn: { $lt: booking.checkOut },
       checkOut: { $gt: booking.checkIn },
     })
@@ -589,64 +766,43 @@ async function validateBookingCreationInput({ listingId, userId, bookingPayload 
     };
   }
 
-  const overlappingGuestBooking = await Booking.findOne({
-    guest: userId,
-    status: { $nin: INACTIVE_BOOKING_STATUSES },
-    checkIn: { $lt: endDate },
-    checkOut: { $gt: startDate },
-  }).select("_id checkIn checkOut status");
+  const nights = Math.round((endDate - startDate) / (1000 * 60 * 60 * 24));
+  const subtotal = Math.round(nights * nightlyPrice);
+  const totalAmount = subtotal + Math.round(subtotal * 0.18);
+  const data = {
+    guestName: String(guestName || "").trim(),
+    guestEmail: String(guestEmail || "").trim().toLowerCase(),
+    guestPhone: String(guestPhone || "").trim(),
+    checkIn: startDate,
+    checkOut: endDate,
+    guests: guestCount,
+    totalAmount,
+  };
+  const availability = await checkBookingAvailability({
+    listing,
+    guestId: userId,
+    checkIn: startDate,
+    checkOut: endDate,
+  });
 
-  if (overlappingGuestBooking) {
-    return {
-      ok: false,
-      statusCode: 409,
-      message: "You already have an active booking during these dates.",
-      redirectUrl: `/listings/${listingId}/book`,
-    };
-  }
-
-  const totalRooms = getListingCapacity(listing);
-  const overlappingListingBookings = await Booking.find({
-    listing: listing._id,
-    status: { $nin: INACTIVE_BOOKING_STATUSES },
-    checkIn: { $lt: endDate },
-    checkOut: { $gt: startDate },
-  })
-    .select("checkIn checkOut status")
-    .lean();
-
-  const overlappingBookingsCount = getPeakConcurrentBookings(
-    overlappingListingBookings,
-    startDate,
-    endDate,
-  );
-
-  if (overlappingBookingsCount >= totalRooms) {
+  if (!availability.available) {
     return {
       ok: false,
       statusCode: 409,
       message:
-        "Sorry, all rooms for this property are fully booked for the selected dates.",
+        availability.reason === "guest-overlap"
+          ? "You already have an active booking during these dates."
+          : "Sorry, all rooms for this property are fully booked for the selected dates.",
       redirectUrl: `/listings/${listingId}/book`,
+      listing,
+      data,
     };
   }
-
-  const nights = Math.round((endDate - startDate) / (1000 * 60 * 60 * 24));
-  const subtotal = Math.round(nights * nightlyPrice);
-  const totalAmount = subtotal + Math.round(subtotal * 0.18);
 
   return {
     ok: true,
     listing,
-    data: {
-      guestName: String(guestName || "").trim(),
-      guestEmail: String(guestEmail || "").trim().toLowerCase(),
-      guestPhone: String(guestPhone || "").trim(),
-      checkIn: startDate,
-      checkOut: endDate,
-      guests: guestCount,
-      totalAmount,
-    },
+    data,
   };
 }
 
@@ -788,7 +944,7 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
   const existingPaidBooking = await Booking.findOne({
     razorpayOrderId: orderId,
     razorpayPaymentId: paymentId,
-  }).select("_id guest");
+  }).select("_id guest status paymentStatus");
 
   if (existingPaidBooking) {
     const existingGuestId = existingPaidBooking.guest?._id || existingPaidBooking.guest;
@@ -798,10 +954,50 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
         message: "This Razorpay payment has already been applied to another booking.",
       });
     }
+    if (
+      existingPaidBooking.paymentStatus === "paid" &&
+      existingPaidBooking.status === "pending"
+    ) {
+      const booking = await Booking.findById(existingPaidBooking._id);
+      let outcome;
+      try {
+        outcome = await finalizePaidBooking(booking);
+      } catch (err) {
+        console.error("Unable to finalize pre-booking payment:", {
+          bookingId: String(booking._id),
+          paymentId,
+          error: err?.error || err?.message || err,
+        });
+        return res.status(502).json({
+          ok: false,
+          paymentStatus: "paid",
+          message: `Payment succeeded but booking confirmation or refund could not be completed. Contact support with Payment ID ${paymentId}.`,
+        });
+      }
+      await notifyPaidBookingOutcome(booking, outcome);
+      return res.json({
+        ok: true,
+        status: outcome.processing
+          ? "pending"
+          : outcome.confirmed
+            ? "confirmed"
+            : "cancelled",
+        paymentStatus: outcome.processing
+          ? "paid"
+          : outcome.confirmed
+            ? "paid"
+            : "refunded",
+        paymentId,
+        bookingId: String(booking._id),
+        receiptUrl: `/bookings/${booking._id}/receipt`,
+        redirectUrl: `/bookings/${booking._id}`,
+      });
+    }
     return res.json({
       ok: true,
       alreadyPaid: true,
-      paymentStatus: "paid",
+      status: existingPaidBooking.status,
+      paymentStatus: existingPaidBooking.paymentStatus,
       paymentId,
       bookingId: String(existingPaidBooking._id),
       receiptUrl: `/bookings/${existingPaidBooking._id}/receipt`,
@@ -846,14 +1042,14 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
     });
   }
 
-  // Re-check room capacity and guest overlap atomically right before creating the request.
+  // Re-check room capacity and guest overlap immediately before creating the paid booking.
   const revalidation = await validateBookingCreationInput({
     listingId: id,
     userId: req.user._id,
     bookingPayload: draft,
   });
 
-  if (!revalidation.ok) {
+  if (!revalidation.listing || !revalidation.data) {
     try {
       await razorpayService.refundRazorpayPayment({
         paymentId,
@@ -898,24 +1094,47 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
 
   delete pendingMap[orderId];
 
-  const [emailResult] = await Promise.all([
-    mailerService.sendBookingConfirmationEmail(createdBooking._id),
-    mailerService.sendHostNewBookingEmail(createdBooking._id),
-  ]);
-
-  req.flash(
-    "success",
-    `Payment confirmed and booking request sent for ${listing.title}!`,
-  );
+  let outcome;
+  try {
+    outcome = await finalizePaidBooking(createdBooking);
+  } catch (err) {
+    console.error("Unable to finalize pre-booking payment:", {
+      bookingId: String(createdBooking._id),
+      paymentId,
+      error: err?.error || err?.message || err,
+    });
+    return res.status(502).json({
+      ok: false,
+      paymentStatus: "paid",
+      message: `Payment succeeded but booking confirmation or refund could not be completed. Contact support with Payment ID ${paymentId}.`,
+    });
+  }
+  const emailResults = await notifyPaidBookingOutcome(createdBooking, outcome);
 
   return res.json({
     ok: true,
-    paymentStatus: "paid",
+    status: outcome.processing
+      ? "pending"
+      : outcome.confirmed
+        ? "confirmed"
+        : "cancelled",
+    paymentStatus: outcome.processing
+      ? "paid"
+      : outcome.confirmed
+        ? "paid"
+        : "refunded",
     paymentId,
     bookingId: String(createdBooking._id),
     receiptUrl: `/bookings/${createdBooking._id}/receipt`,
     redirectUrl: `/bookings/${createdBooking._id}`,
-    emailSent: Boolean(emailResult?.sent),
+    emailSent: Array.isArray(emailResults)
+      ? Boolean(emailResults[0]?.sent)
+      : Boolean(emailResults?.sent),
+    message: outcome.confirmed
+      ? `Payment received and booking confirmed for ${listing.title}.`
+      : outcome.processing
+        ? "Your payment is confirmed and the availability check is still processing."
+        : "No rooms were available, so your payment was refunded.",
   });
 };
 
@@ -1151,9 +1370,29 @@ module.exports.verifyBookingPayment = async (req, res) => {
 
   if (booking.paymentStatus === "paid") {
     if (booking.razorpayPaymentId === String(paymentId).trim()) {
+      if (booking.status === "pending") {
+        const outcome = await finalizePaidBooking(booking);
+        await notifyPaidBookingOutcome(booking, outcome);
+        return res.json({
+          ok: true,
+          status: outcome.processing
+            ? "pending"
+            : outcome.confirmed
+              ? "confirmed"
+              : "cancelled",
+          paymentStatus: outcome.processing
+            ? "paid"
+            : outcome.confirmed
+              ? "paid"
+              : "refunded",
+          paymentId: booking.razorpayPaymentId,
+          receiptUrl: `/bookings/${booking._id}/receipt`,
+        });
+      }
       return res.json({
         ok: true,
         alreadyPaid: true,
+        status: booking.status,
         paymentStatus: "paid",
         paymentId: booking.razorpayPaymentId,
         receiptUrl: `/bookings/${booking._id}/receipt`,
@@ -1216,9 +1455,6 @@ module.exports.verifyBookingPayment = async (req, res) => {
   }
 
   // Atomically mark unpaid -> paid so concurrent verify requests cannot double-pay.
-  // If the booking was awaiting payment, promote it to "pending" so it reaches the host now.
-  const nextStatus =
-    booking.status === "awaiting_payment" ? "pending" : booking.status;
   const updatedBooking = await Booking.findOneAndUpdate(
     {
       _id: booking._id,
@@ -1227,7 +1463,7 @@ module.exports.verifyBookingPayment = async (req, res) => {
     },
     {
       $set: {
-        status: nextStatus,
+        status: "pending",
         paymentStatus: "paid",
         razorpayOrderId: String(orderId).trim(),
         razorpayPaymentId: String(paymentId).trim(),
@@ -1246,17 +1482,45 @@ module.exports.verifyBookingPayment = async (req, res) => {
     });
   }
 
-  const [emailResult] = await Promise.all([
-    mailerService.sendBookingConfirmationEmail(updatedBooking._id),
-    mailerService.sendHostNewBookingEmail(updatedBooking._id),
-  ]);
+  let outcome;
+  try {
+    outcome = await finalizePaidBooking(updatedBooking);
+  } catch (err) {
+    console.error("Unable to finalize paid booking:", {
+      bookingId: String(updatedBooking._id),
+      paymentId: updatedBooking.razorpayPaymentId,
+      error: err?.error || err?.message || err,
+    });
+    return res.status(502).json({
+      ok: false,
+      paymentStatus: "paid",
+      message: `Payment succeeded but booking confirmation or refund could not be completed. Contact support with Payment ID ${updatedBooking.razorpayPaymentId}.`,
+    });
+  }
+  const emailResults = await notifyPaidBookingOutcome(updatedBooking, outcome);
 
   return res.json({
     ok: true,
-    paymentStatus: "paid",
+    status: outcome.processing
+      ? "pending"
+      : outcome.confirmed
+        ? "confirmed"
+        : "cancelled",
+    paymentStatus: outcome.processing
+      ? "paid"
+      : outcome.confirmed
+        ? "paid"
+        : "refunded",
     paymentId: updatedBooking.razorpayPaymentId,
     receiptUrl: `/bookings/${updatedBooking._id}/receipt`,
-    emailSent: Boolean(emailResult?.sent),
+    emailSent: Array.isArray(emailResults)
+      ? Boolean(emailResults[0]?.sent)
+      : Boolean(emailResults?.sent),
+    message: outcome.confirmed
+      ? "Payment received and booking automatically confirmed."
+      : outcome.processing
+        ? "Your payment is confirmed and the availability check is still processing."
+        : "No rooms were available, so your payment was refunded.",
   });
 };
 
@@ -1366,10 +1630,9 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
     }
 
     if (booking) {
+      let paidBooking = null;
       if (booking.paymentStatus === "unpaid" && !["cancelled", "declined"].includes(booking.status)) {
-        const nextStatus =
-          booking.status === "awaiting_payment" ? "pending" : booking.status;
-        const reconciled = await Booking.findOneAndUpdate(
+        paidBooking = await Booking.findOneAndUpdate(
           {
             _id: booking._id,
             paymentStatus: "unpaid",
@@ -1377,7 +1640,7 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
           },
           {
             $set: {
-              status: nextStatus,
+              status: "pending",
               paymentStatus: "paid",
               razorpayOrderId: orderId || booking.razorpayOrderId,
               razorpayPaymentId: paymentId,
@@ -1387,12 +1650,26 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
           },
           { new: true },
         );
-        if (reconciled) {
-          await Promise.allSettled([
-            mailerService.sendBookingConfirmationEmail(reconciled._id),
-            mailerService.sendHostNewBookingEmail(reconciled._id),
-          ]);
+      } else if (booking.paymentStatus === "paid" && booking.status === "pending") {
+        paidBooking = booking;
+      }
+
+      if (paidBooking) {
+        let outcome;
+        try {
+          outcome = await finalizePaidBooking(paidBooking);
+        } catch (err) {
+          console.error("Webhook booking finalization failed:", {
+            bookingId: String(paidBooking._id),
+            paymentId,
+            error: err?.error || err?.message || err,
+          });
+          return res.status(502).json({
+            ok: false,
+            message: "Captured payment could not be finalized; webhook retry required.",
+          });
         }
+        await notifyPaidBookingOutcome(paidBooking, outcome);
       }
       return res.json({ ok: true, reconciled: true, event: eventName });
     }
@@ -1426,7 +1703,7 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
         }),
       ]);
 
-      if (guestUser && check.ok) {
+      if (guestUser && check.listing && check.data) {
         const created = await Booking.create({
           listing: check.listing._id,
           guest: guestUser._id,
@@ -1443,15 +1720,70 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
           razorpayPaymentId: paymentId,
           paidAt: new Date(),
         });
-        await Promise.allSettled([
-          mailerService.sendBookingConfirmationEmail(created._id),
-          mailerService.sendHostNewBookingEmail(created._id),
-        ]);
-        return res.json({ ok: true, reconciled: true, bookingId: String(created._id), event: eventName });
+        let outcome;
+        try {
+          outcome = await finalizePaidBooking(created);
+        } catch (err) {
+          console.error("Webhook pre-booking finalization failed:", {
+            bookingId: String(created._id),
+            paymentId,
+            error: err?.error || err?.message || err,
+          });
+          return res.status(502).json({
+            ok: false,
+            message: "Captured payment could not be finalized; webhook retry required.",
+          });
+        }
+        await notifyPaidBookingOutcome(created, outcome);
+        return res.json({
+          ok: true,
+          reconciled: true,
+          status: outcome.processing
+            ? "pending"
+            : outcome.confirmed
+              ? "confirmed"
+              : "cancelled",
+          paymentStatus: outcome.processing
+            ? "paid"
+            : outcome.confirmed
+              ? "paid"
+              : "refunded",
+          bookingId: String(created._id),
+          event: eventName,
+        });
       }
     }
 
-    return res.json({ ok: true, received: true, event: eventName });
+    const amountInPaise = Math.round(Number(paymentEntity.amount) || 0);
+    if (amountInPaise >= 100) {
+      try {
+        await razorpayService.refundRazorpayPayment({
+          paymentId,
+          amountInPaise,
+          notes: {
+            reason: "Unable to validate booking after payment",
+            bookingId: String(notes.bookingId || ""),
+            listingId: String(notes.listingId || ""),
+          },
+        });
+      } catch (refundErr) {
+        console.error("Webhook payment refund failed:", {
+          paymentId,
+          amountInPaise,
+          error: refundErr?.error || refundErr?.message || refundErr,
+        });
+        return res.status(502).json({
+          ok: false,
+          message: "Captured payment could not be refunded; webhook retry required.",
+        });
+      }
+      return res.json({ ok: true, refunded: true, event: eventName });
+    }
+
+    return res.status(502).json({
+      ok: false,
+      message: "Captured payment amount is unavailable; webhook retry required.",
+    });
   }
 
   if (eventName === "refund.processed" || eventName === "refund.created") {
@@ -1583,7 +1915,7 @@ module.exports.cancelBooking = async (req, res) => {
     return res.redirect("/bookings");
   }
 
-  const booking = await Booking.findById(id);
+  let booking = await Booking.findById(id);
   if (!booking) {
     req.flash("error", "Booking not found.");
     return res.redirect("/bookings");
@@ -1625,9 +1957,16 @@ module.exports.cancelBooking = async (req, res) => {
 
   let refundResult = { refunded: false };
   if (booking.paymentStatus === "paid") {
+    const refundClaim = await claimPaidBookingRefund(booking._id, [
+      booking.status,
+    ]);
+    if (!refundClaim) {
+      req.flash("error", "A refund is already being processed for this booking. Please try again shortly.");
+      return res.redirect(redirectTarget);
+    }
     try {
       refundResult = await processPaidBookingRefund(
-        booking,
+        refundClaim,
         "Guest cancelled booking",
         { cancellationFee: GUEST_CANCELLATION_FEE_INR },
       );
@@ -1640,10 +1979,15 @@ module.exports.cancelBooking = async (req, res) => {
       );
       return res.redirect(redirectTarget);
     }
+    booking = refundClaim;
+    booking.status = "cancelled";
+    booking.set("refundPendingAt", undefined);
+    await booking.save();
+  } else {
+    booking.status = "cancelled";
+    await booking.save();
   }
 
-  booking.status = "cancelled";
-  await booking.save();
   await mailerService.sendBookingStatusUpdateEmail(booking._id, {
     eventType: "cancelled",
   });

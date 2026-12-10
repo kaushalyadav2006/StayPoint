@@ -40,6 +40,8 @@
               ? 'Declined'
               : bookingStatus === 'cancelled'
                 ? 'Cancelled'
+                : booking.paymentStatus === 'paid'
+                  ? 'Payment processing'
                 : 'Booking requested';
           const cardImageUrl = booking.listing?.images?.[0]?.url || booking.listing?.image?.url || '';
         %>

@@ -74,7 +74,7 @@ listing.images?.length ? listing.images : (listing.image?.url ? [listing.image]
         </div>
         <a href="/listings/<%= listing._id %>" class="show-secondary-link">Return to listing details <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
       <% } else { %>
-        <p class="booking-note">All fields are required so the host can contact you about this booking request.</p>
+        <p class="booking-note">All fields are required. Your booking is automatically confirmed after payment if rooms are available.</p>
         <%
           const roomsCount = Math.max(1, Number(typeof totalRooms !== 'undefined' ? totalRooms : listing.totalRooms) || 1);
           const activeBookedRanges = Array.isArray(typeof bookedRanges !== 'undefined' ? bookedRanges : null) ? bookedRanges : [];
@@ -159,7 +159,7 @@ listing.images?.length ? listing.images : (listing.image?.url ? [listing.image]
           <input id="guests" name="booking[guests]" type="number" required min="1" max="50" value="1">
           <div class="invalid-feedback">Enter between 1 and 50 guests.</div>
           <div id="bookingPaymentAlert" class="booking-payment-alert" role="alert" hidden></div>
-          <button class="booking-submit-btn" type="submit">Pay &amp; request to book <i class="fa-solid fa-lock" aria-hidden="true"></i></button>
+          <button class="booking-submit-btn" type="submit">Pay &amp; book <i class="fa-solid fa-lock" aria-hidden="true"></i></button>
         </form>
       <% } %>
     </section>

@@ -161,13 +161,18 @@ function buildBookingConfirmationEmailContent(booking) {
   const checkOutLabel = formatUtcDisplayDate(booking.checkOut);
   const paymentId = booking.razorpayPaymentId || "N/A";
   const guestName = booking.guestName || booking.guest?.username || "Guest";
+  const isConfirmed = booking.status === "confirmed";
 
-  const subject = `StayPoint Booking Confirmation #${bookingRef} – ${listingName}`;
+  const subject = isConfirmed
+    ? `StayPoint Booking Confirmed #${bookingRef} – ${listingName}`
+    : `StayPoint Payment Receipt #${bookingRef} – ${listingName}`;
 
   const text = [
     `Hi ${guestName},`,
     "",
-    `Your payment was successful and your StayPoint booking request has been sent.`,
+    isConfirmed
+      ? "Your payment was successful and your StayPoint booking is confirmed."
+      : "Your payment was successful and your StayPoint booking request has been sent.",
     "",
     `Listing: ${listingName}`,
     `Location: ${propertyLocation}`,
@@ -187,8 +192,12 @@ function buildBookingConfirmationEmailContent(booking) {
   ].join("\n");
 
   const html = renderEmailLayout({
-    title: "Booking & Payment Confirmed",
-    intro: `Hi ${guestName}, thank you for booking with StayPoint. Your payment receipt is attached.`,
+    title: isConfirmed
+      ? "Booking & Payment Confirmed"
+      : "Payment Received — Booking Request Sent",
+    intro: isConfirmed
+      ? `Hi ${guestName}, your stay is confirmed because rooms were available. Your payment receipt is attached.`
+      : `Hi ${guestName}, thank you for booking with StayPoint. Your payment receipt is attached.`,
     listingName,
     propertyLocation,
     metaRows: [
@@ -229,12 +238,17 @@ function buildHostNewBookingEmailContent(booking) {
   const checkOutLabel = formatUtcDisplayDate(booking.checkOut);
   const hostName = listing.owner?.username || "Host";
   const guestName = booking.guestName || booking.guest?.username || "Guest";
+  const isConfirmed = booking.status === "confirmed";
 
-  const subject = `New Paid Booking Request #${bookingRef} – ${listingName}`;
+  const subject = isConfirmed
+    ? `New Confirmed Booking #${bookingRef} – ${listingName}`
+    : `New Paid Booking Request #${bookingRef} – ${listingName}`;
   const text = [
     `Hi ${hostName},`,
     "",
-    `You have received a new paid booking request on StayPoint.`,
+    isConfirmed
+      ? "A guest's payment was successful and their booking was automatically confirmed because rooms were available."
+      : "You have received a new paid booking request on StayPoint.",
     "",
     `Listing: ${listingName}`,
     `Location: ${propertyLocation}`,
@@ -245,12 +259,16 @@ function buildHostNewBookingEmailContent(booking) {
     `Nights: ${nights} | Guests: ${booking.guests}`,
     `Total Paid: Rs. ${totalAmount.toLocaleString("en-IN")} (Payment ID: ${booking.razorpayPaymentId || "N/A"})`,
     "",
-    `Open your Hosting Dashboard (/host/bookings) to confirm or decline this request.`,
+    isConfirmed
+      ? "No action is needed; this booking is already confirmed."
+      : "Open your Hosting Dashboard (/host/bookings) to review this request.",
   ].join("\n");
 
   const html = renderEmailLayout({
-    title: "New Paid Booking Request",
-    intro: `Hi ${hostName}, ${guestName} completed Razorpay payment and sent a booking request for your property.`,
+    title: isConfirmed ? "New Confirmed Booking" : "New Paid Booking Request",
+    intro: isConfirmed
+      ? `Hi ${hostName}, ${guestName} completed Razorpay payment and their booking was automatically confirmed because rooms were available.`
+      : `Hi ${hostName}, ${guestName} completed Razorpay payment and sent a booking request for your property.`,
     listingName,
     propertyLocation,
     metaRows: [
@@ -269,7 +287,9 @@ function buildHostNewBookingEmailContent(booking) {
         color: "#167a56",
       },
     ],
-    footerNote: "Visit Guest bookings (/host/bookings) on StayPoint to confirm or decline this request.",
+    footerNote: isConfirmed
+      ? "No action is needed; this booking is already confirmed."
+      : "Visit Guest bookings (/host/bookings) on StayPoint to review this request.",
   });
 
   return { subject, text, html, bookingRef };

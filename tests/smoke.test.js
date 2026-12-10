@@ -83,6 +83,27 @@ async function run() {
     }),
     false,
   );
+  const overlappingStay = [
+    { checkIn: new Date("2027-06-10T00:00:00.000Z"), checkOut: new Date("2027-06-12T00:00:00.000Z") },
+  ];
+  assert.strictEqual(
+    bookingController.hasAvailableRoomCapacity(
+      overlappingStay,
+      1,
+      checkIn,
+      checkOut,
+    ),
+    false,
+  );
+  assert.strictEqual(
+    bookingController.hasAvailableRoomCapacity(
+      overlappingStay,
+      2,
+      checkIn,
+      checkOut,
+    ),
+    true,
+  );
 
   // 3. Razorpay checkout & webhook HMAC signature checks
   const prevSecret = process.env.RAZORPAY_KEY_SECRET;
@@ -192,6 +213,37 @@ async function run() {
     razorpayPaymentId: "pay_1",
   });
   assert(hostMail.subject.includes("New Paid Booking Request"));
+  const confirmedHostMail = mailerService.buildHostNewBookingEmailContent({
+    _id: sampleBooking._id,
+    listing: listingMock,
+    guestName: "Smoke Test",
+    guestEmail: "smoke@example.com",
+    guestPhone: "9876543210",
+    checkIn,
+    checkOut,
+    guests: 2,
+    totalAmount: 1180,
+    paymentStatus: "paid",
+    status: "confirmed",
+    razorpayPaymentId: "pay_1",
+  });
+  assert(confirmedHostMail.subject.includes("New Confirmed Booking"));
+  assert(confirmedHostMail.text.includes("No action is needed"));
+  const confirmedGuestMail = mailerService.buildBookingConfirmationEmailContent({
+    _id: sampleBooking._id,
+    listing: listingMock,
+    guestName: "Smoke Test",
+    guestEmail: "smoke@example.com",
+    guestPhone: "9876543210",
+    checkIn,
+    checkOut,
+    guests: 2,
+    totalAmount: 1180,
+    paymentStatus: "paid",
+    status: "confirmed",
+    razorpayPaymentId: "pay_1",
+  });
+  assert(confirmedGuestMail.text.includes("booking is confirmed"));
 
   // 6. Core route registration checks
   const userRoutes = userRouter.stack

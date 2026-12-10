@@ -424,14 +424,14 @@ if (bookingForm) {
               orderId: orderData.orderId,
             });
             showBookingPaymentAlert(
-              "Payment was cancelled. Your booking request was not sent to the host.",
+              "Payment was cancelled. Your booking was not completed.",
             );
             resetBookingSubmitBtn();
           },
         },
         handler: async (response) => {
           if (submitButton) {
-            submitButton.textContent = "Confirming payment & sending request...";
+            submitButton.textContent = "Confirming payment & booking...";
           }
           try {
             const verifyRes = await fetch(
@@ -453,7 +453,7 @@ if (bookingForm) {
             if (!verifyRes.ok || !verifyData.ok) {
               showBookingPaymentAlert(
                 verifyData.message ||
-                  "Payment verification failed. Your booking request was not sent.",
+                  "Payment verification failed. Your booking was not completed.",
               );
               resetBookingSubmitBtn();
               return;
@@ -480,7 +480,7 @@ if (bookingForm) {
           paymentId: err.metadata?.payment_id || "",
         });
         showBookingPaymentAlert(
-          `${err.description || "Payment failed."} Your booking request was not sent to the host.`,
+          `${err.description || "Payment failed."} Your booking was not completed.`,
         );
         resetBookingSubmitBtn();
       });

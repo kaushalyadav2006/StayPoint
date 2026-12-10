@@ -94,6 +94,9 @@ const bookingSchema = new Schema(
     refundedAt: {
       type: Date,
     },
+    refundPendingAt: {
+      type: Date,
+    },
     lastPaymentFailure: {
       reason: { type: String, trim: true },
       code: { type: String, trim: true },

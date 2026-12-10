@@ -9,7 +9,7 @@
       <div class="bookings-hero-copy">
         <span class="section-kicker">Hosting dashboard</span>
         <h1>Guest bookings</h1>
-        <p>Review paid booking requests, contact details, and stay dates for your stays.</p>
+        <p>View confirmed guest bookings and manage any unpaid requests for your stays.</p>
       </div>
     </div>
     <a href="/profile/listings" class="wishlist-explore-link">
@@ -70,6 +70,8 @@
               ? 'Declined'
               : bookingStatus === 'cancelled'
                 ? 'Cancelled'
+                : paymentStatus === 'paid'
+                  ? 'Payment processing'
                 : 'Pending review';
         %>
         <article class="booking-history-card host-booking-card <%= bookingStatus === 'cancelled' || bookingStatus === 'declined' ? 'is-cancelled' : '' %>">
@@ -152,14 +154,14 @@
                 </div>
                 <% if (bookingStatus === 'pending' || bookingStatus === 'requested') { %>
                   <div class="host-booking-actions">
-                    <form method="POST" action="/host/bookings/<%= booking._id %>/confirm">
-                      <input type="hidden" name="redirectTo" value="<%= redirectBackTo %>">
-                      <button type="submit" class="confirm-booking-btn">
-                        <i class="fa-solid fa-check" aria-hidden="true"></i>
-                        <span>Confirm</span>
-                      </button>
-                    </form>
                     <% if (paymentStatus === 'unpaid') { %>
+                      <form method="POST" action="/host/bookings/<%= booking._id %>/confirm">
+                        <input type="hidden" name="redirectTo" value="<%= redirectBackTo %>">
+                        <button type="submit" class="confirm-booking-btn">
+                          <i class="fa-solid fa-check" aria-hidden="true"></i>
+                          <span>Confirm</span>
+                        </button>
+                      </form>
                       <form method="POST" action="/host/bookings/<%= booking._id %>/decline">
                         <input type="hidden" name="redirectTo" value="<%= redirectBackTo %>">
                         <button type="submit" class="decline-booking-btn">
@@ -167,6 +169,8 @@
                           <span>Decline</span>
                         </button>
                       </form>
+                    <% } else { %>
+                      <span class="booking-status">Payment processing</span>
                     <% } %>
                   </div>
                 <% } %>
@@ -205,7 +209,7 @@
     <section class="bookings-empty">
       <div class="bookings-empty-icon"><i class="fa-regular fa-calendar" aria-hidden="true"></i></div>
       <h2>No guest bookings yet</h2>
-      <p>When a guest confirms payment for one of your stays, their booking request will appear here.</p>
+      <p>Paid bookings are automatically confirmed when room capacity is available and will appear here.</p>
       <a href="/listings/new" class="btn hero-primary wishlist-empty-btn">List a stay <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
     </section>
   <% } %>

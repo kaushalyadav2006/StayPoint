@@ -184,7 +184,7 @@
                     <div class="my-listing-request-info">
                       <div class="my-listing-request-top">
                         <span class="booking-status booking-status-<%= bStatus %>">
-                          <%= bStatus === 'confirmed' ? 'Confirmed' : bStatus === 'declined' ? 'Declined' : bStatus === 'cancelled' ? 'Cancelled' : 'Pending confirmation' %>
+                          <%= bStatus === 'confirmed' ? 'Confirmed' : bStatus === 'declined' ? 'Declined' : bStatus === 'cancelled' ? 'Cancelled' : booking.paymentStatus === 'paid' ? 'Payment processing' : 'Pending confirmation' %>
                         </span>
                         <span class="booking-created">
                           <%= new Date(booking.checkIn).toLocaleDateString('en-IN', { timeZone: 'UTC' }) %> &rarr; <%= new Date(booking.checkOut).toLocaleDateString('en-IN', { timeZone: 'UTC' }) %>
@@ -199,17 +199,19 @@
 
                     <div class="my-listing-request-actions">
                       <% if (bStatus === 'pending' || bStatus === 'requested') { %>
-                        <form method="POST" action="/host/bookings/<%= booking._id %>/confirm">
-                          <input type="hidden" name="redirectTo" value="/profile/listings#<%= panelId %>">
-                          <button type="submit" class="confirm-booking-btn">
-                            <i class="fa-solid fa-check" aria-hidden="true"></i> Approve
-                          </button>
-                        </form>
                         <% if (booking.paymentStatus === 'unpaid') { %>
+                          <form method="POST" action="/host/bookings/<%= booking._id %>/confirm">
+                            <input type="hidden" name="redirectTo" value="/profile/listings#<%= panelId %>">
+                            <button type="submit" class="confirm-booking-btn">
+                              <i class="fa-solid fa-check" aria-hidden="true"></i> Approve
+                            </button>
+                          </form>
                           <form method="POST" action="/host/bookings/<%= booking._id %>/decline">
                             <input type="hidden" name="redirectTo" value="/profile/listings#<%= panelId %>">
                             <button type="submit" class="decline-booking-btn">Reject</button>
                           </form>
+                        <% } else { %>
+                          <span class="booking-status">Payment processing</span>
                         <% } %>
                       <% } %>
                       <a href="/bookings/<%= booking._id %>" class="my-listing-btn is-sm">Details</a>

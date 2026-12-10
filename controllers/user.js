@@ -951,7 +951,7 @@ const LEGAL_PAGES = {
         heading: "Booking Requests, GST & Payments",
         paragraphs: [
           "Stay totals are calculated from the host's nightly rate multiplied by the number of nights plus 18% GST.",
-          "Payment via Razorpay must be confirmed before your booking request is sent to the listing host. Once verified, you receive an official confirmation email and downloadable PDF receipt.",
+          "Payment via Razorpay must be confirmed before your booking is finalized. If room capacity is available, the booking is automatically confirmed; otherwise, the payment is fully refunded. You receive an email and downloadable PDF receipt.",
         ],
       },
       {
@@ -970,7 +970,7 @@ const LEGAL_PAGES = {
         id: "host-responsibilities",
         heading: "Host Responsibilities",
         paragraphs: [
-          "Hosts are responsible for keeping property descriptions, room counts, nightly pricing, photos, and contact details accurate, and for promptly reviewing incoming paid booking requests.",
+          "Hosts are responsible for keeping property descriptions, room counts, nightly pricing, photos, and contact details accurate, and for promptly reviewing booking requests.",
         ],
       },
       {

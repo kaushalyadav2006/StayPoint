@@ -255,7 +255,7 @@
         <div>
           <dt>Booking status</dt>
           <dd class="booking-status-<%= status %>">
-            <%= status === "confirmed" ? "Confirmed" : status === "declined" ? "Declined" : status === "cancelled" ? "Cancelled" : status === "awaiting_payment" ? "Awaiting payment" : "Pending host confirmation" %>
+            <%= status === "confirmed" ? "Confirmed" : status === "declined" ? "Declined" : status === "cancelled" ? "Cancelled" : status === "awaiting_payment" ? "Awaiting payment" : status === "pending" && paymentStatus === "paid" ? "Payment processing" : "Pending host confirmation" %>
           </dd>
         </div>
         <div>
