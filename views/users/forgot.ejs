@@ -1,6 +1,7 @@
 <% layout("/layouts/boilerplate") %>
 <% const activeMode = typeof mode !== "undefined" && mode === "username" ? "username" : "password"; %>
 <% const foundAccount = typeof recoveredAccount !== "undefined" ? recoveredAccount : null; %>
+<% const pendingOtp = Boolean(recoveryFlow && recoveryFlow.mode === activeMode); %>
 
 <main class="auth-shell">
   <section class="auth-story">
@@ -8,7 +9,7 @@
     <div class="auth-story-copy">
       <span class="eyebrow"><i class="fa-solid fa-key" aria-hidden="true"></i> Account recovery</span>
       <h1>Get back<br>to your <em>saved trips.</em></h1>
-      <p>Verify your registered details to recover your username or set a fresh password.</p>
+      <p>Verify your registered email to recover your username or set a fresh password.</p>
     </div>
     <div class="auth-visual" aria-hidden="true">
       <div class="auth-sun"></div><div class="auth-mountain auth-mountain-back"></div><div class="auth-mountain auth-mountain-front"></div>
@@ -22,7 +23,7 @@
       <div class="auth-card-heading">
         <span class="section-kicker">Account help</span>
         <h2>Recover your access</h2>
-        <p>Choose whether you need a password reset or want to look up your username.</p>
+        <p>Verify your registered email to reset your password or recover your username.</p>
       </div>
 
       <div class="auth-mode-tabs" role="tablist" aria-label="Recovery option">
@@ -47,30 +48,46 @@
       </div>
 
       <div data-recovery-panel="password" <%= activeMode === "password" ? "" : "hidden" %>>
-        <form action="/forgot/password" method="POST" class="needs-validation auth-form" novalidate>
-          <div class="auth-field">
-            <label for="resetIdentifier">Username, email or phone <span class="required-star" aria-hidden="true">*</span></label>
-            <div class="auth-input-wrap">
-              <i class="fa-regular fa-user" aria-hidden="true"></i>
-              <input type="text" name="identifier" id="resetIdentifier" placeholder="Username, email or phone" required>
-            </div>
-            <div class="invalid-feedback">Please enter your username, email, or phone number.</div>
+        <% if (pendingOtp) { %>
+          <div class="auth-recovered-box auth-recovery-note" role="status">
+            <span class="auth-recovered-label">Check your inbox</span>
+            <p>Enter the 6-digit code sent to <strong><%= maskedRecoveryEmail %></strong>.</p>
           </div>
-          <div class="auth-field">
-            <label for="resetVerification">Registered phone (or email if phone not added) <span class="required-star" aria-hidden="true">*</span></label>
-            <div class="auth-input-wrap">
-              <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
-              <input type="text" name="verification" id="resetVerification" placeholder="10-digit phone number or email" required>
+          <form action="/forgot/verify-otp" method="POST" class="needs-validation auth-form" novalidate>
+            <div class="auth-field">
+              <label for="passwordRecoveryOtp">Email verification code <span class="required-star" aria-hidden="true">*</span></label>
+              <div class="auth-input-wrap">
+                <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                <input type="text" name="otp" id="passwordRecoveryOtp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="6-digit code" required>
+              </div>
+              <div class="invalid-feedback">Enter the 6-digit code from your email.</div>
             </div>
-            <div class="invalid-feedback">Please enter your registered phone number or email to verify.</div>
-          </div>
-          <button class="btn auth-submit" type="submit">Continue to reset <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
-        </form>
+            <button class="btn auth-submit" type="submit">Verify &amp; reset password <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+          </form>
+          <form action="/forgot/request-otp" method="POST" class="auth-resend-form">
+            <input type="hidden" name="email" value="<%= recoveryFlow.email %>">
+            <input type="hidden" name="mode" value="password">
+            <button type="submit" class="auth-signup">Send a new code</button>
+          </form>
+        <% } else { %>
+          <form action="/forgot/request-otp" method="POST" class="needs-validation auth-form" novalidate>
+            <input type="hidden" name="mode" value="password">
+            <div class="auth-field">
+              <label for="resetEmail">Registered email address <span class="required-star" aria-hidden="true">*</span></label>
+              <div class="auth-input-wrap">
+                <i class="fa-regular fa-envelope" aria-hidden="true"></i>
+                <input type="email" name="email" id="resetEmail" placeholder="you@example.com" autocomplete="email" required>
+              </div>
+              <div class="invalid-feedback">Please enter your registered email address.</div>
+            </div>
+            <button class="btn auth-submit" type="submit">Send verification code <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+          </form>
+        <% } %>
       </div>
 
       <div data-recovery-panel="username" <%= activeMode === "username" ? "" : "hidden" %>>
         <% if (foundAccount) { %>
-          <div class="auth-recovered-box" role="status">
+          <div class="auth-recovered-box auth-recovery-note" role="status">
             <span class="auth-recovered-label">Account found</span>
             <strong>@<%= foundAccount.username %></strong>
             <p>Matched with <%= foundAccount.email %>. Ready to sign in?</p>
@@ -78,25 +95,41 @@
           </div>
         <% } %>
 
-        <form action="/forgot/username" method="POST" class="needs-validation auth-form" novalidate>
-          <div class="auth-field">
-            <label for="recoverEmail">Registered email address <span class="required-star" aria-hidden="true">*</span></label>
-            <div class="auth-input-wrap">
-              <i class="fa-regular fa-envelope" aria-hidden="true"></i>
-              <input type="email" name="email" id="recoverEmail" placeholder="you@example.com" autocomplete="email" required>
-            </div>
-            <div class="invalid-feedback">Please enter a valid email address.</div>
+        <% if (pendingOtp) { %>
+          <div class="auth-recovered-box" role="status">
+            <span class="auth-recovered-label">Check your inbox</span>
+            <p>Enter the 6-digit code sent to <strong><%= maskedRecoveryEmail %></strong>.</p>
           </div>
-          <div class="auth-field">
-            <label for="recoverPhone">Registered phone number <span class="required-star" aria-hidden="true">*</span></label>
-            <div class="auth-input-wrap">
-              <i class="fa-solid fa-phone" aria-hidden="true"></i>
-              <input type="tel" name="phone" id="recoverPhone" inputmode="numeric" minlength="10" maxlength="14" placeholder="10-digit mobile number" autocomplete="tel-national" required>
+          <form action="/forgot/verify-otp" method="POST" class="needs-validation auth-form" novalidate>
+            <div class="auth-field">
+              <label for="usernameRecoveryOtp">Email verification code <span class="required-star" aria-hidden="true">*</span></label>
+              <div class="auth-input-wrap">
+                <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                <input type="text" name="otp" id="usernameRecoveryOtp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="6-digit code" required>
+              </div>
+              <div class="invalid-feedback">Enter the 6-digit code from your email.</div>
             </div>
-            <div class="invalid-feedback">Please enter your registered 10-digit mobile number.</div>
-          </div>
-          <button class="btn auth-submit" type="submit">Find my username <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button>
-        </form>
+            <button class="btn auth-submit" type="submit">Verify &amp; find username <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+          </form>
+          <form action="/forgot/request-otp" method="POST" class="auth-resend-form">
+            <input type="hidden" name="email" value="<%= recoveryFlow.email %>">
+            <input type="hidden" name="mode" value="username">
+            <button type="submit" class="auth-signup">Send a new code</button>
+          </form>
+        <% } else { %>
+          <form action="/forgot/request-otp" method="POST" class="needs-validation auth-form" novalidate>
+            <input type="hidden" name="mode" value="username">
+            <div class="auth-field">
+              <label for="recoverEmail">Registered email address <span class="required-star" aria-hidden="true">*</span></label>
+              <div class="auth-input-wrap">
+                <i class="fa-regular fa-envelope" aria-hidden="true"></i>
+                <input type="email" name="email" id="recoverEmail" placeholder="you@example.com" autocomplete="email" required>
+              </div>
+              <div class="invalid-feedback">Please enter your registered email address.</div>
+            </div>
+            <button class="btn auth-submit" type="submit">Send verification code <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+          </form>
+        <% } %>
       </div>
 
       <div class="auth-divider"><span>Remembered it?</span></div>

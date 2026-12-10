@@ -43,6 +43,22 @@ const userSchema = new Schema({
         type: Date,
         default: undefined,
     },
+    recoveryOtpHash: {
+        type: String,
+        default: undefined,
+    },
+    recoveryOtpExpiresAt: {
+        type: Date,
+        default: undefined,
+    },
+    recoveryOtpAttempts: {
+        type: Number,
+        default: 0,
+    },
+    recoveryOtpSentAt: {
+        type: Date,
+        default: undefined,
+    },
     role: {
         type: String,
         enum: ["guest", "host"],

@@ -348,6 +348,37 @@ async function run() {
   });
   assert(confirmedGuestMail.text.includes("booking is confirmed"));
 
+  const recoveryOtpMail = mailerService.buildRecoveryOtpEmailContent({
+    username: "<traveler>",
+    code: "482193",
+  });
+  assert(recoveryOtpMail.subject.includes("recovery code"));
+  assert(recoveryOtpMail.text.includes("482193"));
+  assert(recoveryOtpMail.text.includes("expires in 10 minutes"));
+  assert(recoveryOtpMail.html.includes("&lt;traveler&gt;"));
+  assert(!recoveryOtpMail.html.includes("<traveler>"));
+  let sentRecoveryMail;
+  const recoveryDelivery = await mailerService.sendRecoveryOtpEmail({
+    to: "traveler@example.com",
+    username: "traveler",
+    code: "482193",
+    customTransporter: {
+      sendMail: async (message) => {
+        sentRecoveryMail = message;
+        return { messageId: "recovery-otp-test" };
+      },
+    },
+  });
+  assert.strictEqual(recoveryDelivery.sent, true);
+  assert.strictEqual(sentRecoveryMail.to, "traveler@example.com");
+  assert(sentRecoveryMail.text.includes("482193"));
+  const invalidRecoveryDelivery = await mailerService.sendRecoveryOtpEmail({
+    to: "traveler@example.com",
+    code: "not-an-otp",
+    customTransporter: { sendMail: async () => assert.fail("Invalid OTP was sent") },
+  });
+  assert.strictEqual(invalidRecoveryDelivery.sent, false);
+
   // 6. Core route registration checks
   const userRoutes = userRouter.stack
     .filter((l) => l.route)
@@ -355,6 +386,9 @@ async function run() {
   assert(userRoutes.includes("GET /privacy"));
   assert(userRoutes.includes("GET /terms"));
   assert(userRoutes.some((r) => r.includes("/bookings/:id/receipt")));
+  assert(userRoutes.includes("POST /forgot/request-otp"));
+  assert(userRoutes.includes("POST /forgot/verify-otp"));
+  assert(!userRoutes.includes("POST /forgot/password"));
 
   const listingRoutes = listingRouter.stack
     .filter((l) => l.route)
@@ -374,6 +408,7 @@ async function run() {
     "views/users/host-bookings.ejs",
     "views/users/my-listings.ejs",
     "views/users/profile.ejs",
+    "views/users/forgot.ejs",
   ];
   for (const rel of viewsToCheck) {
     ejs.compile(fs.readFileSync(path.join(__dirname, "..", rel), "utf8"));
@@ -385,6 +420,19 @@ async function run() {
   assert(reviewDialogHtml.includes("7 or more calendar days"));
   assert(reviewDialogHtml.includes("50% of the stay subtotal"));
   assert(reviewDialogHtml.includes("No-show"));
+  const forgotTemplate = ejs.compile(
+    fs.readFileSync(path.join(__dirname, "..", "views/users/forgot.ejs"), "utf8"),
+  );
+  const otpRecoveryHtml = forgotTemplate({
+    layout: () => "",
+    mode: "password",
+    recoveredAccount: null,
+    recoveryFlow: { mode: "password", email: "traveler@example.com" },
+    maskedRecoveryEmail: "t*******@example.com",
+  });
+  assert(otpRecoveryHtml.includes("/forgot/verify-otp"));
+  assert(otpRecoveryHtml.includes("t*******@example.com"));
+  assert(otpRecoveryHtml.includes("Verify &amp; reset password"));
 
   console.log("ALL SMOKE TESTS PASSED");
 }

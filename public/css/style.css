@@ -1644,6 +1644,24 @@ html.dark-mode .auth-recovered-box p {
   margin-left: 0.3rem;
   font-size: 0.72rem;
 }
+.auth-recovery-note {
+  margin-bottom: 0.85rem;
+}
+.auth-recovery-note strong {
+  font-size: 0.78rem;
+}
+.auth-resend-form {
+  margin-top: 0.8rem;
+}
+.auth-resend-form .auth-signup {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
 .auth-privacy {
   margin: 1.35rem 0 0;
   color: #998e8a;

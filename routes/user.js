@@ -39,8 +39,16 @@ router
   );
 
 router.get("/forgot", userController.renderForgotForm);
-router.post("/forgot/username", authLimiter, wrapAsync(userController.recoverUsername));
-router.post("/forgot/password", authLimiter, wrapAsync(userController.requestPasswordReset));
+router.post(
+  "/forgot/request-otp",
+  authLimiter,
+  wrapAsync(userController.requestRecoveryOtp),
+);
+router.post(
+  "/forgot/verify-otp",
+  authLimiter,
+  wrapAsync(userController.verifyRecoveryOtp),
+);
 router
   .route("/reset-password/:token")
   .get(wrapAsync(userController.renderResetPasswordForm))

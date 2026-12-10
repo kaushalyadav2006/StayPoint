@@ -652,6 +652,60 @@ async function sendPasswordResetEmail({
   }
 }
 
+function buildRecoveryOtpEmailContent({ username, code } = {}) {
+  const displayUser = username || "StayPoint member";
+  const cleanCode = String(code || "");
+  const subject = "Your StayPoint account recovery code";
+  const text = [
+    `Hi ${displayUser},`,
+    "",
+    `Your StayPoint verification code is: ${cleanCode}`,
+    "This code expires in 10 minutes and can only be used once.",
+    "",
+    "If you did not request this code, you can ignore this email.",
+  ].join("\n");
+  const html = `
+    <div style="font-family: Arial, sans-serif; color: #222222; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #eeeeee; border-radius: 14px; background: #ffffff;">
+      <div style="margin-bottom: 18px; color: #FF385C; font-size: 20px; font-weight: 800;">StayPoint</div>
+      <h2 style="margin: 0 0 8px; font-size: 20px;">Account recovery code</h2>
+      <p style="margin: 0 0 18px; color: #717171; font-size: 14px;">Hi ${escapeHtml(displayUser)}, use this code to verify your account and continue recovery.</p>
+      <div style="padding: 18px; border-radius: 10px; background: #fff3f1; color: #222222; text-align: center; font-size: 30px; font-weight: 800; letter-spacing: 8px;">${escapeHtml(cleanCode)}</div>
+      <p style="margin: 18px 0 0; color: #717171; font-size: 13px;">This code expires in 10 minutes and can only be used once. If you did not request it, you can ignore this email.</p>
+    </div>
+  `;
+  return { subject, text, html };
+}
+
+async function sendRecoveryOtpEmail({
+  to,
+  username,
+  code,
+  customTransporter = null,
+} = {}) {
+  const recipient = String(to || "").trim();
+  const cleanCode = String(code || "").trim();
+  if (!recipient || !/^\d{6}$/.test(cleanCode)) {
+    return { sent: false, reason: "missing-params" };
+  }
+
+  const { subject, text, html } = buildRecoveryOtpEmailContent({
+    username,
+    code: cleanCode,
+  });
+  try {
+    return await deliverMail({
+      customTransporter,
+      to: recipient,
+      subject,
+      text,
+      html,
+    });
+  } catch (err) {
+    console.error("Failed to send account recovery OTP:", err);
+    return { sent: false, error: err.message };
+  }
+}
+
 module.exports = {
   isSmtpConfigured,
   getMailTransporter,
@@ -662,4 +716,6 @@ module.exports = {
   sendHostNewBookingEmail,
   sendBookingStatusUpdateEmail,
   sendPasswordResetEmail,
+  buildRecoveryOtpEmailContent,
+  sendRecoveryOtpEmail,
 };

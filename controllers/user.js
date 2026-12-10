@@ -142,127 +142,179 @@ function hashResetToken(token) {
   return crypto.createHash("sha256").update(String(token)).digest("hex");
 }
 
+function hashRecoveryOtp(code) {
+  return crypto
+    .createHmac("sha256", process.env.SECRET)
+    .update(String(code))
+    .digest("hex");
+}
+
+function isRecoveryOtpMatch(code, storedHash) {
+  if (typeof storedHash !== "string" || !/^[a-f\d]{64}$/i.test(storedHash)) {
+    return false;
+  }
+  const providedHash = Buffer.from(hashRecoveryOtp(code), "hex");
+  const expectedHash = Buffer.from(storedHash, "hex");
+  return (
+    providedHash.length === expectedHash.length &&
+    crypto.timingSafeEqual(providedHash, expectedHash)
+  );
+}
+
+function clearRecoveryOtp(user) {
+  user.recoveryOtpHash = undefined;
+  user.recoveryOtpExpiresAt = undefined;
+  user.recoveryOtpAttempts = 0;
+}
+
+function maskRecoveryEmail(email) {
+  const [localPart, domain] = String(email || "").split("@");
+  if (!localPart || !domain) return "";
+  const visible = localPart.slice(0, 1);
+  return `${visible}${"*".repeat(Math.max(2, localPart.length - 1))}@${domain}`;
+}
+
 module.exports.renderForgotForm = (req, res) => {
   const mode = req.query.mode === "username" ? "username" : "password";
   const recoveredAccount = req.session?.recoveredAccount || null;
+  const recoveryFlow = req.session?.recoveryFlow || null;
   if (req.session?.recoveredAccount) {
     delete req.session.recoveredAccount;
   }
-  res.render("users/forgot", { mode, recoveredAccount });
+  res.render("users/forgot", {
+    mode,
+    recoveredAccount,
+    recoveryFlow,
+    maskedRecoveryEmail: maskRecoveryEmail(recoveryFlow?.email),
+  });
 };
 
-module.exports.recoverUsername = async (req, res) => {
+module.exports.requestRecoveryOtp = async (req, res) => {
   const cleanEmail = String(req.body?.email || "").trim().toLowerCase();
-  const cleanPhone = User.normalizePhoneDigits(req.body?.phone);
+  const mode = req.body?.mode === "username" ? "username" : "password";
+  const redirectPath = `/forgot?mode=${mode}`;
 
-  if (!EMAIL_REGEX.test(cleanEmail) || !PHONE_10_DIGIT_REGEX.test(cleanPhone)) {
-    req.flash(
-      "error",
-      "Please enter your registered email address and 10-digit phone number.",
-    );
-    return res.redirect("/forgot?mode=username");
+  if (!EMAIL_REGEX.test(cleanEmail)) {
+    req.flash("error", "Please enter a valid email address.");
+    return res.redirect(redirectPath);
+  }
+
+  req.session.recoveryFlow = { email: cleanEmail, mode };
+  const user = await User.findOne({
+    email: new RegExp(`^${escapeRegex(cleanEmail)}$`, "i"),
+  });
+  const now = new Date();
+  const cooldownMs = 60 * 1000;
+
+  if (user) {
+    const lastSentAt = user.recoveryOtpSentAt
+      ? new Date(user.recoveryOtpSentAt).getTime()
+      : 0;
+    if (now.getTime() - lastSentAt >= cooldownMs) {
+      const code = String(crypto.randomInt(100000, 1000000));
+      user.recoveryOtpHash = hashRecoveryOtp(code);
+      user.recoveryOtpExpiresAt = new Date(now.getTime() + 10 * 60 * 1000);
+      user.recoveryOtpAttempts = 0;
+      await user.save();
+
+      const delivery = await mailerService.sendRecoveryOtpEmail({
+        to: user.email,
+        username: user.username,
+        code,
+      });
+      if (!delivery.sent) {
+        clearRecoveryOtp(user);
+        await user.save();
+        delete req.session.recoveryFlow;
+        req.flash(
+          "error",
+          "We could not send the verification email. Please check the email service configuration and try again.",
+        );
+        return res.redirect(redirectPath);
+      }
+
+      user.recoveryOtpSentAt = now;
+      await user.save();
+    }
+  }
+
+  req.flash(
+    "success",
+    "If an account exists for that email, a verification code has been sent. The code expires in 10 minutes.",
+  );
+  return res.redirect(`${redirectPath}&step=verify`);
+};
+
+module.exports.verifyRecoveryOtp = async (req, res) => {
+  const flow = req.session?.recoveryFlow;
+  const mode = flow?.mode === "username" ? "username" : "password";
+  const redirectPath = `/forgot?mode=${mode}`;
+  if (!flow?.email || !EMAIL_REGEX.test(flow.email)) {
+    req.flash("error", "Request a new verification code to continue.");
+    return res.redirect(redirectPath);
+  }
+
+  const code = String(req.body?.otp || "").trim();
+  if (!/^\d{6}$/.test(code)) {
+    req.flash("error", "Enter the 6-digit verification code.");
+    return res.redirect(`${redirectPath}&step=verify`);
   }
 
   const user = await User.findOne({
-    email: new RegExp(`^${escapeRegex(cleanEmail)}$`, "i"),
-    phone: cleanPhone,
-  }).select("username email");
-
-  if (!user) {
-    req.flash("error", "No account matched that email address and phone number.");
-    return res.redirect("/forgot?mode=username");
+    email: new RegExp(`^${escapeRegex(flow.email)}$`, "i"),
+  });
+  const expiresAt = user?.recoveryOtpExpiresAt
+    ? new Date(user.recoveryOtpExpiresAt).getTime()
+    : 0;
+  if (
+    !user ||
+    !user.recoveryOtpHash ||
+    expiresAt <= Date.now() ||
+    user.recoveryOtpAttempts >= 5
+  ) {
+    if (user?.recoveryOtpHash) {
+      clearRecoveryOtp(user);
+      await user.save();
+    }
+    req.flash("error", "That code is invalid or expired. Request a new code.");
+    return res.redirect(redirectPath);
   }
 
-  req.session.recoveredAccount = {
-    username: user.username,
-    email: user.email,
-  };
-  return res.redirect("/forgot?mode=username");
-};
-
-module.exports.requestPasswordReset = async (req, res) => {
-  const cleanIdentifier = String(req.body?.identifier || "").trim();
-  const cleanVerification = String(req.body?.verification || "").trim();
-
-  if (!cleanIdentifier || !cleanVerification) {
-    req.flash("error", "Please enter both your account identifier and verification detail.");
-    return res.redirect("/forgot?mode=password");
-  }
-
-  const identifierPhone = !/[a-zA-Z@]/.test(cleanIdentifier)
-    ? User.normalizePhoneDigits(cleanIdentifier)
-    : "";
-  const queryClauses = [
-    { username: cleanIdentifier },
-    { email: new RegExp(`^${escapeRegex(cleanIdentifier)}$`, "i") },
-  ];
-  if (identifierPhone) {
-    queryClauses.push({ phone: identifierPhone });
-  }
-
-  const user = await User.findOne({ $or: queryClauses });
-  if (!user) {
-    req.flash("error", "We could not verify an account matching those details.");
-    return res.redirect("/forgot?mode=password");
-  }
-
-  const verificationPhone = !/[a-zA-Z@]/.test(cleanVerification)
-    ? User.normalizePhoneDigits(cleanVerification)
-    : "";
-  const matchesPhone = Boolean(user.phone && verificationPhone && user.phone === verificationPhone);
-  const matchesEmail =
-    Boolean(user.email) && cleanVerification.toLowerCase() === user.email.toLowerCase();
-  const matchesUsername = Boolean(user.username) && cleanVerification === user.username;
-
-  let isVerified = false;
-  if (identifierPhone && user.phone === identifierPhone) {
-    // Identifier was phone: verify with registered email or username.
-    isVerified = matchesEmail || matchesUsername;
-  } else if (cleanIdentifier.toLowerCase() === String(user.email || "").toLowerCase()) {
-    // Identifier was email: verify with registered phone (or username for legacy accounts without phone).
-    isVerified = user.phone ? matchesPhone : matchesUsername;
-  } else if (cleanIdentifier === user.username) {
-    // Identifier was username: verify with registered phone (or email for legacy accounts without phone).
-    isVerified = user.phone ? matchesPhone : matchesEmail;
-  }
-
-  if (!isVerified) {
-    req.flash("error", "We could not verify an account matching those details.");
-    return res.redirect("/forgot?mode=password");
-  }
-
-  if (!user.email) {
+  if (!isRecoveryOtpMatch(code, user.recoveryOtpHash)) {
+    user.recoveryOtpAttempts += 1;
+    const attemptsRemaining = Math.max(0, 5 - user.recoveryOtpAttempts);
+    if (attemptsRemaining === 0) clearRecoveryOtp(user);
+    await user.save();
     req.flash(
       "error",
-      "No registered email address is on file for this account.",
+      attemptsRemaining
+        ? `That code is incorrect. ${attemptsRemaining} attempt${attemptsRemaining === 1 ? "" : "s"} remaining.`
+        : "Too many incorrect codes. Request a new verification code.",
     );
-    return res.redirect("/forgot?mode=password");
+    return res.redirect(
+      attemptsRemaining ? `${redirectPath}&step=verify` : redirectPath,
+    );
+  }
+
+  clearRecoveryOtp(user);
+  user.recoveryOtpSentAt = undefined;
+  await user.save();
+  delete req.session.recoveryFlow;
+
+  if (mode === "username") {
+    req.session.recoveredAccount = {
+      username: user.username,
+      email: user.email,
+    };
+    req.flash("success", "Your username has been verified.");
+    return res.redirect("/forgot?mode=username");
   }
 
   const rawToken = crypto.randomBytes(24).toString("hex");
   user.resetPasswordTokenHash = hashResetToken(rawToken);
   user.resetPasswordExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
   await user.save();
-
-  const host = typeof req.get === "function" ? req.get("host") : "";
-  const origin = host ? `${req.protocol || "http"}://${host}` : "";
-  const resetUrl = `${origin}/reset-password/${rawToken}`;
-
-  await mailerService.sendPasswordResetEmail({
-    to: user.email,
-    username: user.username,
-    resetUrl,
-  });
-
-  if (!mailerService.isSmtpConfigured() && process.env.NODE_ENV !== "production") {
-    console.info(`[Auth] Password reset link for @${user.username}: ${resetUrl}`);
-  }
-
-  req.flash(
-    "success",
-    "A password reset link has been sent to your registered email address (valid for 15 minutes).",
-  );
-  return res.redirect("/forgot?mode=password");
+  return res.redirect(`/reset-password/${rawToken}`);
 };
 
 module.exports.renderResetPasswordForm = async (req, res) => {
