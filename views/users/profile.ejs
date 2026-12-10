@@ -30,6 +30,11 @@
   const activityList = typeof recentActivities !== "undefined" && Array.isArray(recentActivities)
     ? recentActivities
     : [];
+  const modeActivityList = activityList.filter((activity) =>
+    activeAccountMode === "host"
+      ? activity.type === "host_booking" || activity.type === "listing"
+      : activity.type !== "host_booking" && activity.type !== "listing"
+  );
   const catalogData = typeof wishlistCatalog !== "undefined" && Array.isArray(wishlistCatalog)
     ? wishlistCatalog
     : [];
@@ -154,19 +159,21 @@
       >
         Overview
       </button>
-      <button
-        type="button"
-        id="tabTrips"
-        class="sp-tab-btn"
-        role="tab"
-        data-profile-tab="trips"
-        aria-selected="false"
-        tabindex="-1"
-      >
-        My Trips
-      </button>
+      <% if (activeAccountMode === "guest") { %>
+        <button
+          type="button"
+          id="tabTrips"
+          class="sp-tab-btn"
+          role="tab"
+          data-profile-tab="trips"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          My Trips
+        </button>
+      <% } %>
 
-      <% if (canHost) { %>
+      <% if (canHost && activeAccountMode === "host") { %>
         <button
           type="button"
           id="tabListings"
@@ -194,17 +201,19 @@
         </button>
       <% } %>
 
-      <button
-        type="button"
-        id="tabWishlist"
-        class="sp-tab-btn"
-        role="tab"
-        data-profile-tab="wishlist"
-        aria-selected="false"
-        tabindex="-1"
-      >
-        Wishlist
-      </button>
+      <% if (activeAccountMode === "guest") { %>
+        <button
+          type="button"
+          id="tabWishlist"
+          class="sp-tab-btn"
+          role="tab"
+          data-profile-tab="wishlist"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          Wishlist
+        </button>
+      <% } %>
       <button
         type="button"
         id="tabReviews"
@@ -240,25 +249,32 @@
   >
     <!-- Single-Row Statistics Strip -->
     <div class="sp-stats-strip" role="region" aria-label="Account statistics">
-      <button type="button" class="sp-stat-cell" data-switch-profile-tab="trips">
-        <span class="sp-stat-label">Upcoming Trips</span>
-        <strong class="sp-stat-value"><%= stats.upcomingTripsCount %></strong>
-      </button>
-      <button type="button" class="sp-stat-cell" data-switch-profile-tab="trips">
-        <span class="sp-stat-label">Past Trips</span>
-        <strong class="sp-stat-value"><%= stats.pastTripsCount %></strong>
-      </button>
-
-      <% if (canHost) { %>
+      <% if (activeAccountMode === "host") { %>
         <button type="button" class="sp-stat-cell" data-switch-profile-tab="listings">
-          <span class="sp-stat-label">Active Listings</span>
+          <span class="sp-stat-label">Published Listings</span>
           <strong class="sp-stat-value"><%= stats.totalListings %></strong>
         </button>
         <button type="button" class="sp-stat-cell" data-switch-profile-tab="guest-bookings">
-          <span class="sp-stat-label">Guest Bookings</span>
+          <span class="sp-stat-label">Pending Requests</span>
+          <strong class="sp-stat-value"><%= stats.pendingHostRequestsCount %></strong>
+        </button>
+        <button type="button" class="sp-stat-cell" data-switch-profile-tab="guest-bookings">
+          <span class="sp-stat-label">Confirmed Bookings</span>
+          <strong class="sp-stat-value"><%= stats.confirmedHostBookingsCount %></strong>
+        </button>
+        <button type="button" class="sp-stat-cell" data-switch-profile-tab="guest-bookings">
+          <span class="sp-stat-label">Total Guest Bookings</span>
           <strong class="sp-stat-value"><%= stats.totalHostBookings %></strong>
         </button>
       <% } else { %>
+        <button type="button" class="sp-stat-cell" data-switch-profile-tab="trips">
+          <span class="sp-stat-label">Upcoming Trips</span>
+          <strong class="sp-stat-value"><%= stats.upcomingTripsCount %></strong>
+        </button>
+        <button type="button" class="sp-stat-cell" data-switch-profile-tab="trips">
+          <span class="sp-stat-label">Past Trips</span>
+          <strong class="sp-stat-value"><%= stats.pastTripsCount %></strong>
+        </button>
         <button type="button" class="sp-stat-cell" data-switch-profile-tab="reviews">
           <span class="sp-stat-label">Reviews</span>
           <strong class="sp-stat-value"><%= stats.totalReviews %></strong>
@@ -271,8 +287,8 @@
     </div>
 
     <div class="sp-overview-grid">
-      <!-- Primary Column: Upcoming Trips + Concise Role Footer -->
       <div class="sp-overview-main">
+        <% if (activeAccountMode === "guest") { %>
         <section class="sp-block" aria-labelledby="headingUpcomingTrips">
           <div class="sp-block-head">
             <h2 id="headingUpcomingTrips">Upcoming Trips</h2>
@@ -339,15 +355,13 @@
         <% if (canHost) { %>
           <div class="sp-quiet-strip">
             <p>
-              <% if (stats.totalListings > 0) { %>
-                Managing <strong><%= stats.totalListings %></strong> <%= stats.totalListings === 1 ? "property" : "properties" %><%= stats.pendingHostRequestsCount > 0 ? ` · ${stats.pendingHostRequestsCount} pending request${stats.pendingHostRequestsCount === 1 ? "" : "s"}` : "" %>.
-              <% } else { %>
-                <strong>No listings yet.</strong> Publish your first property on StayPoint.
-              <% } %>
+              You also have host access. Switch modes whenever you want to manage your properties.
             </p>
             <div class="sp-block-links">
-              <a href="/profile/listings" class="sp-link-btn">Manage Listings</a>
-              <a href="/listings/new" class="sp-link-btn sp-accent-text">Add Listing</a>
+              <form action="/profile/switch-mode" method="POST">
+                <input type="hidden" name="mode" value="host">
+                <button type="submit" class="sp-link-btn sp-accent-text">Switch to Host</button>
+              </form>
             </div>
           </div>
         <% } else { %>
@@ -358,6 +372,56 @@
             </button>
           </div>
         <% } %>
+        <% } else { %>
+          <section class="sp-block" aria-labelledby="headingHostingOverview">
+            <div class="sp-block-head">
+              <h2 id="headingHostingOverview">Hosting overview</h2>
+              <div class="sp-block-links">
+                <a href="/profile/listings" class="sp-link-btn">Manage listings</a>
+                <a href="/host/bookings" class="sp-link-btn">Guest bookings</a>
+              </div>
+            </div>
+
+            <% if (listingsData.length > 0) { %>
+              <div class="sp-list-divide">
+                <% listingsData.slice(0, 3).forEach((listing) => { %>
+                  <% const coverUrl = listing.images?.[0]?.url || listing.image?.url || ""; %>
+                  <article class="sp-list-row">
+                    <div class="sp-row-left">
+                      <% if (coverUrl) { %>
+                        <img src="<%= coverUrl %>" alt="<%= listing.title %>" class="sp-row-thumb">
+                      <% } else { %>
+                        <div class="sp-row-thumb sp-thumb-fallback" aria-hidden="true"><i class="fa-regular fa-image"></i></div>
+                      <% } %>
+                      <div class="sp-row-copy">
+                        <div class="sp-row-title-line">
+                          <h3><a href="/listings/<%= listing._id %>"><%= listing.title %></a></h3>
+                          <span class="sp-status-text <%= listing.pendingCount > 0 ? 'is-pending' : 'is-confirmed' %>">
+                            <%= listing.pendingCount > 0 ? `${listing.pendingCount} pending` : "Active" %>
+                          </span>
+                        </div>
+                        <p>
+                          <%= listing.location %>, <%= listing.country %> &middot;
+                          &#8377; <%= Number(listing.price || 0).toLocaleString("en-IN") %>/night &middot;
+                          <%= listing.totalRooms %> <%= listing.totalRooms === 1 ? "room" : "rooms" %>
+                        </p>
+                      </div>
+                    </div>
+                    <div class="sp-row-actions">
+                      <a href="/listings/<%= listing._id %>/edit" class="sp-btn-sm-outline">Edit</a>
+                      <a href="/host/bookings?listing=<%= listing._id %>" class="sp-btn-sm-outline">Bookings</a>
+                    </div>
+                  </article>
+                <% }) %>
+              </div>
+            <% } else { %>
+              <div class="sp-empty-calm">
+                <p><strong>No listings yet.</strong> Publish your first property to start hosting.</p>
+                <a href="/listings/new" class="sp-btn-accent-sm">Add listing</a>
+              </div>
+            <% } %>
+          </section>
+        <% } %>
       </div>
 
       <!-- Secondary Column: Recent Activity -->
@@ -366,9 +430,9 @@
           <h2 id="headingRecentActivity">Recent Activity</h2>
         </div>
 
-        <% if (activityList.length > 0) { %>
+        <% if (modeActivityList.length > 0) { %>
           <ul class="sp-activity-list">
-            <% activityList.slice(0, 4).forEach((act) => { %>
+            <% modeActivityList.slice(0, 4).forEach((act) => { %>
               <li class="sp-activity-item">
                 <a href="<%= act.url %>" class="sp-activity-title"><%= act.title %></a>
                 <span class="sp-activity-meta">
@@ -378,12 +442,13 @@
             <% }) %>
           </ul>
         <% } else { %>
-          <p class="sp-muted-empty">Your recent bookings, reviews<%= canHost ? ", and listing updates" : "" %> will show up here.</p>
+          <p class="sp-muted-empty"><%= activeAccountMode === "host" ? "Your listing and guest booking activity will show up here." : "Your trips and reviews will show up here." %></p>
         <% } %>
       </aside>
     </div>
   </section>
 
+  <% if (activeAccountMode === "guest") { %>
   <!-- PANEL: My Trips -->
   <section
     id="panelTrips"
@@ -468,8 +533,9 @@
       <% } %>
     </div>
   </section>
+  <% } %>
 
-  <% if (canHost) { %>
+  <% if (canHost && activeAccountMode === "host") { %>
     <!-- PANEL: My Listings (Host & Guest Only) -->
     <section
       id="panelListings"
@@ -600,6 +666,7 @@
     </section>
   <% } %>
 
+  <% if (activeAccountMode === "guest") { %>
   <!-- PANEL: Wishlist -->
   <section
     id="panelWishlist"
@@ -652,6 +719,7 @@
       </div>
     </div>
   </section>
+  <% } %>
 
   <!-- PANEL: Reviews -->
   <section
