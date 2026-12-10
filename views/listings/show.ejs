@@ -143,24 +143,19 @@
         <% } else { %>
           <% if (typeof userListingBooking !== 'undefined' && userListingBooking) { %>
             <% const userBookingStatus = userListingBooking.status || 'pending'; %>
-            <div class="show-user-booking-card">
-              <div class="show-user-booking-head">
-                <div>
-                  <span class="booking-status-kicker">Your Booking Details</span>
-                  <h3>Reservation #<%= String(userListingBooking._id).slice(-6).toUpperCase() %></h3>
-                </div>
+            <details class="show-user-booking-card">
+              <summary class="show-user-booking-summary">
+                <span>
+                  <small>Your existing booking</small>
+                  <strong><%= new Date(userListingBooking.checkIn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }) %> – <%= new Date(userListingBooking.checkOut).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }) %></strong>
+                </span>
                 <span class="booking-detail-status-pill booking-status-<%= userBookingStatus %>">
                   <%= userBookingStatus === 'confirmed' ? 'Confirmed' : userBookingStatus === 'cancelled' ? 'Cancelled' : userBookingStatus === 'declined' ? 'Declined' : 'Pending' %>
                 </span>
-              </div>
-              <div class="show-user-booking-dates">
-                <div><small>Check-in</small><strong><%= new Date(userListingBooking.checkIn).toLocaleDateString('en-IN', { timeZone: 'UTC' }) %></strong></div>
-                <div><small>Check-out</small><strong><%= new Date(userListingBooking.checkOut).toLocaleDateString('en-IN', { timeZone: 'UTC' }) %></strong></div>
-                <div><small>Guests</small><strong><%= userListingBooking.guests %></strong></div>
-                <div><small>Total</small><strong>&#8377; <%= Number(userListingBooking.totalAmount).toLocaleString('en-IN') %></strong></div>
-              </div>
+                <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+              </summary>
               <div class="show-user-booking-actions">
-                <a href="/bookings/<%= userListingBooking._id %>" class="show-secondary-link">View details <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+                <a href="/bookings/<%= userListingBooking._id %>" class="show-secondary-link">Reservation #<%= String(userListingBooking._id).slice(-6).toUpperCase() %> · View details <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
                 <% if (typeof canCancelUserListingBooking !== 'undefined' && canCancelUserListingBooking) { %>
                   <form method="POST" action="/bookings/<%= userListingBooking._id %>/cancel" onsubmit="return confirm('<%= userListingBooking.paymentStatus === "paid" ? "The cancellation charge depends on the time until check-in and will be calculated using the published policy. Continue?" : "Are you sure you want to cancel this booking?" %>');">
                     <input type="hidden" name="redirectTo" value="/listings/<%= listing._id %>">
@@ -168,7 +163,7 @@
                   </form>
                 <% } %>
               </div>
-            </div>
+            </details>
           <% } %>
 
           <%
@@ -180,11 +175,12 @@
             const hasSoldOut = activeAvailabilityRanges.some((r) => r.isSoldOut);
           %>
           <% if (activeAvailabilityRanges.length) { %>
-            <div class="booking-availability-box booking-availability-compact" aria-live="polite">
-              <div class="booking-availability-header">
-                <i class="fa-solid fa-calendar-xmark" aria-hidden="true"></i>
-                <span><%= roomsCount > 1 ? (hasSoldOut ? 'Room availability & sold-out dates' : 'Room availability (' + roomsCount + ' rooms)') : 'Unavailable dates' %></span>
-              </div>
+            <details class="booking-availability-box booking-availability-compact">
+              <summary class="booking-availability-header">
+                <span><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Room availability</span>
+                <span class="booking-availability-count"><%= activeAvailabilityRanges.length %> date ranges</span>
+                <i class="fa-solid fa-chevron-down booking-availability-chevron" aria-hidden="true"></i>
+              </summary>
               <div class="booked-dates-list">
                 <% activeAvailabilityRanges.forEach((range) => { %>
                   <% if (range.isSoldOut) { %>
@@ -200,7 +196,7 @@
                   <% } %>
                 <% }) %>
               </div>
-            </div>
+            </details>
           <% } %>
           <form
             action="/listings/<%= listing._id %>/bookings"
