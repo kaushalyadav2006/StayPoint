@@ -6,7 +6,7 @@ const razorpayService = require("../utils/razorpay.js");
 const mailerService = require("../utils/mailer.js");
 const { generatePaymentReceiptPdf } = require("../utils/receiptPdf.js");
 const {
-  GUEST_CANCELLATION_FEE_INR,
+  computeGuestCancellationDetails,
   formatBookingRef,
 } = require("../utils/bookingPricing.js");
 
@@ -1889,17 +1889,18 @@ module.exports.downloadBookingReceipt = async (req, res) => {
 
 function resolveCancelRedirectTarget(req, booking) {
   const candidate = String(req.body?.redirectTo || "").trim();
+  const listingId = booking.listing?._id || booking.listing;
   if (candidate === "/profile" || candidate === "/profile#tab-trips") {
     return candidate;
   }
   if (candidate === "/bookings") return "/bookings";
   if (candidate === `/bookings/${booking._id}`) return `/bookings/${booking._id}`;
-  if (booking.listing && candidate === `/listings/${booking.listing}`) {
-    return `/listings/${booking.listing}`;
+  if (listingId && candidate === `/listings/${listingId}`) {
+    return `/listings/${listingId}`;
   }
   const referrer = typeof req.get === "function" ? req.get("Referrer") || "" : "";
-  if (booking.listing && referrer.includes(`/listings/${booking.listing}`)) {
-    return `/listings/${booking.listing}`;
+  if (listingId && referrer.includes(`/listings/${listingId}`)) {
+    return `/listings/${listingId}`;
   }
   if (referrer.includes(`/bookings/${booking._id}`)) {
     return `/bookings/${booking._id}`;
@@ -1915,7 +1916,7 @@ module.exports.cancelBooking = async (req, res) => {
     return res.redirect("/bookings");
   }
 
-  let booking = await Booking.findById(id);
+  let booking = await Booking.findById(id).populate("listing", "price");
   if (!booking) {
     req.flash("error", "Booking not found.");
     return res.redirect("/bookings");
@@ -1957,6 +1958,7 @@ module.exports.cancelBooking = async (req, res) => {
 
   let refundResult = { refunded: false };
   if (booking.paymentStatus === "paid") {
+    const cancellationDetails = computeGuestCancellationDetails(booking);
     const refundClaim = await claimPaidBookingRefund(booking._id, [
       booking.status,
     ]);
@@ -1968,7 +1970,7 @@ module.exports.cancelBooking = async (req, res) => {
       refundResult = await processPaidBookingRefund(
         refundClaim,
         "Guest cancelled booking",
-        { cancellationFee: GUEST_CANCELLATION_FEE_INR },
+        { cancellationFee: cancellationDetails.cancellationFee },
       );
     } catch (err) {
       req.flash(

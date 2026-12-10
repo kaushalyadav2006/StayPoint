@@ -75,7 +75,7 @@
                   <a href="/bookings/<%= booking._id %>" class="booking-card-details-link booking-pay-mini"><i class="fa-solid fa-lock" aria-hidden="true"></i> Pay now</a>
                 <% } %>
                 <% if (canCancel) { %>
-                  <form method="POST" action="/bookings/<%= booking._id %>/cancel" onsubmit="return confirm('<%= booking.paymentStatus === "paid" ? "Cancelling this booking deducts a ₹200 cancellation charge and refunds the remaining balance. Continue?" : "Are you sure you want to cancel this booking?" %>');">
+                  <form method="POST" action="/bookings/<%= booking._id %>/cancel" onsubmit="return confirm('<%= booking.paymentStatus === "paid" ? "The cancellation charge depends on the time until check-in and will be calculated using the published policy. Continue?" : "Are you sure you want to cancel this booking?" %>');">
                     <input type="hidden" name="redirectTo" value="/bookings">
                     <button type="submit" class="cancel-booking-btn"><i class="fa-solid fa-ban" aria-hidden="true"></i> Cancel</button>
                   </form>
@@ -97,7 +97,7 @@
                   <a href="/bookings/<%= booking._id %>" class="booking-card-details-link booking-pay-mini"><i class="fa-solid fa-lock" aria-hidden="true"></i> Pay now</a>
                 <% } %>
                 <% if (canCancel) { %>
-                  <form method="POST" action="/bookings/<%= booking._id %>/cancel" onsubmit="return confirm('<%= booking.paymentStatus === "paid" ? "Cancelling this booking deducts a ₹200 cancellation charge and refunds the remaining balance. Continue?" : "Are you sure you want to cancel this booking?" %>');">
+                  <form method="POST" action="/bookings/<%= booking._id %>/cancel" onsubmit="return confirm('<%= booking.paymentStatus === "paid" ? "The cancellation charge depends on the time until check-in and will be calculated using the published policy. Continue?" : "Are you sure you want to cancel this booking?" %>');">
                     <input type="hidden" name="redirectTo" value="/bookings">
                     <button type="submit" class="cancel-booking-btn"><i class="fa-solid fa-ban" aria-hidden="true"></i> Cancel</button>
                   </form>

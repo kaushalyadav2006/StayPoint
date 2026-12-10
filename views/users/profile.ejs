@@ -310,7 +310,7 @@
                   <div class="sp-row-actions">
                     <a href="/bookings/<%= trip._id %>" class="sp-btn-sm-outline">Details</a>
                     <% if (trip.canCancel) { %>
-                      <form method="POST" action="/bookings/<%= trip._id %>/cancel" onsubmit="return confirm('<%= trip.paymentStatus === "paid" ? "Cancelling this booking deducts a ₹200 cancellation charge and refunds the remaining balance. Continue?" : "Are you sure you want to cancel this booking?" %>');">
+                      <form method="POST" action="/bookings/<%= trip._id %>/cancel" onsubmit="return confirm('<%= trip.paymentStatus === "paid" ? "The cancellation charge depends on the time until check-in and will be calculated using the published policy. Continue?" : "Are you sure you want to cancel this booking?" %>');">
                         <input type="hidden" name="redirectTo" value="/profile">
                         <button type="submit" class="sp-btn-sm-danger">Cancel</button>
                       </form>
@@ -438,7 +438,7 @@
               <div class="sp-row-actions">
                 <a href="/bookings/<%= trip._id %>" class="sp-btn-sm-outline">Details</a>
                 <% if (trip.canCancel) { %>
-                  <form method="POST" action="/bookings/<%= trip._id %>/cancel" onsubmit="return confirm('<%= trip.paymentStatus === "paid" ? "Cancelling this booking deducts a ₹200 cancellation charge and refunds the remaining balance. Continue?" : "Are you sure you want to cancel this booking?" %>');">
+                  <form method="POST" action="/bookings/<%= trip._id %>/cancel" onsubmit="return confirm('<%= trip.paymentStatus === "paid" ? "The cancellation charge depends on the time until check-in and will be calculated using the published policy. Continue?" : "Are you sure you want to cancel this booking?" %>');">
                     <input type="hidden" name="redirectTo" value="/profile#tab-trips">
                     <button type="submit" class="sp-btn-sm-danger">Cancel</button>
                   </form>

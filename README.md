@@ -27,7 +27,8 @@ StayPoint is a full-stack travel stay & booking web application built with Node.
   - Automatically confirms a paid booking when room capacity is available; if capacity is no longer available, the payment is fully refunded.
   - Prevents duplicate payments and duplicate confirmation/host emails via atomic MongoDB updates.
 - **Cancellations, Refunds & PDF Receipts**:
-  - Guest cancellation (pending bookings or confirmed bookings on/before check-in) deducts a **₹200 cancellation charge** and refunds the remaining balance via Razorpay.
+  - Paid guest cancellations use a timing-based policy: full refund at least 7 calendar days before check-in; 10% of the pre-GST stay subtotal (capped at ₹500) 2–6 calendar days before; and 50% of the pre-GST stay subtotal less than 2 calendar days before.
+  - No-shows are non-refundable, and cancellations are not available after the check-in date. Host cancellations and paid bookings that cannot be accommodated receive a full refund with no guest fee.
   - Hosts can decline unpaid booking requests, but cannot decline paid bookings or delete a listing while an upcoming paid booking exists. Guests retain control of cancelling their own eligible bookings.
   - Guests and hosts can download **Official Payment Receipts** (`StayPoint-Receipt-*.pdf`) and **Cancellation & Refund PDFs** (`StayPoint-Cancellation-Refund-*.pdf`).
 - **Email Alerts**: Automated guest payment receipt and confirmation, host booking notifications, cancellation/refund emails, and password reset links.

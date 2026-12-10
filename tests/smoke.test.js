@@ -11,8 +11,8 @@ if (!process.env.MAP_TOKEN) {
 
 const Booking = require("../models/booking.js");
 const {
-  GUEST_CANCELLATION_FEE_INR,
   computeBookingBreakdown,
+  computeGuestCancellationDetails,
   computeRefundDetails,
 } = require("../utils/bookingPricing.js");
 const razorpayService = require("../utils/razorpay.js");
@@ -24,7 +24,6 @@ const bookingController = require("../controllers/bookings.js");
 
 async function run() {
   // 1. Booking pricing & cancellation fee calculations
-  assert.strictEqual(GUEST_CANCELLATION_FEE_INR, 200);
   const checkIn = new Date("2027-06-10T00:00:00.000Z");
   const checkOut = new Date("2027-06-13T00:00:00.000Z");
   const breakdown = computeBookingBreakdown({
@@ -40,11 +39,69 @@ async function run() {
 
   const refundBreakdown = computeRefundDetails({
     totalAmount: 1180,
-    cancellationFee: 200,
+    cancellationFee: 100,
   });
   assert.strictEqual(refundBreakdown.totalPaid, 1180);
-  assert.strictEqual(refundBreakdown.cancellationFee, 200);
-  assert.strictEqual(refundBreakdown.refundAmount, 980);
+  assert.strictEqual(refundBreakdown.cancellationFee, 100);
+  assert.strictEqual(refundBreakdown.refundAmount, 1080);
+
+  const cancellationNow = new Date("2027-06-01T18:00:00.000Z");
+  const cancellationBooking = {
+    checkIn: new Date("2027-06-08T00:00:00.000Z"),
+    checkOut: new Date("2027-06-09T00:00:00.000Z"),
+    totalAmount: 1180,
+    listing: { price: 1000 },
+  };
+  const freeCancellation = computeGuestCancellationDetails(
+    cancellationBooking,
+    cancellationNow,
+  );
+  assert.strictEqual(freeCancellation.daysUntilCheckIn, 7);
+  assert.strictEqual(freeCancellation.cancellationFee, 0);
+  assert.strictEqual(freeCancellation.refundAmount, 1180);
+
+  const standardCancellation = computeGuestCancellationDetails(
+    {
+      ...cancellationBooking,
+      checkIn: new Date("2027-06-03T00:00:00.000Z"),
+    },
+    cancellationNow,
+  );
+  assert.strictEqual(standardCancellation.cancellationFee, 100);
+  assert.strictEqual(standardCancellation.refundAmount, 1080);
+
+  const cappedCancellation = computeGuestCancellationDetails(
+    {
+      ...cancellationBooking,
+      totalAmount: 42480,
+      listing: { price: 6000 },
+      checkIn: new Date("2027-06-03T00:00:00.000Z"),
+    },
+    cancellationNow,
+  );
+  assert.strictEqual(cappedCancellation.cancellationFee, 500);
+
+  const lateCancellation = computeGuestCancellationDetails(
+    {
+      ...cancellationBooking,
+      checkIn: new Date("2027-06-02T00:00:00.000Z"),
+      checkOut: new Date("2027-06-03T00:00:00.000Z"),
+    },
+    cancellationNow,
+  );
+  assert.strictEqual(lateCancellation.cancellationFee, 500);
+  assert.strictEqual(lateCancellation.refundAmount, 680);
+
+  const noShowCancellation = computeGuestCancellationDetails(
+    {
+      ...cancellationBooking,
+      checkIn: new Date("2027-05-31T00:00:00.000Z"),
+      checkOut: new Date("2027-06-01T00:00:00.000Z"),
+    },
+    cancellationNow,
+  );
+  assert.strictEqual(noShowCancellation.cancellationFee, 1180);
+  assert.strictEqual(noShowCancellation.refundAmount, 0);
 
   // 2. Booking schema defaults
   const sampleBooking = new Booking({
@@ -285,6 +342,8 @@ async function run() {
   // 7. EJS compilation checks
   const viewsToCheck = [
     "views/legal.ejs",
+    "views/listings/_booking-cancellation-policy.ejs",
+    "views/listings/_booking-review-dialog.ejs",
     "views/listings/booking.ejs",
     "views/listings/show.ejs",
     "views/users/booking-details.ejs",
@@ -296,6 +355,13 @@ async function run() {
   for (const rel of viewsToCheck) {
     ejs.compile(fs.readFileSync(path.join(__dirname, "..", rel), "utf8"));
   }
+  const reviewDialogHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/listings/_booking-review-dialog.ejs"),
+    { listing: { title: "Test stay", location: "Goa", country: "India" } },
+  );
+  assert(reviewDialogHtml.includes("7 or more calendar days"));
+  assert(reviewDialogHtml.includes("50% of the stay subtotal"));
+  assert(reviewDialogHtml.includes("No-show"));
 
   console.log("ALL SMOKE TESTS PASSED");
 }

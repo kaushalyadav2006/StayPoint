@@ -312,6 +312,19 @@ function populateBookingReview() {
   const total = subtotal + gst;
   const formatInr = (amount) => `₹ ${amount.toLocaleString("en-IN")}`;
   const guestCount = Number(document.getElementById("guests")?.value || 1);
+  const daysUntilCheckIn = Math.round(
+    (checkInMs - getTodayUtcMs()) / (24 * 60 * 60 * 1000),
+  );
+  const cancellationFee =
+    daysUntilCheckIn >= 7
+      ? 0
+      : daysUntilCheckIn >= 2
+        ? Math.min(500, Math.round(subtotal * 0.1))
+        : Math.round(subtotal * 0.5);
+  const cancellationMessage =
+    daysUntilCheckIn >= 7
+      ? `If you cancel today, the fee is ₹0 and the estimated refund is ${formatInr(total)}.`
+      : `If you cancel today, the estimated cancellation fee is ${formatInr(cancellationFee)} and the estimated refund is ${formatInr(total - cancellationFee)}.`;
 
   setBookingReviewValue(
     "reviewGuestName",
@@ -338,6 +351,7 @@ function populateBookingReview() {
   setBookingReviewValue("reviewSubtotal", formatInr(subtotal));
   setBookingReviewValue("reviewGst", formatInr(gst));
   setBookingReviewValue("reviewTotal", formatInr(total));
+  setBookingReviewValue("reviewCancellationEstimate", cancellationMessage);
   return true;
 }
 

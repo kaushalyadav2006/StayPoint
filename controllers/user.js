@@ -961,7 +961,8 @@ const LEGAL_PAGES = {
           "Clear refund rules apply depending on who initiates the cancellation:",
         ],
         bullets: [
-          "Guest cancellation: Pending bookings and confirmed bookings cancelled on or before the check-in date are eligible for cancellation. A ₹200 cancellation charge is deducted from paid bookings, and the remaining balance is refunded via Razorpay.",
+          "Guest cancellation: Paid bookings cancelled 7 or more calendar days before check-in receive a full refund. Cancellations 2–6 calendar days before check-in incur a fee of 10% of the pre-GST stay subtotal, capped at ₹500. Cancellations less than 2 calendar days before check-in incur a fee of 50% of the pre-GST stay subtotal. Calendar days are counted from the check-in date. Cancellations are not available after check-in; no-shows are not refundable.",
+          "Host cancellation or room unavailability after payment results in a full refund with no guest cancellation fee.",
           "Host actions: Hosts may decline unpaid pending requests, but cannot decline a booking after payment has been confirmed or delete a listing with an upcoming paid booking. The guest must initiate cancellation under the guest cancellation policy.",
           "Refund receipts: A downloadable Cancellation & Refund PDF receipt showing the deducted fee and refunded total is available from My bookings.",
         ],

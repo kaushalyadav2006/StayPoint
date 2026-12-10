@@ -5831,6 +5831,58 @@ html.dark-mode .booking-listing-copy .listing-badge {
   font-size: 0.72rem;
   line-height: 1.55;
 }
+.booking-review-cancellation-estimate {
+  margin: 0.65rem 0 0;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid #f4d8b1;
+  border-radius: 0.7rem;
+  color: #704b16;
+  background: #fff9ed;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.booking-cancellation-policy-toggle {
+  margin-top: 0.8rem;
+  border: 1px solid #eee5e0;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+.booking-cancellation-policy-toggle > summary {
+  padding: 0.7rem 0.8rem;
+  color: #302927;
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+.booking-cancellation-policy {
+  padding: 0.75rem 0.8rem;
+  border: 1px solid #eee5e0;
+  border-radius: 0.75rem;
+  color: #514541;
+  background: #fffaf7;
+  font-size: 0.71rem;
+  line-height: 1.5;
+}
+.booking-cancellation-policy h3 {
+  margin: 0 0 0.45rem;
+  color: #302927;
+  font-size: 0.82rem;
+}
+.booking-cancellation-policy ul {
+  display: grid;
+  gap: 0.38rem;
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.booking-cancellation-policy li {
+  padding-left: 0.1rem;
+}
+.booking-cancellation-policy p {
+  margin: 0.55rem 0 0;
+  color: #81736d;
+  font-size: 0.66rem;
+}
 .booking-review-actions {
   display: flex;
   justify-content: flex-end;
@@ -5899,6 +5951,27 @@ html.dark-mode .booking-review-fare .booking-review-total strong {
 html.dark-mode .booking-review-note {
   color: #d3c8c4;
   background: #2a2525;
+}
+html.dark-mode .booking-review-cancellation-estimate {
+  border-color: #5b4824;
+  color: #f5cd79;
+  background: #332917;
+}
+html.dark-mode .booking-cancellation-policy-toggle {
+  border-color: #433938;
+  background: #211d1d;
+}
+html.dark-mode .booking-cancellation-policy-toggle > summary,
+html.dark-mode .booking-cancellation-policy h3 {
+  color: #f1ece9;
+}
+html.dark-mode .booking-cancellation-policy {
+  border-color: #433938;
+  color: #e8dfdb;
+  background: #2a2525;
+}
+html.dark-mode .booking-cancellation-policy p {
+  color: #aaa09d;
 }
 html.dark-mode .booking-review-edit {
   color: #eee5e1;

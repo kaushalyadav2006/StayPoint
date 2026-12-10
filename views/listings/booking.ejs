@@ -75,6 +75,10 @@ listing.images?.length ? listing.images : (listing.image?.url ? [listing.image]
         <a href="/listings/<%= listing._id %>" class="show-secondary-link">Return to listing details <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
       <% } else { %>
         <p class="booking-note">All fields are required. Your booking is automatically confirmed after payment if rooms are available.</p>
+        <details class="booking-cancellation-policy-toggle">
+          <summary>Cancellation policy</summary>
+          <%- include("_booking-cancellation-policy.ejs") %>
+        </details>
         <%
           const roomsCount = Math.max(1, Number(typeof totalRooms !== 'undefined' ? totalRooms : listing.totalRooms) || 1);
           const activeBookedRanges = Array.isArray(typeof bookedRanges !== 'undefined' ? bookedRanges : null) ? bookedRanges : [];

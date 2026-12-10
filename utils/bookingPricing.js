@@ -1,5 +1,3 @@
-const GUEST_CANCELLATION_FEE_INR = 200;
-
 function computeBookingBreakdown(booking) {
   const checkInDate = new Date(booking.checkIn);
   const checkOutDate = new Date(booking.checkOut);
@@ -30,6 +28,51 @@ function computeBookingBreakdown(booking) {
     subtotal,
     gstAmount,
     totalAmount,
+  };
+}
+
+function computeGuestCancellationDetails(booking, now = new Date()) {
+  const checkInDate = new Date(booking?.checkIn);
+  const currentDate = new Date(now);
+  if (
+    Number.isNaN(checkInDate.getTime()) ||
+    Number.isNaN(currentDate.getTime())
+  ) {
+    throw new Error("Cannot calculate cancellation fee without valid dates.");
+  }
+
+  const checkInDay = Date.UTC(
+    checkInDate.getUTCFullYear(),
+    checkInDate.getUTCMonth(),
+    checkInDate.getUTCDate(),
+  );
+  const currentDay = Date.UTC(
+    currentDate.getUTCFullYear(),
+    currentDate.getUTCMonth(),
+    currentDate.getUTCDate(),
+  );
+  const daysUntilCheckIn = Math.round(
+    (checkInDay - currentDay) / (24 * 60 * 60 * 1000),
+  );
+  const { subtotal, totalAmount } = computeBookingBreakdown(booking);
+
+  let cancellationFee;
+  if (daysUntilCheckIn < 0) {
+    cancellationFee = totalAmount;
+  } else if (daysUntilCheckIn >= 7) {
+    cancellationFee = 0;
+  } else if (daysUntilCheckIn >= 2) {
+    cancellationFee = Math.min(500, Math.round(subtotal * 0.1));
+  } else {
+    cancellationFee = Math.round(subtotal * 0.5);
+  }
+
+  return {
+    daysUntilCheckIn,
+    subtotal,
+    totalPaid: totalAmount,
+    cancellationFee,
+    refundAmount: Math.max(0, totalAmount - cancellationFee),
   };
 }
 
@@ -69,8 +112,8 @@ function formatBookingRef(bookingId) {
 }
 
 module.exports = {
-  GUEST_CANCELLATION_FEE_INR,
   computeBookingBreakdown,
+  computeGuestCancellationDetails,
   computeRefundDetails,
   formatUtcDisplayDate,
   formatBookingRef,
