@@ -105,12 +105,22 @@ module.exports.signUp = async (req, res, next) => {
       role: allowedRoles.includes(role) ? role : "guest",
     });
     const registeredUser = await User.register(newUser, password);
+    const welcomeEmailDelivery = await mailerService.sendWelcomeEmail({
+      to: registeredUser.email,
+      username: registeredUser.username,
+    });
     req.login(registeredUser, (err) => {
       if (err) {
         return next(err);
       }
       req.session.accountMode = isHostUser(registeredUser) ? "host" : "guest";
       req.flash("success", `Welcome to StayPoint, ${registeredUser.username}!`);
+      if (!welcomeEmailDelivery.sent) {
+        req.flash(
+          "error",
+          "Your account was created, but the welcome email could not be sent. Please check the email service configuration.",
+        );
+      }
       res.redirect("/listings");
     });
   } catch (err) {
@@ -720,6 +730,41 @@ module.exports.updateSettingsEmail = async (req, res, next) => {
     res,
     next,
     "Your email address has been updated.",
+    "/profile#tab-settings",
+  );
+};
+
+module.exports.updateSettingsPhone = async (req, res, next) => {
+  const rawPhone = String(req.body?.phone || "").trim();
+  const cleanPhone = rawPhone ? User.normalizePhoneDigits(rawPhone) : "";
+
+  if (rawPhone && !PHONE_10_DIGIT_REGEX.test(cleanPhone)) {
+    req.flash("error", "Please enter a valid 10-digit mobile number.");
+    return res.redirect("/profile#tab-settings");
+  }
+
+  if (cleanPhone) {
+    const duplicatePhone = await User.findOne({
+      _id: { $ne: req.user._id },
+      phone: cleanPhone,
+    }).select("_id");
+
+    if (duplicatePhone) {
+      req.flash("error", "That phone number is already registered to another account.");
+      return res.redirect("/profile#tab-settings");
+    }
+  }
+
+  req.user.phone = cleanPhone || undefined;
+  await req.user.save();
+
+  refreshSessionAndRedirect(
+    req,
+    res,
+    next,
+    cleanPhone
+      ? "Your phone number has been updated."
+      : "Your phone number has been removed.",
     "/profile#tab-settings",
   );
 };

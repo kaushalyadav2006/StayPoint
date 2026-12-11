@@ -828,6 +828,38 @@
 
         <hr class="sp-divider">
 
+        <section class="sp-settings-subsection" aria-labelledby="settingsPhoneHeading">
+          <div class="sp-block-head">
+            <div>
+              <h2 id="settingsPhoneHeading">Account phone</h2>
+              <p class="sp-muted-sub">Optional. Add or update your contact number for bookings.</p>
+            </div>
+          </div>
+          <form action="/profile/settings/phone" method="POST" class="sp-settings-form sp-submit-loading-form" novalidate>
+            <div class="sp-form-row">
+              <div class="sp-form-field">
+                <label for="settingsPhoneInput" class="form-label">Phone number</label>
+                <input
+                  type="tel"
+                  id="settingsPhoneInput"
+                  name="phone"
+                  class="form-control"
+                  value="<%= currUser.phone || '' %>"
+                  inputmode="numeric"
+                  maxlength="14"
+                  autocomplete="tel"
+                  placeholder="10-digit mobile number"
+                >
+              </div>
+              <div class="sp-form-submit-align">
+                <button type="submit" class="sp-btn-accent">Save Phone</button>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <hr class="sp-divider">
+
         <section class="sp-settings-subsection" aria-labelledby="settingsPasswordHeading">
           <div class="sp-block-head">
             <div>
@@ -1053,7 +1085,7 @@
     <div class="sp-dialog-header">
       <div>
         <h1 id="editProfileDialogTitle">Edit profile</h1>
-        <p class="sp-dialog-description">Update your username and bio here. Change your email in Account settings.</p>
+        <p class="sp-dialog-description">Update your username and bio here. Change your email or phone in Account settings.</p>
       </div>
       <button
         type="button"

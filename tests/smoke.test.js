@@ -350,6 +350,30 @@ async function run() {
   });
   assert(confirmedGuestMail.text.includes("booking is confirmed"));
 
+  const welcomeMail = mailerService.buildWelcomeEmailContent({
+    username: "<traveler>",
+  });
+  assert(welcomeMail.subject.includes("Welcome to StayPoint"));
+  assert(welcomeMail.text.includes("Hi <traveler>"));
+  assert(welcomeMail.text.includes("https://staypoint-1-5gs8.onrender.com/listings"));
+  assert(welcomeMail.html.includes("Hi &lt;traveler&gt;"));
+  assert(welcomeMail.html.includes('href="https://staypoint-1-5gs8.onrender.com/listings"'));
+  assert(!welcomeMail.html.includes("Hi <traveler>"));
+  let sentWelcomeMail;
+  const welcomeDelivery = await mailerService.sendWelcomeEmail({
+    to: "traveler@example.com",
+    username: "traveler",
+    customTransporter: {
+      sendMail: async (message) => {
+        sentWelcomeMail = message;
+        return { messageId: "welcome-mail-test" };
+      },
+    },
+  });
+  assert.strictEqual(welcomeDelivery.sent, true);
+  assert.strictEqual(sentWelcomeMail.to, "traveler@example.com");
+  assert(sentWelcomeMail.text.includes("Welcome to StayPoint"));
+
   const recoveryOtpMail = mailerService.buildRecoveryOtpEmailContent({
     username: "<traveler>",
     code: "482193",
@@ -391,6 +415,37 @@ async function run() {
   assert(userRoutes.includes("POST /forgot/request-otp"));
   assert(userRoutes.includes("POST /forgot/verify-otp"));
   assert(!userRoutes.includes("POST /forgot/password"));
+  assert(userRoutes.includes("POST /profile/settings/phone"));
+
+  const originalPhoneFindOne = User.findOne;
+  const settingsPhoneUser = {
+    _id: new mongoose.Types.ObjectId(),
+    phone: undefined,
+    save: async () => {},
+  };
+  let settingsPhoneQuery;
+  let settingsPhoneRedirect;
+  try {
+    User.findOne = (query) => {
+      settingsPhoneQuery = query;
+      return { select: async () => null };
+    };
+    await userController.updateSettingsPhone(
+      {
+        body: { phone: "+91 98765-43210" },
+        user: settingsPhoneUser,
+        flash: () => {},
+        login: (_user, callback) => callback(null),
+      },
+      { redirect: (url) => { settingsPhoneRedirect = url; } },
+      (err) => { throw err; },
+    );
+  } finally {
+    User.findOne = originalPhoneFindOne;
+  }
+  assert.strictEqual(settingsPhoneUser.phone, "9876543210");
+  assert.strictEqual(settingsPhoneQuery.phone, "9876543210");
+  assert.strictEqual(settingsPhoneRedirect, "/profile#tab-settings");
 
   const invalidSignupPasswords = ["Ab1!xyz", "abcdefgh!", "Abcdefg1", "Ab1! xyz9"];
   for (const password of invalidSignupPasswords) {
@@ -416,13 +471,19 @@ async function run() {
 
   const originalSignupFindOne = User.findOne;
   const originalRegister = User.register;
+  const originalSendWelcomeEmail = mailerService.sendWelcomeEmail;
   let createdSignupUser;
   let signupSuccessRedirect;
+  let signupWelcomePayload;
   try {
     User.findOne = async () => null;
     User.register = async (user) => {
       createdSignupUser = user;
       return user;
+    };
+    mailerService.sendWelcomeEmail = async (payload) => {
+      signupWelcomePayload = payload;
+      return { sent: true };
     };
     await userController.signUp(
       {
@@ -442,9 +503,12 @@ async function run() {
   } finally {
     User.findOne = originalSignupFindOne;
     User.register = originalRegister;
+    mailerService.sendWelcomeEmail = originalSendWelcomeEmail;
   }
   assert.strictEqual(signupSuccessRedirect, "/listings");
   assert.strictEqual(createdSignupUser.phone, undefined);
+  assert.strictEqual(signupWelcomePayload.to, "phone-optional@example.com");
+  assert.strictEqual(signupWelcomePayload.username, "phone-optional");
 
   const originalFindOne = User.findOne;
   let profileUpdateQuery;

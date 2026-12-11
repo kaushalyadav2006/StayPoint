@@ -652,6 +652,56 @@ async function sendPasswordResetEmail({
   }
 }
 
+function buildWelcomeEmailContent({ username } = {}) {
+  const displayUser = String(username || "StayPoint member");
+  const listingsUrl = "https://staypoint-1-5gs8.onrender.com/listings";
+  const subject = "Welcome to StayPoint!";
+  const text = [
+    `Hi ${displayUser},`,
+    "",
+    "Welcome to StayPoint, and thanks for joining us.",
+    "Your account is ready. Discover a place for your next trip, or share your property with curious travelers.",
+    `Explore stays: ${listingsUrl}`,
+    "",
+    "We’re glad you’re here.",
+    "The StayPoint team",
+  ].join("\n");
+  const html = `
+    <div style="font-family: Arial, sans-serif; color: #222222; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #eeeeee; border-radius: 14px; background: #ffffff;">
+      <div style="margin-bottom: 18px; color: #FF385C; font-size: 20px; font-weight: 800;">StayPoint</div>
+      <h2 style="margin: 0 0 8px; font-size: 20px;">Welcome to StayPoint!</h2>
+      <p style="margin: 0 0 14px; color: #222222; font-size: 15px;">Hi ${escapeHtml(displayUser)},</p>
+      <p style="margin: 0 0 14px; color: #717171; font-size: 14px;">Thanks for joining us. Your account is ready. Discover a place for your next trip, or share your property with curious travelers.</p>
+      <p style="margin: 0 0 14px; font-size: 14px;"><a href="${escapeHtml(listingsUrl)}" style="color: #FF385C; font-weight: 700;">Explore stays on StayPoint</a></p>
+      <p style="margin: 0; color: #717171; font-size: 14px;">We’re glad you’re here.<br>The StayPoint team</p>
+    </div>
+  `;
+  return { subject, text, html };
+}
+
+async function sendWelcomeEmail({
+  to,
+  username,
+  customTransporter = null,
+} = {}) {
+  const recipient = String(to || "").trim();
+  if (!recipient) return { sent: false, reason: "missing-recipient" };
+
+  const { subject, text, html } = buildWelcomeEmailContent({ username });
+  try {
+    return await deliverMail({
+      customTransporter,
+      to: recipient,
+      subject,
+      text,
+      html,
+    });
+  } catch (err) {
+    console.error("Failed to send signup welcome email:", err);
+    return { sent: false, error: err.message };
+  }
+}
+
 function buildRecoveryOtpEmailContent({ username, code } = {}) {
   const displayUser = username || "StayPoint member";
   const cleanCode = String(code || "");
@@ -716,6 +766,8 @@ module.exports = {
   sendHostNewBookingEmail,
   sendBookingStatusUpdateEmail,
   sendPasswordResetEmail,
+  buildWelcomeEmailContent,
+  sendWelcomeEmail,
   buildRecoveryOtpEmailContent,
   sendRecoveryOtpEmail,
 };

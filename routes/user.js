@@ -69,6 +69,11 @@ router.post(
   wrapAsync(userController.updateSettingsEmail),
 );
 router.post(
+  "/profile/settings/phone",
+  isloggedIn,
+  wrapAsync(userController.updateSettingsPhone),
+);
+router.post(
   "/profile/settings/password",
   isloggedIn,
   wrapAsync(userController.updateSettingsPassword),
