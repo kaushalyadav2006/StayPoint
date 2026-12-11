@@ -19,13 +19,16 @@
       <span><%= listing.location %>, <%= listing.country %></span>
     </p>
     <dl class="booking-review-details">
-      <div><dt>Guest name</dt><dd id="reviewGuestName"></dd></div>
-      <div><dt>Email</dt><dd id="reviewGuestEmail"></dd></div>
-      <div><dt>Phone</dt><dd id="reviewGuestPhone"></dd></div>
-      <div><dt>Guests</dt><dd id="reviewGuestCount"></dd></div>
       <div><dt>Check-in</dt><dd id="reviewCheckIn"></dd></div>
       <div><dt>Check-out</dt><dd id="reviewCheckOut"></dd></div>
       <div><dt>Length of stay</dt><dd id="reviewNights"></dd></div>
+      <div><dt>Guests</dt><dd id="reviewGuestCount"></dd></div>
+      <div class="booking-review-guest-details">
+        <dt>Guest details</dt>
+        <dd><div id="reviewGuestDetails" class="booking-review-guest-list"></div></dd>
+      </div>
+      <div><dt>Phone</dt><dd id="reviewGuestPhone"></dd></div>
+      <div><dt>Email</dt><dd id="reviewGuestEmail"></dd></div>
     </dl>
     <div class="booking-review-fare">
       <div><span>Stay subtotal</span><strong id="reviewSubtotal"></strong></div>

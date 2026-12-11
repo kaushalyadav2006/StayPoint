@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const ejs = require("ejs");
 const mongoose = require("mongoose");
+const { bookingSchema } = require("../schema.js");
 
 if (!process.env.MAP_TOKEN) {
   process.env.MAP_TOKEN = "pk.eyJ1Ijoic21va2UiLCJhIjoic21va2UifQ.c21va2U";
@@ -131,6 +132,11 @@ async function run() {
     listing: new mongoose.Types.ObjectId(),
     guest: new mongoose.Types.ObjectId(),
     guestName: "Smoke Test",
+    guestNames: ["Smoke Test", "Second Guest"],
+    guestDetails: [
+      { name: "Smoke Test", age: 35, gender: "male" },
+      { name: "Second Guest", age: 29, gender: "prefer-not-to-say" },
+    ],
     guestEmail: "smoke@example.com",
     guestPhone: "9876543210",
     checkIn,
@@ -139,9 +145,98 @@ async function run() {
     totalAmount: 1180,
   });
   await sampleBooking.validate();
+  assert.deepStrictEqual(sampleBooking.guestNames, ["Smoke Test", "Second Guest"]);
+  assert.deepStrictEqual(
+    sampleBooking.guestDetails.map(({ age, gender }) => ({ age, gender })),
+    [
+      { age: 35, gender: "male" },
+      { age: 29, gender: "prefer-not-to-say" },
+    ],
+  );
   assert.strictEqual(sampleBooking.paymentStatus, "unpaid");
   assert.strictEqual(sampleBooking.cancellationFee, 0);
   assert.strictEqual(sampleBooking.hostNotificationSent, false);
+  assert.deepStrictEqual(
+    bookingController.normalizeBookingGuestNames(
+      { guestNames: [" Guest One ", "Guest Two"] },
+      2,
+    ),
+    ["Guest One", "Guest Two"],
+  );
+  assert.strictEqual(
+    bookingController.normalizeBookingGuestNames(
+      { guestNames: ["Guest One"] },
+      2,
+    ),
+    null,
+  );
+  assert.deepStrictEqual(
+    bookingController.normalizeBookingGuestDetails(
+      {
+        guestNames: ["Guest One", "Guest Two"],
+        guestAges: ["35", "0"],
+        guestGenders: ["male", "prefer-not-to-say"],
+      },
+      2,
+    ),
+    [
+      { name: "Guest One", age: 35, gender: "male" },
+      { name: "Guest Two", age: 0, gender: "prefer-not-to-say" },
+    ],
+  );
+  assert.strictEqual(
+    bookingController.normalizeBookingGuestDetails(
+      {
+        guestNames: ["Guest One"],
+        guestAges: ["121"],
+        guestGenders: ["female"],
+      },
+      1,
+    ),
+    null,
+  );
+  assert.strictEqual(
+    bookingController.normalizeBookingGuestDetails(
+      {
+        guestNames: ["Guest One", "Guest Two"],
+        guestAges: ["35"],
+        guestGenders: ["male", "female"],
+      },
+      2,
+    ),
+    null,
+  );
+  assert.strictEqual(
+    bookingController.normalizeBookingGuestDetails(
+      {
+        guestNames: ["Guest One"],
+        guestAges: ["35"],
+        guestGenders: ["other"],
+      },
+      1,
+    ),
+    null,
+  );
+  assert.strictEqual(
+    bookingController.normalizeBookingGuestNames(
+      { guestNames: ["Guest One", ""] },
+      2,
+    ),
+    null,
+  );
+  const multiGuestBookingInput = bookingSchema.validate({
+    booking: {
+      guestNames: ["Guest One", "Guest Two"],
+      guestAges: [35, 29],
+      guestGenders: ["male", "female"],
+      guestEmail: "smoke@example.com",
+      guestPhone: "9876543210",
+      checkIn: "2027-06-10",
+      checkOut: "2027-06-13",
+      guests: 2,
+    },
+  });
+  assert.strictEqual(multiGuestBookingInput.error, undefined);
   assert.strictEqual(
     bookingController.canHostDeclineBooking({
       status: "pending",
@@ -316,10 +411,16 @@ async function run() {
   }
 
   // 5. Email builder checks
+  const mailGuestDetails = [
+    { name: "Smoke Test", age: 30, gender: "male" },
+    { name: "Second Guest", age: 25, gender: "prefer-not-to-say" },
+  ];
   const hostMail = mailerService.buildHostNewBookingEmailContent({
     _id: sampleBooking._id,
     listing: listingMock,
     guestName: "Smoke Test",
+    guestNames: ["Smoke Test", "Second Guest"],
+    guestDetails: mailGuestDetails,
     guestEmail: "smoke@example.com",
     guestPhone: "9876543210",
     checkIn,
@@ -333,6 +434,8 @@ async function run() {
     _id: sampleBooking._id,
     listing: listingMock,
     guestName: "Smoke Test",
+    guestNames: ["Smoke Test", "Second Guest"],
+    guestDetails: mailGuestDetails,
     guestEmail: "smoke@example.com",
     guestPhone: "9876543210",
     checkIn,
@@ -345,10 +448,32 @@ async function run() {
   });
   assert(confirmedHostMail.subject.includes("New Confirmed Booking"));
   assert(confirmedHostMail.text.includes("No action is needed"));
+  assert(confirmedHostMail.html.includes(">CONFIRMED</span>"));
+  assert(confirmedHostMail.html.includes("Open host bookings"));
+  assert(confirmedHostMail.html.includes("/host/bookings"));
+  assert(
+    confirmedHostMail.text.includes(
+      "Guest 1: Name: Smoke Test · Age: 30 · Gender: Male",
+    ),
+  );
+  assert(
+    confirmedHostMail.text.includes(
+      "Guest 2: Name: Second Guest · Age: 25 · Gender: Prefer not to say",
+    ),
+  );
+  assert(confirmedHostMail.html.includes("Guest 1"));
+  assert(
+    confirmedHostMail.html.includes(">25</td>"),
+  );
+  assert(
+    confirmedHostMail.html.includes(">Prefer not to say</td>"),
+  );
   const confirmedGuestMail = mailerService.buildBookingConfirmationEmailContent({
     _id: sampleBooking._id,
     listing: listingMock,
     guestName: "Smoke Test",
+    guestNames: ["Smoke Test", "Second Guest"],
+    guestDetails: mailGuestDetails,
     guestEmail: "smoke@example.com",
     guestPhone: "9876543210",
     checkIn,
@@ -360,6 +485,78 @@ async function run() {
     razorpayPaymentId: "pay_1",
   });
   assert(confirmedGuestMail.text.includes("booking is confirmed"));
+  assert(confirmedGuestMail.html.includes("View booking details"));
+  assert(confirmedGuestMail.html.includes("/bookings/"));
+  assert(confirmedGuestMail.html.includes("Your payment receipt PDF is attached"));
+  assert(
+    confirmedGuestMail.text.includes(
+      "Guest 2: Name: Second Guest · Age: 25 · Gender: Prefer not to say",
+    ),
+  );
+  const infantGuestMail = mailerService.buildBookingConfirmationEmailContent({
+    _id: sampleBooking._id,
+    listing: listingMock,
+    guestName: "Infant",
+    guestNames: ["Infant"],
+    guestDetails: [{ name: "Infant", age: 0, gender: "female" }],
+    checkIn,
+    checkOut,
+    guests: 1,
+    totalAmount: 1180,
+    paymentStatus: "paid",
+    status: "confirmed",
+  });
+  assert(
+    infantGuestMail.text.includes(
+      "Guest 1: Name: Infant · Age: 0 · Gender: Female",
+    ),
+  );
+  assert(infantGuestMail.html.includes("Age</td><td align=\"right\""));
+
+  const cancelledGuestMail =
+    mailerService.buildBookingStatusUpdateEmailContent(
+      {
+        _id: sampleBooking._id,
+        listing: listingMock,
+        guestName: "Smoke Test",
+        guestNames: ["Smoke Test", "Second Guest"],
+        guestDetails: mailGuestDetails,
+        guestEmail: "smoke@example.com",
+        guestPhone: "9876543210",
+        checkIn,
+        checkOut,
+        guests: 2,
+        totalAmount: 1180,
+        status: "cancelled",
+        paymentStatus: "refunded",
+        cancellationFee: 200,
+        refundAmount: 980,
+        refundId: "rfnd_1",
+        razorpayPaymentId: "pay_1",
+      },
+      "cancelled",
+    );
+  assert(cancelledGuestMail.subject.includes("Booking Cancelled"));
+  assert(cancelledGuestMail.html.includes("Less: Cancellation Charge"));
+  assert(cancelledGuestMail.html.includes("Total Refunded"));
+  assert(cancelledGuestMail.html.includes("View booking details"));
+  assert(
+    cancelledGuestMail.text.includes(
+      "Guest 1: Name: Smoke Test · Age: 30 · Gender: Male",
+    ),
+  );
+  assert(
+    cancelledGuestMail.text.includes(
+      "Guest 2: Name: Second Guest · Age: 25 · Gender: Prefer not to say",
+    ),
+  );
+  assert(cancelledGuestMail.html.includes("Guest details"));
+  assert(cancelledGuestMail.html.includes("Second Guest"));
+  assert(
+    cancelledGuestMail.html.includes(
+      "Your Cancellation &amp; Refund PDF receipt is attached to this email.",
+    ),
+  );
 
   const originalGuestConfirmationEmail =
     mailerService.sendBookingConfirmationEmail;
@@ -772,6 +969,48 @@ async function run() {
   for (const rel of viewsToCheck) {
     ejs.compile(fs.readFileSync(path.join(__dirname, "..", rel), "utf8"));
   }
+  const bookingFormTemplate = fs.readFileSync(
+    path.join(__dirname, "..", "views/listings/show.ejs"),
+    "utf8",
+  );
+  const bookingReviewTemplate = fs.readFileSync(
+    path.join(__dirname, "..", "views/listings/_booking-review-dialog.ejs"),
+    "utf8",
+  );
+  const bookingFieldOrder = [
+    'for="checkIn"',
+    'for="checkOut"',
+    'for="guests"',
+    'for="guestName"',
+    'for="guestPhone"',
+    'for="guestEmail"',
+  ].map((field) => bookingFormTemplate.indexOf(field));
+  assert(bookingFieldOrder.every((position) => position >= 0));
+  assert.deepStrictEqual(
+    bookingFieldOrder,
+    [...bookingFieldOrder].sort((a, b) => a - b),
+  );
+  assert(bookingFormTemplate.includes('name="booking[guestNames][]"'));
+  assert(bookingFormTemplate.includes('id="guestDemographicsFields"'));
+  assert(
+    bookingFormTemplate.includes(
+      'class="show-guest-accordion-card is-single-guest"',
+    ),
+  );
+  assert(!bookingFormTemplate.includes('<details class="show-guest-accordion-card"'));
+  assert(bookingFormTemplate.includes('class="show-guest-completion"'));
+  assert(bookingFormTemplate.includes('min="0" max="120" step="1" required'));
+  assert(bookingReviewTemplate.includes('id="reviewGuestDetails"'));
+  assert(!bookingReviewTemplate.includes('id="reviewGuestNames"'));
+  const genderOptionValues = Array.from(
+    bookingFormTemplate.matchAll(/<option value="([^"]+)">/g),
+    (match) => match[1],
+  ).filter((value) => value !== "");
+  assert.deepStrictEqual(genderOptionValues, [
+    "male",
+    "female",
+    "prefer-not-to-say",
+  ]);
   const cancellationPreviewHtml = await ejs.renderFile(
     path.join(__dirname, "..", "views/users/booking-details.ejs"),
     {
@@ -796,6 +1035,15 @@ async function run() {
         totalAmount: 1180,
         guests: 2,
         guestName: "Traveler",
+        guestNames: ["Traveler", "Second Traveler"],
+        guestDetails: [
+          { name: "Traveler", age: 30, gender: "male" },
+          {
+            name: "Second Traveler",
+            age: 25,
+            gender: "prefer-not-to-say",
+          },
+        ],
         guestEmail: "traveler@example.com",
         guestPhone: "9876543210",
       },
@@ -812,6 +1060,12 @@ async function run() {
   assert(cancellationPreviewHtml.includes("Test stay"));
   assert(cancellationPreviewHtml.includes("Check-in"));
   assert(cancellationPreviewHtml.includes("Check-out"));
+  assert(cancellationPreviewHtml.includes("Traveler, Second Traveler"));
+  assert(
+    cancellationPreviewHtml.includes(
+      "Traveler: 30, Male; Second Traveler: 25, Prefer not to say",
+    ),
+  );
   assert(cancellationPreviewHtml.includes("Cancellation charge deducted"));
   assert(cancellationPreviewHtml.includes("1,180"));
   assert(cancellationPreviewHtml.includes("100"));

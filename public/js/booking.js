@@ -1,9 +1,21 @@
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE_10_DIGIT_REGEX = /^\d{10}$/;
+const GUEST_GENDER_OPTIONS = [
+  ["male", "Male"],
+  ["female", "Female"],
+  ["prefer-not-to-say", "Prefer not to say"],
+];
 
 const bookingForm = document.querySelector(".booking-form");
 const checkInInput = document.getElementById("checkIn");
 const checkOutInput = document.getElementById("checkOut");
+const guestCountInput = document.getElementById("guests");
+const guestDemographicsFields = document.getElementById(
+  "guestDemographicsFields",
+);
+const guestNameValueCache = new Map();
+const guestAgeValueCache = new Map();
+const guestGenderValueCache = new Map();
 const guestEmailInput = document.getElementById("guestEmail");
 const guestPhoneInput = document.getElementById("guestPhone");
 const defaultCheckOutMin = checkOutInput?.min;
@@ -142,6 +154,299 @@ function sanitizeAndValidatePhone() {
   }
   guestPhoneInput.setCustomValidity("");
   return true;
+}
+
+function getGuestNameInputs() {
+  return Array.from(
+    guestDemographicsFields?.querySelectorAll(
+      'input[name="booking[guestNames][]"]',
+    ) || [],
+  );
+}
+
+function getGuestDemographicInputs(name) {
+  return Array.from(
+    guestDemographicsFields?.querySelectorAll(`input[name="${name}"]`) || [],
+  );
+}
+
+function getGuestGenderInputs() {
+  return Array.from(
+    guestDemographicsFields?.querySelectorAll(
+      'select[name="booking[guestGenders][]"]',
+    ) || [],
+  );
+}
+
+function updateGuestCompletionStates() {
+  const cards =
+    guestDemographicsFields?.querySelectorAll(".show-guest-accordion-card") ||
+    [];
+  cards.forEach((card) => {
+    const nameInput = card.querySelector('input[name="booking[guestNames][]"]');
+    const ageInput = card.querySelector('input[name="booking[guestAges][]"]');
+    const genderInput = card.querySelector(
+      'select[name="booking[guestGenders][]"]',
+    );
+    const age = Number(ageInput?.value);
+    const nameLength = nameInput?.value.trim().length || 0;
+    const complete =
+      nameLength >= 2 &&
+      nameLength <= 80 &&
+      Boolean(
+        ageInput?.value.trim() !== "" &&
+          Number.isInteger(age) &&
+          age >= 0 &&
+          age <= 120,
+      ) &&
+      GUEST_GENDER_OPTIONS.some(([value]) => genderInput?.value === value);
+    const status = card.querySelector(".show-guest-completion");
+    if (status) {
+      status.textContent = complete ? "Complete" : "Details needed";
+      status.classList.toggle("is-complete", complete);
+    }
+  });
+}
+
+function renderGuestFields() {
+  if (!guestDemographicsFields || !guestCountInput) return;
+  const guestCount = Number(guestCountInput.value);
+  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > 50) return;
+
+  const existingCards = Array.from(
+    guestDemographicsFields.querySelectorAll(".show-guest-accordion-card"),
+  );
+  const existingNames = getGuestNameInputs().map((input) => input.value);
+  const existingAgeInputs = getGuestDemographicInputs(
+    "booking[guestAges][]",
+  );
+  const existingGenderInputs = getGuestGenderInputs();
+  const existingAges = existingAgeInputs.map((input) => input.value);
+  const existingGenders = existingGenderInputs.map((input) => input.value);
+  existingNames.forEach((name, index) => guestNameValueCache.set(index, name));
+  existingAges.forEach((age, index) => guestAgeValueCache.set(index, age));
+  existingGenders.forEach((gender, index) =>
+    guestGenderValueCache.set(index, gender),
+  );
+
+  const cards = [];
+  const isSingleGuest = guestCount === 1;
+  for (let index = 0; index < guestCount; index += 1) {
+    const guestNumber = index + 1;
+    const card = document.createElement(isSingleGuest ? "article" : "details");
+    card.className = `show-guest-accordion-card${isSingleGuest ? " is-single-guest" : ""}`;
+    if (!isSingleGuest) {
+      const previousCard = existingCards[index];
+      card.open = previousCard
+        ? previousCard.tagName !== "DETAILS" || previousCard.open
+        : index === 0;
+    }
+
+    const headingRow = document.createElement(isSingleGuest ? "div" : "summary");
+    headingRow.className = isSingleGuest
+      ? "show-guest-single-heading"
+      : "show-guest-accordion-summary";
+    const heading = document.createElement("span");
+    heading.className = "show-guest-accordion-title";
+    heading.textContent = `Guest ${guestNumber}`;
+    const completion = document.createElement("span");
+    completion.className = "show-guest-completion";
+    completion.textContent = "Details needed";
+    headingRow.append(heading, completion);
+    if (!isSingleGuest) {
+      const chevron = document.createElement("i");
+      chevron.className =
+        "fa-solid fa-chevron-down show-guest-accordion-chevron";
+      chevron.setAttribute("aria-hidden", "true");
+      headingRow.append(chevron);
+    }
+
+    const content = document.createElement("div");
+    content.className = "show-guest-accordion-content";
+    const contentInner = document.createElement("div");
+    contentInner.className = "show-guest-accordion-content-inner";
+
+    const nameField = document.createElement("div");
+    nameField.className = "show-compact-field";
+    const nameId = guestNumber === 1 ? "guestName" : `guestName${guestNumber}`;
+    const nameLabel = document.createElement("label");
+    nameLabel.htmlFor = nameId;
+    if (guestNumber === 1) nameLabel.id = "guestNameLabel";
+    nameLabel.append(document.createTextNode("Full name "));
+    const nameRequiredMark = document.createElement("span");
+    nameRequiredMark.className = "required-star";
+    nameRequiredMark.setAttribute("aria-hidden", "true");
+    nameRequiredMark.textContent = "*";
+    nameLabel.append(nameRequiredMark);
+
+    const nameInput = document.createElement("input");
+    nameInput.id = nameId;
+    nameInput.name = "booking[guestNames][]";
+    nameInput.type = "text";
+    nameInput.required = true;
+    nameInput.minLength = 2;
+    nameInput.maxLength = 80;
+    nameInput.autocomplete = guestNumber === 1 ? "name" : "off";
+    nameInput.placeholder =
+      guestNumber === 1 ? "Your full name" : `Guest ${guestNumber} full name`;
+    nameInput.value =
+      existingNames[index] ?? guestNameValueCache.get(index) ?? "";
+    guestNameValueCache.set(index, nameInput.value);
+    const nameFeedback = document.createElement("div");
+    nameFeedback.className = "invalid-feedback";
+    nameFeedback.textContent = "Enter a name between 2 and 80 characters.";
+    nameField.append(nameLabel, nameInput, nameFeedback);
+
+    const ageField = document.createElement("div");
+    ageField.className = "show-compact-field";
+    const ageId = `guestAge${guestNumber}`;
+    const ageLabel = document.createElement("label");
+    ageLabel.htmlFor = ageId;
+    ageLabel.append(document.createTextNode("Age "));
+    const ageRequiredMark = document.createElement("span");
+    ageRequiredMark.className = "required-star";
+    ageRequiredMark.setAttribute("aria-hidden", "true");
+    ageRequiredMark.textContent = "*";
+    ageLabel.append(ageRequiredMark);
+
+    const ageInput = document.createElement("input");
+    ageInput.id = ageId;
+    ageInput.name = "booking[guestAges][]";
+    ageInput.type = "number";
+    ageInput.inputMode = "numeric";
+    ageInput.min = "0";
+    ageInput.max = "120";
+    ageInput.step = "1";
+    ageInput.required = true;
+    ageInput.placeholder = "Age";
+    ageInput.value =
+      existingAges[index] ?? guestAgeValueCache.get(index) ?? "";
+    guestAgeValueCache.set(index, ageInput.value);
+
+    const ageFeedback = document.createElement("div");
+    ageFeedback.className = "invalid-feedback";
+    ageFeedback.textContent = "Enter an age from 0 to 120.";
+    ageField.append(ageLabel, ageInput, ageFeedback);
+
+    const genderField = document.createElement("div");
+    genderField.className = "show-compact-field";
+    const genderId = `guestGender${guestNumber}`;
+    const genderLabel = document.createElement("label");
+    genderLabel.htmlFor = genderId;
+    genderLabel.append(document.createTextNode("Gender "));
+    const genderRequiredMark = document.createElement("span");
+    genderRequiredMark.className = "required-star";
+    genderRequiredMark.setAttribute("aria-hidden", "true");
+    genderRequiredMark.textContent = "*";
+    genderLabel.append(genderRequiredMark);
+
+    const genderSelect = document.createElement("select");
+    genderSelect.id = genderId;
+    genderSelect.name = "booking[guestGenders][]";
+    genderSelect.required = true;
+    const placeholderOption = document.createElement("option");
+    placeholderOption.value = "";
+    placeholderOption.textContent = "Select gender";
+    placeholderOption.disabled = true;
+    placeholderOption.selected = true;
+    genderSelect.append(placeholderOption);
+    for (const [value, label] of GUEST_GENDER_OPTIONS) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      genderSelect.append(option);
+    }
+    genderSelect.value =
+      existingGenders[index] ?? guestGenderValueCache.get(index) ?? "";
+    guestGenderValueCache.set(index, genderSelect.value);
+
+    const genderFeedback = document.createElement("div");
+    genderFeedback.className = "invalid-feedback";
+    genderFeedback.textContent = "Select a gender option.";
+    genderField.append(genderLabel, genderSelect, genderFeedback);
+
+    const demographicFields = document.createElement("div");
+    demographicFields.className = "show-guest-demographic-fields";
+    demographicFields.append(ageField, genderField);
+    contentInner.append(nameField, demographicFields);
+    content.append(contentInner);
+    card.append(headingRow, content);
+
+    nameInput.addEventListener("input", updateGuestCompletionStates);
+    nameInput.addEventListener("blur", () => {
+      nameInput.value = nameInput.value.trim();
+      validateGuestNames();
+      updateGuestCompletionStates();
+    });
+    ageInput.addEventListener("input", updateGuestCompletionStates);
+    genderSelect.addEventListener("change", updateGuestCompletionStates);
+    cards.push(card);
+  }
+
+  guestDemographicsFields.replaceChildren(...cards);
+  updateGuestCompletionStates();
+}
+
+function validateGuestNames() {
+  if (!guestCountInput) return true;
+  const guestCount = Number(guestCountInput.value);
+  guestCountInput.setCustomValidity("");
+  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > 50) {
+    guestCountInput.setCustomValidity("Select between 1 and 50 guests.");
+    return false;
+  }
+
+  const inputs = getGuestNameInputs();
+  if (inputs.length !== guestCount) return false;
+
+  let valid = true;
+  for (const input of inputs) {
+    const name = input.value.trim();
+    const nameValid = name.length >= 2 && name.length <= 80;
+    input.setCustomValidity(
+      nameValid ? "" : "Enter a name between 2 and 80 characters.",
+    );
+    if (!nameValid) valid = false;
+  }
+  return valid;
+}
+
+function validateGuestDemographics() {
+  if (!guestCountInput) return true;
+  const guestCount = Number(guestCountInput.value);
+  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > 50) {
+    return false;
+  }
+
+  const ageInputs = getGuestDemographicInputs("booking[guestAges][]");
+  const genderInputs = getGuestGenderInputs();
+  if (ageInputs.length !== guestCount || genderInputs.length !== guestCount) {
+    return false;
+  }
+
+  let valid = true;
+  ageInputs.forEach((input) => {
+    const age = Number(input.value);
+    const ageValid =
+      input.value.trim() !== "" &&
+      Number.isInteger(age) &&
+      age >= 0 &&
+      age <= 120;
+    input.setCustomValidity(
+      ageValid ? "" : "Enter an age from 0 to 120.",
+    );
+    if (!ageValid) valid = false;
+  });
+  genderInputs.forEach((input) => {
+    const genderValid = GUEST_GENDER_OPTIONS.some(
+      ([value]) => input.value === value,
+    );
+    input.setCustomValidity(
+      genderValid ? "" : "Select a gender option.",
+    );
+    if (!genderValid) valid = false;
+  });
+  return valid;
 }
 
 function validateBookingDates() {
@@ -289,6 +594,44 @@ function setBookingReviewValue(id, value) {
   if (element) element.textContent = value;
 }
 
+function renderBookingReviewGuestDetails(guestCount) {
+  const guestList = document.getElementById("reviewGuestDetails");
+  if (!guestList) return;
+
+  const guestNames = getGuestNameInputs();
+  const guestAges = getGuestDemographicInputs("booking[guestAges][]");
+  const guestGenders = getGuestGenderInputs();
+  const cards = Array.from({ length: guestCount }, (_, index) => {
+    const card = document.createElement("article");
+    card.className = "booking-review-guest-card";
+    const heading = document.createElement("strong");
+    heading.textContent = `Guest ${index + 1}`;
+    const details = document.createElement("dl");
+    details.className = "booking-review-guest-fields";
+
+    const gender =
+      guestGenders[index]?.selectedOptions[0]?.textContent?.trim() || "—";
+    const rows = [
+      ["Name", guestNames[index]?.value.trim() || "—"],
+      ["Age", guestAges[index]?.value || "—"],
+      ["Gender", gender],
+    ];
+    for (const [label, value] of rows) {
+      const row = document.createElement("div");
+      const term = document.createElement("dt");
+      term.textContent = label;
+      const description = document.createElement("dd");
+      description.textContent = value;
+      row.append(term, description);
+      details.append(row);
+    }
+
+    card.append(heading, details);
+    return card;
+  });
+  guestList.replaceChildren(...cards);
+}
+
 function populateBookingReview() {
   const checkInValue = checkInInput?.value || "";
   const checkOutValue = checkOutInput?.value || "";
@@ -311,7 +654,7 @@ function populateBookingReview() {
   const gst = Math.round(subtotal * 0.18);
   const total = subtotal + gst;
   const formatInr = (amount) => `₹ ${amount.toLocaleString("en-IN")}`;
-  const guestCount = Number(document.getElementById("guests")?.value || 1);
+  const guestCount = Number(guestCountInput?.value || 1);
   const daysUntilCheckIn = Math.round(
     (checkInMs - getTodayUtcMs()) / (24 * 60 * 60 * 1000),
   );
@@ -326,10 +669,7 @@ function populateBookingReview() {
       ? `If you cancel today, the fee is ₹0 and the estimated refund is ${formatInr(total)}.`
       : `If you cancel today, the estimated cancellation fee is ${formatInr(cancellationFee)} and the estimated refund is ${formatInr(total - cancellationFee)}.`;
 
-  setBookingReviewValue(
-    "reviewGuestName",
-    document.getElementById("guestName")?.value.trim() || "—",
-  );
+  renderBookingReviewGuestDetails(guestCount);
   setBookingReviewValue(
     "reviewGuestEmail",
     guestEmailInput?.value.trim() || "—",
@@ -369,6 +709,10 @@ if (guestPhoneInput) {
   guestPhoneInput.addEventListener("blur", sanitizeAndValidatePhone);
   sanitizeAndValidatePhone();
 }
+
+renderGuestFields();
+guestCountInput?.addEventListener("input", renderGuestFields);
+guestCountInput?.addEventListener("change", renderGuestFields);
 
 if (checkInInput && checkOutInput) {
   const handleCheckInUpdate = () => {
@@ -445,8 +789,16 @@ if (bookingForm) {
     (event) => {
       const emailValid = validateEmailField();
       const phoneValid = sanitizeAndValidatePhone();
+      const guestNamesValid = validateGuestNames();
+      const guestDemographicsValid = validateGuestDemographics();
       const datesValid = validateBookingDates();
-      if (!emailValid || !phoneValid || !datesValid) {
+      if (
+        !emailValid ||
+        !phoneValid ||
+        !guestNamesValid ||
+        !guestDemographicsValid ||
+        !datesValid
+      ) {
         event.preventDefault();
         event.stopPropagation();
         bookingForm.classList.add("was-validated");
@@ -484,12 +836,17 @@ if (bookingForm) {
     }
 
     const bookingPayload = {
-      guestName: document.getElementById("guestName")?.value?.trim() || "",
+      guestNames: getGuestNameInputs().map((input) => input.value.trim()),
+      guestName: getGuestNameInputs()[0]?.value?.trim() || "",
+      guestAges: getGuestDemographicInputs("booking[guestAges][]").map(
+        (input) => input.value,
+      ),
+      guestGenders: getGuestGenderInputs().map((input) => input.value),
       guestEmail: guestEmailInput?.value?.trim() || "",
       guestPhone: guestPhoneInput?.value?.trim() || "",
       checkIn: checkInInput?.value || "",
       checkOut: checkOutInput?.value || "",
-      guests: document.getElementById("guests")?.value || "1",
+      guests: guestCountInput?.value || "1",
     };
 
     try {

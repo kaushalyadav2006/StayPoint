@@ -123,6 +123,7 @@
                   <div class="host-guest-text">
                     <strong><%= booking.guestName %></strong>
                     <small>Booked by @<%= booking.guest?.username || 'guest' %></small>
+                    <small>All guests: <%= (booking.guestNames?.length ? booking.guestNames : [booking.guestName]).join(', ') %></small>
                   </div>
                 </div>
                 <div class="host-guest-contacts">

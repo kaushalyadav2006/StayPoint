@@ -1,5 +1,17 @@
 const mongoose = require("mongoose");
 const Schema = mongoose.Schema;
+const guestDetailSchema = new Schema(
+  {
+    name: { type: String, required: true, trim: true, minlength: 2, maxlength: 80 },
+    age: { type: Number, required: true, min: 0, max: 120 },
+    gender: {
+      type: String,
+      required: true,
+      enum: ["male", "female", "prefer-not-to-say"],
+    },
+  },
+  { _id: false },
+);
 
 const bookingSchema = new Schema(
   {
@@ -17,6 +29,22 @@ const bookingSchema = new Schema(
       type: String,
       required: true,
       trim: true,
+    },
+    guestNames: {
+      type: [String],
+      default: [],
+      validate: {
+        validator: (names) =>
+          names.every((name) => {
+            const trimmedName = String(name || "").trim();
+            return trimmedName.length >= 2 && trimmedName.length <= 80;
+          }),
+        message: "Guest names must be between 2 and 80 characters.",
+      },
+    },
+    guestDetails: {
+      type: [guestDetailSchema],
+      default: [],
     },
     guestEmail: {
       type: String,

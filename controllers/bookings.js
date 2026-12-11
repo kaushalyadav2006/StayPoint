@@ -16,6 +16,85 @@ const INACTIVE_BOOKING_STATUSES = [
   "declined",
   "rejected",
 ];
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const PHONE_10_DIGIT_REGEX = /^\d{10}$/;
+const GUEST_GENDERS = new Set([
+  "male",
+  "female",
+  "prefer-not-to-say",
+]);
+
+function normalizeBookingGuestNames({ guestName, guestNames } = {}, guestCount) {
+  const submittedNames =
+    guestNames === undefined || guestNames === null
+      ? [guestName]
+      : Array.isArray(guestNames)
+        ? guestNames
+        : [guestNames];
+
+  if (
+    submittedNames.length !== guestCount ||
+    submittedNames.some((name) => typeof name !== "string")
+  ) {
+    return null;
+  }
+
+  const names = submittedNames.map((name) => name.trim());
+  return names.every((name) => name.length >= 2 && name.length <= 80)
+    ? names
+    : null;
+}
+
+function normalizeBookingGuestDetails(
+  { guestName, guestNames, guestAges, guestGenders } = {},
+  guestCount,
+) {
+  const names = normalizeBookingGuestNames({ guestName, guestNames }, guestCount);
+  const ages = Array.isArray(guestAges)
+    ? guestAges
+    : guestAges === undefined || guestAges === null
+      ? []
+      : [guestAges];
+  const genders = Array.isArray(guestGenders)
+    ? guestGenders
+    : guestGenders === undefined || guestGenders === null
+      ? []
+      : [guestGenders];
+
+  if (
+    !names ||
+    ages.length !== guestCount ||
+    genders.length !== guestCount
+  ) {
+    return null;
+  }
+
+  const details = [];
+  for (let index = 0; index < guestCount; index += 1) {
+    const rawAge = ages[index];
+    const age =
+      typeof rawAge === "number"
+        ? rawAge
+        : typeof rawAge === "string" && rawAge.trim()
+          ? Number(rawAge)
+          : NaN;
+    const gender =
+      typeof genders[index] === "string"
+        ? genders[index].trim().toLowerCase()
+        : "";
+    if (
+      !Number.isInteger(age) ||
+      age < 0 ||
+      age > 120 ||
+      !GUEST_GENDERS.has(gender)
+    ) {
+      return null;
+    }
+    details.push({ name: names[index], age, gender });
+  }
+
+  return details;
+}
 
 function parseUtcDateOnly(value) {
   if (typeof value !== "string" && !(value instanceof Date)) return null;
@@ -326,6 +405,8 @@ async function getUserActiveBookingForListing(listingId, userId) {
 }
 
 module.exports.INACTIVE_BOOKING_STATUSES = INACTIVE_BOOKING_STATUSES;
+module.exports.normalizeBookingGuestNames = normalizeBookingGuestNames;
+module.exports.normalizeBookingGuestDetails = normalizeBookingGuestDetails;
 module.exports.parseUtcDateOnly = parseUtcDateOnly;
 module.exports.getTodayUtc = getTodayUtc;
 module.exports.getListingCapacity = getListingCapacity;
@@ -683,8 +764,17 @@ module.exports.updateBookingStatus = async (req, res) => {
 };
 
 async function validateBookingCreationInput({ listingId, userId, bookingPayload }) {
-  const { guestName, guestEmail, guestPhone, checkIn, checkOut, guests } =
-    bookingPayload || {};
+  const {
+    guestName,
+    guestNames,
+    guestAges,
+    guestGenders,
+    guestEmail,
+    guestPhone,
+    checkIn,
+    checkOut,
+    guests,
+  } = bookingPayload || {};
 
   if (!mongoose.isValidObjectId(listingId)) {
     return {
@@ -752,13 +842,65 @@ async function validateBookingCreationInput({ listingId, userId, bookingPayload 
     };
   }
 
+  const normalizedGuestNames = normalizeBookingGuestNames(
+    { guestName, guestNames },
+    guestCount,
+  );
+  if (!normalizedGuestNames) {
+    return {
+      ok: false,
+      statusCode: 400,
+      message: "Enter the full name of every guest.",
+      redirectUrl: `/listings/${listingId}#booking`,
+    };
+  }
+
+  const normalizedGuestDetails = normalizeBookingGuestDetails(
+    {
+      guestNames: normalizedGuestNames,
+      guestAges,
+      guestGenders,
+    },
+    guestCount,
+  );
+  if (!normalizedGuestDetails) {
+    return {
+      ok: false,
+      statusCode: 400,
+      message: "Enter an age from 0 to 120 and select a gender for every guest.",
+      redirectUrl: `/listings/${listingId}#booking`,
+    };
+  }
+
+  const normalizedGuestEmail = String(guestEmail || "").trim().toLowerCase();
+  if (!EMAIL_REGEX.test(normalizedGuestEmail)) {
+    return {
+      ok: false,
+      statusCode: 400,
+      message: "Enter a valid email address.",
+      redirectUrl: `/listings/${listingId}#booking`,
+    };
+  }
+
+  const normalizedGuestPhone = String(guestPhone || "").trim();
+  if (!PHONE_10_DIGIT_REGEX.test(normalizedGuestPhone)) {
+    return {
+      ok: false,
+      statusCode: 400,
+      message: "Enter a valid 10-digit phone number.",
+      redirectUrl: `/listings/${listingId}#booking`,
+    };
+  }
+
   const nights = Math.round((endDate - startDate) / (1000 * 60 * 60 * 24));
   const subtotal = Math.round(nights * nightlyPrice);
   const totalAmount = subtotal + Math.round(subtotal * 0.18);
   const data = {
-    guestName: String(guestName || "").trim(),
-    guestEmail: String(guestEmail || "").trim().toLowerCase(),
-    guestPhone: String(guestPhone || "").trim(),
+    guestName: normalizedGuestDetails[0].name,
+    guestNames: normalizedGuestDetails.map(({ name }) => name),
+    guestDetails: normalizedGuestDetails,
+    guestEmail: normalizedGuestEmail,
+    guestPhone: normalizedGuestPhone,
     checkIn: startDate,
     checkOut: endDate,
     guests: guestCount,
@@ -873,11 +1015,31 @@ module.exports.createPreBookingPaymentOrder = async (req, res) => {
     });
   }
 
+  await Booking.create({
+    listing: listing._id,
+    guest: req.user._id,
+    guestName: data.guestName,
+    guestNames: data.guestNames,
+    guestDetails: data.guestDetails,
+    guestEmail: data.guestEmail,
+    guestPhone: data.guestPhone,
+    checkIn: data.checkIn,
+    checkOut: data.checkOut,
+    guests: data.guests,
+    totalAmount: data.totalAmount,
+    status: "awaiting_payment",
+    paymentStatus: "unpaid",
+    razorpayOrderId: order.id,
+  });
+
   const pendingMap = prunePendingCheckouts(req.session);
   pendingMap[order.id] = {
     listingId: String(listing._id),
     guestId: String(req.user._id),
     guestName: data.guestName,
+    guestNames: data.guestNames,
+    guestAges: data.guestDetails.map(({ age }) => age),
+    guestGenders: data.guestDetails.map(({ gender }) => gender),
     guestEmail: data.guestEmail,
     guestPhone: data.guestPhone,
     checkIn: formatIsoUtcDate(data.checkIn),
@@ -1045,19 +1207,15 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
   });
 
   if (!revalidation.listing || !revalidation.data) {
+    let refund;
     try {
-      await razorpayService.refundRazorpayPayment({
+      refund = await razorpayService.refundRazorpayPayment({
         paymentId,
         amountInPaise: Math.round(Number(draft.totalAmount) * 100),
         notes: {
           listingId: String(id),
           reason: "Dates became unavailable before payment confirmation",
         },
-      });
-      delete pendingMap[orderId];
-      return res.status(409).json({
-        ok: false,
-        message: `${revalidation.message} Your Razorpay payment has been automatically refunded.`,
       });
     } catch (refundErr) {
       console.error("Concurrent conflict refund failed:", refundErr);
@@ -1066,13 +1224,39 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
         message: `${revalidation.message} Please contact support with Payment ID ${paymentId} for a refund.`,
       });
     }
+
+    await Booking.findOneAndUpdate(
+      {
+        razorpayOrderId: orderId,
+        guest: req.user._id,
+        status: "awaiting_payment",
+        paymentStatus: "unpaid",
+      },
+      {
+        $set: {
+          status: "cancelled",
+          paymentStatus: "refunded",
+          razorpayPaymentId: paymentId,
+          razorpaySignature: signature,
+          paidAt: new Date(),
+          refundedAt: new Date(),
+          refundAmount: draft.totalAmount,
+          refundId: refund?.id,
+        },
+      },
+    );
+    delete pendingMap[orderId];
+    return res.status(409).json({
+      ok: false,
+      message: `${revalidation.message} Your Razorpay payment has been automatically refunded.`,
+    });
   }
 
   const { listing, data } = revalidation;
-  const createdBooking = await Booking.create({
-    listing: listing._id,
-    guest: req.user._id,
+  const paidBookingFields = {
     guestName: data.guestName,
+    guestNames: data.guestNames,
+    guestDetails: data.guestDetails,
     guestEmail: data.guestEmail,
     guestPhone: data.guestPhone,
     checkIn: data.checkIn,
@@ -1081,11 +1265,34 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
     totalAmount: data.totalAmount,
     status: "pending",
     paymentStatus: "paid",
-    razorpayOrderId: orderId,
     razorpayPaymentId: paymentId,
     razorpaySignature: signature,
     paidAt: new Date(),
-  });
+  };
+  let createdBooking = await Booking.findOneAndUpdate(
+    {
+      razorpayOrderId: orderId,
+      guest: req.user._id,
+      status: "awaiting_payment",
+      paymentStatus: "unpaid",
+    },
+    { $set: paidBookingFields },
+    { new: true },
+  );
+  if (!createdBooking) {
+    createdBooking = await Booking.findOne({
+      razorpayOrderId: orderId,
+      razorpayPaymentId: paymentId,
+    });
+  }
+  if (!createdBooking) {
+    createdBooking = await Booking.create({
+      listing: listing._id,
+      guest: req.user._id,
+      ...paidBookingFields,
+      razorpayOrderId: orderId,
+    });
+  }
 
   delete pendingMap[orderId];
 
@@ -1160,6 +1367,8 @@ module.exports.createBooking = async (req, res) => {
     listing: listing._id,
     guest: req.user._id,
     guestName: data.guestName,
+    guestNames: data.guestNames,
+    guestDetails: data.guestDetails,
     guestEmail: data.guestEmail,
     guestPhone: data.guestPhone,
     checkIn: data.checkIn,
@@ -1727,6 +1936,8 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
           listing: check.listing._id,
           guest: guestUser._id,
           guestName: guestUser.username || check.data.guestName || "Guest",
+          guestNames: check.data.guestNames,
+          guestDetails: check.data.guestDetails,
           guestEmail: (guestUser.email || check.data.guestEmail || "").toLowerCase(),
           guestPhone: guestUser.phone || check.data.guestPhone || "0000000000",
           checkIn: check.data.checkIn,

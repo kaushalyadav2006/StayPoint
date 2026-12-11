@@ -3,6 +3,11 @@ const review = require("./models/review");
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE_10_DIGIT_REGEX = /^\d{10}$/;
+const GUEST_GENDERS = [
+  "male",
+  "female",
+  "prefer-not-to-say",
+];
 
 module.exports.listingSchema = Joi.object({
   listing: Joi.object({
@@ -59,10 +64,34 @@ module.exports.PHONE_10_DIGIT_REGEX = PHONE_10_DIGIT_REGEX;
 
 module.exports.bookingSchema = Joi.object({
   booking: Joi.object({
-    guestName: Joi.string().trim().min(2).max(80).required().messages({
+    guestName: Joi.string().trim().min(2).max(80).optional().messages({
       "string.min": "Full name must be at least 2 characters.",
       "string.empty": "Please enter your full name.",
     }),
+    guestNames: Joi.alternatives()
+      .try(
+        Joi.array()
+          .items(Joi.string().trim().min(2).max(80))
+          .min(1)
+          .max(50),
+        Joi.string().trim().min(2).max(80),
+      )
+      .optional(),
+    guestAges: Joi.alternatives()
+      .try(
+        Joi.array()
+          .items(Joi.number().integer().min(0).max(120))
+          .min(1)
+          .max(50),
+        Joi.number().integer().min(0).max(120),
+      )
+      .required(),
+    guestGenders: Joi.alternatives()
+      .try(
+        Joi.array().items(Joi.string().valid(...GUEST_GENDERS)).min(1).max(50),
+        Joi.string().valid(...GUEST_GENDERS),
+      )
+      .required(),
     guestEmail: Joi.string()
       .trim()
       .email({ tlds: { allow: true } })
@@ -94,5 +123,7 @@ module.exports.bookingSchema = Joi.object({
       "number.min": "Select at least 1 guest.",
       "number.max": "Maximum 50 guests allowed.",
     }),
-  }).required(),
+  })
+    .or("guestName", "guestNames")
+    .required(),
 });

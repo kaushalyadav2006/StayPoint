@@ -433,7 +433,13 @@ html.dark-mode .search-btn:focus-visible {
 }
 .signup-link {
   padding: 0.55rem 0.85rem !important;
+  border: 1px solid #ded5d2;
+  border-radius: 999px;
+  font-size: 0.78rem;
   font-weight: 700;
+}
+.signup-link:hover {
+  border-color: #ff9aa9;
 }
 .login-link {
   padding: 0.55rem 1rem !important;
@@ -669,11 +675,6 @@ html.dark-mode .search-btn:focus-visible {
     background: #352d2f;
     color: #ff6b81 !important;
   }
-  html.dark-mode #rightMenu .nav-link.login-link {
-    color: #ffffff !important;
-    -webkit-text-fill-color: #ffffff;
-    background: linear-gradient(135deg, #ff385c 0%, #e02454 100%);
-  }
   html.dark-mode .navbar-toggler {
     border-color: #4a4140;
     background: #2a2525;
@@ -704,6 +705,28 @@ html.dark-mode .search-btn:focus-visible {
   .theme-toggle {
     margin-left: auto;
   }
+}
+
+html.dark-mode .login-link,
+html.dark-mode #rightMenu .nav-link.login-link {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff;
+  background: linear-gradient(135deg, #c21842 0%, #9f1238 100%);
+}
+
+html.dark-mode .login-link:hover,
+html.dark-mode #rightMenu .nav-link.login-link:hover {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff;
+  background: linear-gradient(135deg, #a31639 0%, #8f1133 100%);
+}
+
+html.dark-mode .signup-link {
+  border-color: #8e7775;
+}
+
+html.dark-mode .signup-link:hover {
+  border-color: #ff9c9d;
 }
 
 @media (min-width: 1100px) {

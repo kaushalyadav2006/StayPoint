@@ -218,6 +218,7 @@
                       </div>
                       <p class="my-listing-request-guest">
                         <strong><%= booking.guestName %></strong> &middot; <%= booking.guestEmail %> &middot; <%= booking.guestPhone %>
+                        <br>All guests: <%= (booking.guestNames?.length ? booking.guestNames : [booking.guestName]).join(', ') %>
                       </p>
                     </div>
 

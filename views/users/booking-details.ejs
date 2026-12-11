@@ -3,6 +3,21 @@
   const status = booking.status || "pending";
   const paymentStatus = booking.paymentStatus || "unpaid";
   const listing = booking.listing;
+  const bookingGuestNames = Array.isArray(booking.guestNames) && booking.guestNames.length
+    ? booking.guestNames
+    : [booking.guestName].filter(Boolean);
+  const guestGenderLabels = {
+    male: "Male",
+    female: "Female",
+    "prefer-not-to-say": "Prefer not to say",
+  };
+  const guestDemographics = (booking.guestDetails || [])
+    .map((detail, index) => {
+      const guestName = bookingGuestNames[index] || detail.name || `Guest ${index + 1}`;
+      const gender = guestGenderLabels[detail.gender] || detail.gender;
+      return `${guestName}: ${detail.age}, ${gender}`;
+    })
+    .join("; ");
   const galleryImages = listing?.images?.length
     ? listing.images
     : listing?.image?.url
@@ -309,9 +324,15 @@
           <dd><%= booking.guests %> <%= booking.guests === 1 ? "guest" : "guests" %></dd>
         </div>
         <div>
-          <dt>Guest name</dt>
-          <dd><%= booking.guestName %></dd>
+          <dt>Guest names</dt>
+          <dd><%= bookingGuestNames.join(", ") %></dd>
         </div>
+        <% if (guestDemographics) { %>
+          <div>
+            <dt>Guest age &amp; gender</dt>
+            <dd><%= guestDemographics %></dd>
+          </div>
+        <% } %>
         <div>
           <dt>Contact email</dt>
           <dd><%= booking.guestEmail %></dd>

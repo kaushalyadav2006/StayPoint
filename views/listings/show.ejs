@@ -227,30 +227,63 @@
               <div class="booking-estimate-total"><span>Estimated total</span><strong id="bookingEstimateTotal"></strong></div>
             </div>
 
-            <div class="show-compact-fields-grid show-compact-name-phone">
-              <div class="show-compact-field">
-                <label for="guestName">Full name <span class="required-star" aria-hidden="true">*</span></label>
-                <input id="guestName" name="booking[guestName]" type="text" required minlength="2" maxlength="80" value="<%= currUser.username || '' %>" autocomplete="name" placeholder="Your name">
-                <div class="invalid-feedback">Enter at least 2 characters.</div>
-              </div>
-              <div class="show-compact-field">
-                <label for="guestPhone">Phone <span class="required-star" aria-hidden="true">*</span></label>
-                <input id="guestPhone" name="booking[guestPhone]" type="tel" inputmode="numeric" required minlength="10" maxlength="10" pattern="^\d{10}$" title="Enter a 10-digit phone number" autocomplete="tel-national" placeholder="10-digit mobile">
-                <div class="invalid-feedback">Enter a 10-digit number.</div>
-              </div>
+            <div class="show-compact-field show-guest-count-field">
+              <label for="guests">Guests <span class="required-star" aria-hidden="true">*</span></label>
+              <input id="guests" name="booking[guests]" type="number" required min="1" max="50" value="1">
+              <div class="invalid-feedback">Select 1 to 50 guests.</div>
             </div>
 
-            <div class="show-compact-fields-grid show-compact-guests-email">
-              <div class="show-compact-field">
-                <label for="guests">Guests <span class="required-star" aria-hidden="true">*</span></label>
-                <input id="guests" name="booking[guests]" type="number" required min="1" max="50" value="1">
-                <div class="invalid-feedback">1&ndash;50 guests.</div>
+            <section class="show-guest-demographics-section" aria-labelledby="guestDemographicsHeading">
+              <div class="show-guest-demographics-heading">
+                <h3 id="guestDemographicsHeading">Guest details</h3>
+                <span>Complete each guest’s information</span>
               </div>
-              <div class="show-compact-field">
-                <label for="guestEmail">Email <span class="required-star" aria-hidden="true">*</span></label>
-                <input id="guestEmail" name="booking[guestEmail]" type="email" required pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$" title="Please enter a valid email address (e.g. name@example.com)" value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
-                <div class="invalid-feedback">Enter a valid email address.</div>
+              <div id="guestDemographicsFields" class="show-guest-demographics-grid">
+                <article class="show-guest-accordion-card is-single-guest">
+                  <div class="show-guest-single-heading">
+                    <span class="show-guest-accordion-title">Guest 1</span>
+                    <span class="show-guest-completion">Details needed</span>
+                  </div>
+                  <div class="show-guest-accordion-content">
+                    <div class="show-guest-accordion-content-inner">
+                      <div class="show-compact-field">
+                        <label id="guestNameLabel" for="guestName">Full name <span class="required-star" aria-hidden="true">*</span></label>
+                        <input id="guestName" name="booking[guestNames][]" type="text" required minlength="2" maxlength="80" value="<%= currUser.username || '' %>" autocomplete="name" placeholder="Your full name">
+                        <div class="invalid-feedback">Enter a name between 2 and 80 characters.</div>
+                      </div>
+                      <div class="show-guest-demographic-fields">
+                        <div class="show-compact-field">
+                          <label for="guestAge1">Age <span class="required-star" aria-hidden="true">*</span></label>
+                          <input id="guestAge1" name="booking[guestAges][]" type="number" inputmode="numeric" min="0" max="120" step="1" required placeholder="Age">
+                          <div class="invalid-feedback">Enter an age from 0 to 120.</div>
+                        </div>
+                        <div class="show-compact-field">
+                          <label for="guestGender1">Gender <span class="required-star" aria-hidden="true">*</span></label>
+                          <select id="guestGender1" name="booking[guestGenders][]" required>
+                            <option value="" selected disabled>Select gender</option>
+                            <option value="male">Male</option>
+                            <option value="female">Female</option>
+                            <option value="prefer-not-to-say">Prefer not to say</option>
+                          </select>
+                          <div class="invalid-feedback">Select a gender option.</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </article>
               </div>
+            </section>
+
+            <div class="show-compact-field">
+              <label for="guestPhone">Contact Number<span class="required-star" aria-hidden="true">*</span></label>
+              <input id="guestPhone" name="booking[guestPhone]" type="tel" inputmode="numeric" required minlength="10" maxlength="10" pattern="^\d{10}$" title="Enter a 10-digit phone number" autocomplete="tel-national" placeholder="Phone Number">
+              <div class="invalid-feedback">Enter a 10-digit number.</div>
+            </div>
+
+            <div class="show-compact-field">
+              <label for="guestEmail">Email <span class="required-star" aria-hidden="true">*</span></label>
+              <input id="guestEmail" name="booking[guestEmail]" type="email" required pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$" title="Please enter a valid email address (e.g. name@example.com)" value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
+              <div class="invalid-feedback">Enter a valid email address.</div>
             </div>
 
             <div id="bookingPaymentAlert" class="booking-payment-alert" role="alert" hidden></div>

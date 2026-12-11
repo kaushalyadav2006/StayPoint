@@ -9,18 +9,58 @@ const {
 const { generatePaymentReceiptPdf } = require("./receiptPdf.js");
 const getListingMapUrl = require("./listingMapUrl.js");
 
+const STAYPOINT_BASE_URL = "https://staypoint-1-5gs8.onrender.com";
 const GMAIL_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const GMAIL_SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
+const GUEST_GENDER_LABELS = {
+  male: "Male",
+  female: "Female",
+  "prefer-not-to-say": "Prefer not to say",
+};
 let cachedGmailAccessToken = null;
 let gmailAccessTokenExpiresAt = 0;
 let gmailAccessTokenRequest = null;
 
 function escapeHtml(value) {
-  return String(value || "")
+  return String(value ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function getBookingGuestDetails(booking) {
+  const guestNames = Array.isArray(booking.guestNames) ? booking.guestNames : [];
+  const guestDetails = Array.isArray(booking.guestDetails)
+    ? booking.guestDetails
+    : [];
+  const guestCount = Number(booking.guests);
+  const count = Math.max(
+    Number.isInteger(guestCount) && guestCount > 0 ? guestCount : 0,
+    guestNames.length,
+    guestDetails.length,
+    1,
+  );
+  const primaryGuestName =
+    booking.guestName || booking.guest?.username || "Guest";
+
+  return Array.from({ length: count }, (_, index) => {
+    const detail = guestDetails[index] || {};
+    const genderValue = String(detail.gender || "");
+    return {
+      number: index + 1,
+      name:
+        detail.name ||
+        guestNames[index] ||
+        (index === 0 ? primaryGuestName : `Guest ${index + 1}`),
+      age: detail.age ?? "Not provided",
+      gender: GUEST_GENDER_LABELS[genderValue] || genderValue || "Not provided",
+    };
+  });
+}
+
+function formatGuestDetailsForEmail(guest) {
+  return `Name: ${guest.name} · Age: ${guest.age} · Gender: ${guest.gender}`;
 }
 
 function renderEmailLayout({
@@ -30,46 +70,110 @@ function renderEmailLayout({
   propertyLocation,
   mapUrl = null,
   metaRows = [],
+  guestRows = [],
   summaryRows = [],
   footerNote = "",
+  preheader = "A new update from StayPoint.",
+  statusLabel = "STAYPOINT UPDATE",
+  statusColor = "#ff385c",
+  ctaLabel = null,
+  ctaUrl = null,
 }) {
   const metaHtml = metaRows
-    .map(
-      ([label, value]) =>
-        `<tr><td style="padding: 4px 0; color: #717171;">${escapeHtml(label)}</td><td style="padding: 4px 0; text-align: right; font-weight: 700;">${escapeHtml(value)}</td></tr>`,
-    )
+    .map(([label, value], index) => {
+      const rowBackground = index % 2 === 0 ? "#ffffff" : "#fafafa";
+      return `<tr><td style="padding:10px 12px; color:#71717a; background-color:${rowBackground}; border-bottom:1px solid #eeeeef; font-size:13px;">${escapeHtml(label)}</td><td align="right" style="padding:10px 12px; color:#303039; background-color:${rowBackground}; border-bottom:1px solid #eeeeef; font-size:13px; font-weight:700;">${escapeHtml(value)}</td></tr>`;
+    })
+    .join("");
+
+  const guestDetailsHtml = guestRows
+    .map((guest) => {
+      const guestFields = [
+        ["Name", guest.name],
+        ["Age", guest.age],
+        ["Gender", guest.gender],
+      ]
+        .map(
+          ([label, value], index) =>
+            `<tr><td style="padding:7px 10px;${index < 2 ? " border-bottom:1px solid #f0e7e1;" : ""} color:#71717a; font-size:12px;">${label}</td><td align="right" style="padding:7px 10px;${index < 2 ? " border-bottom:1px solid #f0e7e1;" : ""} color:#303039; font-size:12px; font-weight:700;">${escapeHtml(value)}</td></tr>`,
+        )
+        .join("");
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:9px; border:1px solid #eee2d8; border-radius:10px; background-color:#fffaf7; overflow:hidden;"><tr><td colspan="2" style="padding:10px 10px 5px; color:#635753; font-size:13px; font-weight:700;">Guest ${escapeHtml(guest.number)}</td></tr>${guestFields}</table>`;
+    })
     .join("");
 
   const summaryHtml = summaryRows
     .map((row) => {
-      const borderStyle = row.isTotal
-        ? "border-top: 1px solid #eeeeee; padding: 10px 0 0; font-size: 15px; font-weight: 700;"
-        : "padding: 6px 0; color: #717171;";
-      const valueStyle = row.isTotal
-        ? `padding: 10px 0 0; text-align: right; font-size: 15px; font-weight: 700; color: ${row.color || "#FF385C"};`
-        : `padding: 6px 0; text-align: right; font-weight: 600; color: ${row.color || "#222222"};`;
-      return `<tr><td style="${borderStyle}">${escapeHtml(row.label)}</td><td style="${valueStyle}">${escapeHtml(row.value)}</td></tr>`;
+      const isTotal = Boolean(row.isTotal);
+      const rowColor = /^#[\da-f]{6}$/i.test(row.color || "")
+        ? row.color
+        : isTotal
+          ? "#ff385c"
+          : "#303039";
+      const cellStyle = isTotal
+        ? `padding:13px 12px; border-top:2px solid #e8e8ec; background-color:#fff8f8; font-size:15px; font-weight:700; color:${rowColor};`
+        : "padding:9px 12px; border-bottom:1px solid #eeeeef; background-color:#ffffff; color:#71717a; font-size:13px;";
+      const valueStyle = isTotal
+        ? `padding:13px 12px; border-top:2px solid #e8e8ec; background-color:#fff8f8; text-align:right; font-size:16px; font-weight:800; color:${rowColor};`
+        : `padding:9px 12px; border-bottom:1px solid #eeeeef; background-color:#ffffff; text-align:right; font-size:13px; font-weight:700; color:${rowColor};`;
+      return `<tr><td style="${cellStyle}">${escapeHtml(row.label)}</td><td align="right" style="${valueStyle}">${escapeHtml(row.value)}</td></tr>`;
     })
     .join("");
 
+  const safeStatusColor = /^#[\da-f]{6}$/i.test(statusColor)
+    ? statusColor
+    : "#ff385c";
+  const mapLink = mapUrl
+    ? `<a href="${escapeHtml(mapUrl)}" style="color:#1769aa; font-size:12px; line-height:18px; font-weight:700; text-decoration:underline;">View location on Google Maps</a>`
+    : "";
+  const actionButton =
+    ctaLabel && ctaUrl
+      ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0;"><tr><td align="center" bgcolor="${safeStatusColor}" style="border-radius:8px; background-color:${safeStatusColor};"><a href="${escapeHtml(ctaUrl)}" style="display:inline-block; padding:13px 22px; border:1px solid ${safeStatusColor}; border-radius:8px; color:#ffffff; font-size:14px; line-height:20px; font-weight:700; text-decoration:none;">${escapeHtml(ctaLabel)}</a></td></tr></table>`
+      : "";
+
   return `
-    <div style="font-family: Arial, sans-serif; color: #222222; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #eeeeee; border-radius: 14px; background: #ffffff;">
-      <div style="margin-bottom: 18px;">
-        <span style="color: #FF385C; font-size: 20px; font-weight: 800;">StayPoint</span>
-      </div>
-      <h2 style="margin: 0 0 8px; font-size: 20px; color: #222222;">${escapeHtml(title)}</h2>
-      <p style="margin: 0 0 18px; color: #717171; font-size: 14px;">${escapeHtml(intro)}</p>
-
-      <div style="padding: 16px; border: 1px solid #eeeeee; border-radius: 10px; background: #faf7f5; margin-bottom: 18px;">
-        <p style="margin: 0 0 6px; font-size: 15px; font-weight: 700; color: #222222;">${escapeHtml(listingName)}</p>
-        <p style="margin: 0 0 10px; font-size: 13px; color: #717171;">${escapeHtml(propertyLocation)}</p>
-        ${mapUrl ? `<p style="margin: 0 0 10px; font-size: 13px;"><a href="${escapeHtml(mapUrl)}" style="color: #1769AA; font-weight: 700;">Open listing location in Google Maps</a></p>` : ""}
-        <table style="width: 100%; border-collapse: collapse; font-size: 13px;">${metaHtml}</table>
-      </div>
-
-      ${summaryHtml ? `<table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 14px;">${summaryHtml}</table>` : ""}
-      ${footerNote ? `<p style="margin: 14px 0 0; color: #717171; font-size: 12.5px;">${escapeHtml(footerNote)}</p>` : ""}
-    </div>
+    <div style="display:none; max-height:0; overflow:hidden; opacity:0; color:transparent;">${escapeHtml(preheader)}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%; margin:0; padding:0; background-color:#f5f6fa; font-family:Arial, Helvetica, sans-serif; color:#222222;">
+      <tr>
+        <td align="center" style="padding:30px 14px;">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%; max-width:600px; overflow:hidden; border:1px solid #ececf0; border-radius:15px; background-color:#ffffff;">
+            <tr>
+              <td style="padding:21px 30px; background-color:#fff3f5; border-bottom:1px solid #ffe2e7;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="color:#ff385c; font-size:21px; line-height:27px; font-weight:800; letter-spacing:-0.4px;">StayPoint</td>
+                    <td align="right"><span style="display:inline-block; padding:5px 9px; border-radius:20px; background-color:${safeStatusColor}; color:#ffffff; font-size:10px; line-height:14px; font-weight:700; letter-spacing:0.6px;">${escapeHtml(statusLabel)}</span></td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:30px;">
+                <h1 style="margin:0 0 10px; color:#24242b; font-size:25px; line-height:32px; font-weight:750;">${escapeHtml(title)}</h1>
+                <p style="margin:0 0 22px; color:#64646d; font-size:14px; line-height:22px;">${escapeHtml(intro)}</p>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px; border:1px solid #eeeeef; border-radius:10px; background-color:#fafafa;">
+                  <tr><td style="padding:15px 15px 5px; color:#24242b; font-size:16px; line-height:22px; font-weight:700;">${escapeHtml(listingName)}</td></tr>
+                  <tr><td style="padding:0 15px 12px; color:#777780; font-size:13px; line-height:19px;">${escapeHtml(propertyLocation)}${mapLink ? `<br>${mapLink}` : ""}</td></tr>
+                </table>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse; border:1px solid #eeeeef; border-radius:9px; overflow:hidden;">
+                  ${metaHtml}
+                </table>
+                ${guestDetailsHtml ? `<div style="margin-top:18px;"><div style="color:#635753; font-size:14px; line-height:19px; font-weight:700;">Guest details</div>${guestDetailsHtml}</div>` : ""}
+                ${summaryHtml ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:16px; border-collapse:collapse;">${summaryHtml}</table>` : ""}
+                ${actionButton}
+                ${footerNote ? `<p style="margin:20px 0 0; padding:13px 15px; border-left:3px solid ${safeStatusColor}; background-color:#fafafa; color:#66666f; font-size:12px; line-height:19px;">${escapeHtml(footerNote)}</p>` : ""}
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:17px 30px; border-top:1px solid #eeeeef; background-color:#fafafa; color:#85858c; font-size:11px; line-height:17px;">
+                This is an automated StayPoint booking update.<br>
+                <span style="color:#ff385c; font-weight:700;">StayPoint</span> · Your stay, your way
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
   `;
 }
 
@@ -274,6 +378,7 @@ function buildBookingConfirmationEmailContent(booking) {
   const checkOutLabel = formatUtcDisplayDate(booking.checkOut);
   const paymentId = booking.razorpayPaymentId || "N/A";
   const guestName = booking.guestName || booking.guest?.username || "Guest";
+  const guestDetails = getBookingGuestDetails(booking);
   const isConfirmed = booking.status === "confirmed";
 
   const subject = isConfirmed
@@ -295,6 +400,10 @@ function buildBookingConfirmationEmailContent(booking) {
     `Check-out: ${checkOutLabel}`,
     `Nights: ${nights}`,
     `Guests: ${booking.guests}`,
+    "Guest details:",
+    ...guestDetails.map(
+      (guest) => `Guest ${guest.number}: ${formatGuestDetailsForEmail(guest)}`,
+    ),
     "",
     `Payment Breakdown:`,
     `- Stay charges: Rs. ${subtotal.toLocaleString("en-IN")}`,
@@ -315,12 +424,21 @@ function buildBookingConfirmationEmailContent(booking) {
     listingName,
     propertyLocation,
     mapUrl,
+    preheader: isConfirmed
+      ? `Booking confirmed at ${listingName}. Your payment receipt is attached.`
+      : `Payment received for your booking request at ${listingName}.`,
+    statusLabel: isConfirmed ? "CONFIRMED" : "PAYMENT RECEIVED",
+    statusColor: isConfirmed ? "#167a56" : "#ff385c",
+    ctaLabel: "View booking details",
+    ctaUrl: `${STAYPOINT_BASE_URL}/bookings/${encodeURIComponent(bookingIdStr)}`,
+    footerNote: "Your payment receipt PDF is attached to this email.",
     metaRows: [
       ["Booking ID", bookingIdStr],
       ["Check-in", checkInLabel],
       ["Check-out", checkOutLabel],
       ["Razorpay Payment ID", paymentId],
     ],
+    guestRows: guestDetails,
     summaryRows: [
       {
         label: `Stay charges (${nights} ${nights === 1 ? "night" : "nights"})`,
@@ -354,6 +472,7 @@ function buildHostNewBookingEmailContent(booking) {
   const checkOutLabel = formatUtcDisplayDate(booking.checkOut);
   const hostName = listing.owner?.username || "Host";
   const guestName = booking.guestName || booking.guest?.username || "Guest";
+  const guestDetails = getBookingGuestDetails(booking);
   const isConfirmed = booking.status === "confirmed";
 
   const subject = isConfirmed
@@ -371,6 +490,10 @@ function buildHostNewBookingEmailContent(booking) {
     ...(mapUrl ? [`Map: ${mapUrl}`] : []),
     `Booking ID: ${bookingIdStr}`,
     `Guest: ${guestName} (${booking.guestEmail || "-"}, ${booking.guestPhone || "-"})`,
+    "Guest details:",
+    ...guestDetails.map(
+      (guest) => `Guest ${guest.number}: ${formatGuestDetailsForEmail(guest)}`,
+    ),
     `Check-in: ${checkInLabel}`,
     `Check-out: ${checkOutLabel}`,
     `Nights: ${nights} | Guests: ${booking.guests}`,
@@ -389,6 +512,11 @@ function buildHostNewBookingEmailContent(booking) {
     listingName,
     propertyLocation,
     mapUrl,
+    preheader: `${guestName} ${isConfirmed ? "has a confirmed booking" : "sent a paid booking request"} for ${listingName}.`,
+    statusLabel: isConfirmed ? "CONFIRMED" : "NEW PAID REQUEST",
+    statusColor: isConfirmed ? "#167a56" : "#ff385c",
+    ctaLabel: "Open host bookings",
+    ctaUrl: `${STAYPOINT_BASE_URL}/host/bookings`,
     metaRows: [
       ["Booking ID", bookingIdStr],
       ["Guest", guestName],
@@ -397,6 +525,7 @@ function buildHostNewBookingEmailContent(booking) {
       ["Check-out", checkOutLabel],
       ["Duration & Guests", `${nights} ${nights === 1 ? "night" : "nights"} · ${booking.guests}`],
     ],
+    guestRows: guestDetails,
     summaryRows: [
       {
         label: "Total Paid (incl. 18% GST)",
@@ -426,6 +555,7 @@ function buildBookingStatusUpdateEmailContent(booking, eventType) {
   const checkInLabel = formatUtcDisplayDate(booking.checkIn);
   const checkOutLabel = formatUtcDisplayDate(booking.checkOut);
   const guestName = booking.guestName || booking.guest?.username || "Guest";
+  const guestDetails = getBookingGuestDetails(booking);
   const isRefunded = booking.paymentStatus === "refunded";
 
   let subject;
@@ -498,6 +628,18 @@ function buildBookingStatusUpdateEmailContent(booking, eventType) {
     });
   }
 
+  const statusLabel =
+    eventType === "confirmed"
+      ? "CONFIRMED"
+      : eventType === "declined" || eventType === "listing_deleted" || isRefunded
+        ? "REFUND UPDATE"
+        : "CANCELLED";
+  const statusColor =
+    eventType === "confirmed"
+      ? "#167a56"
+      : eventType === "declined" || eventType === "listing_deleted" || isRefunded
+        ? "#b42338"
+        : "#71717a";
   const textLines = [
     `Hi ${guestName},`,
     "",
@@ -509,6 +651,11 @@ function buildBookingStatusUpdateEmailContent(booking, eventType) {
     `Booking ID: ${bookingIdStr}`,
     `Check-in: ${checkInLabel}`,
     `Check-out: ${checkOutLabel}`,
+    `Guests: ${booking.guests}`,
+    "Guest details:",
+    ...guestDetails.map(
+      (guest) => `Guest ${guest.number}: ${formatGuestDetailsForEmail(guest)}`,
+    ),
   ];
   if (isRefunded) {
     textLines.push(
@@ -529,7 +676,15 @@ function buildBookingStatusUpdateEmailContent(booking, eventType) {
     listingName,
     propertyLocation,
     mapUrl,
+    preheader: isRefunded
+      ? `${title} for ${listingName}. Review your refund breakdown and attached receipt.`
+      : `${title} for ${listingName}.`,
+    statusLabel,
+    statusColor,
+    ctaLabel: "View booking details",
+    ctaUrl: `${STAYPOINT_BASE_URL}/bookings/${encodeURIComponent(bookingIdStr)}`,
     metaRows,
+    guestRows: guestDetails,
     summaryRows,
     footerNote: isRefunded
       ? "Your Cancellation & Refund PDF receipt is attached to this email."
@@ -768,7 +923,7 @@ async function sendPasswordResetEmail({
 
 function buildWelcomeEmailContent({ username } = {}) {
   const displayUser = String(username || "StayPoint member");
-  const listingsUrl = "https://staypoint-1-5gs8.onrender.com/listings";
+  const listingsUrl = `${STAYPOINT_BASE_URL}/listings`;
   const subject = "Welcome to StayPoint!";
   const text = [
     `Welcome, ${displayUser}!`,

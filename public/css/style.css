@@ -3324,7 +3324,8 @@ html.dark-mode .flash-wishlist .flash-close {
   font-size: 0.72rem;
   font-weight: 600;
 }
-.show-inline-booking-form input {
+.show-inline-booking-form input,
+.show-inline-booking-form select {
   min-height: 38px;
   padding: 0.48rem 0.65rem;
   font-size: 0.8rem;
@@ -3380,6 +3381,151 @@ html.dark-mode .flash-wishlist .flash-close {
   display: grid;
   gap: 0.45rem;
   align-items: start;
+}
+.show-guest-demographics-section {
+  display: grid;
+  gap: 0.48rem;
+}
+.show-guest-demographics-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.show-guest-demographics-heading h3 {
+  margin: 0;
+  color: #635753;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.show-guest-demographics-heading span {
+  color: #8a7b76;
+  font-size: 0.62rem;
+}
+.show-guest-demographics-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.show-guest-accordion-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #eee2d8;
+  border-radius: 0.9rem;
+  background: #fffaf5;
+  box-shadow: 0 2px 8px rgba(89, 66, 50, 0.035);
+  interpolate-size: allow-keywords;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
+}
+.show-guest-accordion-card[open] {
+  border-color: #e4d3c7;
+  box-shadow: 0 5px 16px rgba(89, 66, 50, 0.06);
+}
+.show-guest-accordion-summary,
+.show-guest-single-heading {
+  display: flex;
+  min-height: 2.8rem;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.58rem 0.72rem;
+  color: #635753;
+}
+.show-guest-accordion-summary {
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.show-guest-accordion-summary::-webkit-details-marker {
+  display: none;
+}
+.show-guest-accordion-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.show-guest-completion {
+  margin-left: auto;
+  padding: 0.22rem 0.48rem;
+  border-radius: 999px;
+  color: #887a72;
+  background: #f3ece5;
+  font-size: 0.57rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.show-guest-completion.is-complete {
+  color: #416d53;
+  background: #e8f1e8;
+}
+.show-guest-accordion-chevron {
+  color: #8a7b76;
+  font-size: 0.62rem;
+  transition: transform 0.22s ease;
+}
+.show-guest-accordion-card[open] .show-guest-accordion-chevron {
+  transform: rotate(180deg);
+}
+.show-guest-accordion-card::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition:
+    block-size 0.26s ease,
+    content-visibility 0.26s allow-discrete;
+}
+.show-guest-accordion-card[open]::details-content {
+  block-size: auto;
+}
+.show-guest-accordion-content-inner {
+  display: grid;
+  gap: 0.58rem;
+  min-width: 0;
+  padding: 0.15rem 0.72rem 0.78rem;
+}
+.show-guest-accordion-card:not([open]) .show-guest-accordion-content-inner {
+  padding-block: 0;
+}
+.show-guest-demographic-fields {
+  display: grid;
+  grid-template-columns: minmax(70px, 0.55fr) minmax(0, 1.45fr);
+  gap: 0.5rem;
+}
+.show-guest-accordion-content .show-compact-field {
+  gap: 0.25rem;
+}
+.show-guest-accordion-content .show-compact-field label {
+  color: #6b5d57;
+  font-size: 0.66rem;
+  font-weight: 650;
+}
+.show-guest-accordion-content input,
+.show-guest-accordion-content select {
+  border-color: #e9ddd3;
+  border-radius: 0.68rem;
+  background-color: #fffdfb;
+}
+.show-guest-accordion-content input:focus,
+.show-guest-accordion-content select:focus {
+  border-color: #c9a994;
+  box-shadow: 0 0 0 3px rgba(201, 169, 148, 0.16);
+}
+.show-guest-accordion-content .invalid-feedback {
+  font-size: 0.58rem;
+}
+.show-guest-count-field {
+  max-width: 9rem;
+}
+.show-guest-accordion-card::details-content,
+.show-guest-accordion-card::details-content > * {
+  box-sizing: border-box;
+}
+@media (prefers-reduced-motion: reduce) {
+  .show-guest-accordion-card,
+  .show-guest-accordion-chevron,
+  .show-guest-accordion-card::details-content {
+    transition: none;
+  }
 }
 .show-compact-name-phone {
   grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
@@ -3584,7 +3730,8 @@ html.dark-mode .flash-wishlist .flash-close {
   font-size: 0.65rem;
   font-weight: 700;
 }
-.booking-form input {
+.booking-form input,
+.booking-form select {
   width: 100%;
   padding: 0.62rem 0.7rem;
   border: 1px solid #eadfda;
@@ -3595,7 +3742,8 @@ html.dark-mode .flash-wishlist .flash-close {
   font: inherit;
   font-size: 0.7rem;
 }
-.booking-form input:focus {
+.booking-form input:focus,
+.booking-form select:focus {
   border-color: #ff8e9b;
   box-shadow: 0 0 0 3px rgba(255, 56, 92, 0.08);
 }
@@ -3606,11 +3754,13 @@ html.dark-mode .flash-wishlist .flash-close {
   font-size: 0.65rem;
   font-weight: 600;
 }
-.was-validated .booking-form input:invalid {
+.was-validated .booking-form input:invalid,
+.was-validated .booking-form select:invalid {
   border-color: #dc2626;
   box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
 }
-.was-validated .booking-form input:invalid + .invalid-feedback {
+.was-validated .booking-form input:invalid + .invalid-feedback,
+.was-validated .booking-form select:invalid + .invalid-feedback {
   display: block;
 }
 .booking-date-grid {
@@ -4271,16 +4421,46 @@ html.dark-mode .show-card-footer {
   border-color: #433938;
 }
 .dark-mode .booking-form input,
+.dark-mode .booking-form select,
 html.dark-mode .review-composer textarea {
   border-color: #4a4140;
   color: #f1ece9;
   background: #2a2525;
+}
+html.dark-mode .show-guest-demographics-heading h3,
+html.dark-mode .show-guest-accordion-summary,
+html.dark-mode .show-guest-single-heading,
+html.dark-mode .show-guest-accordion-content .show-compact-field label {
+  color: #f1ece9;
+}
+html.dark-mode .show-guest-demographics-heading span {
+  color: #aaa09d;
+}
+html.dark-mode .show-guest-accordion-card {
+  border-color: #493f3d;
+  background: #241f1f;
+  box-shadow: none;
+}
+html.dark-mode .show-guest-accordion-card[open] {
+  border-color: #68564d;
+}
+html.dark-mode .show-guest-completion {
+  color: #d3c7c1;
+  background: #393130;
+}
+html.dark-mode .show-guest-completion.is-complete {
+  color: #b7dfbd;
+  background: #263b2b;
+}
+html.dark-mode .show-guest-accordion-chevron {
+  color: #b6a8a2;
 }
 html.dark-mode .booking-form .invalid-feedback,
 html.dark-mode .auth-field .invalid-feedback {
   color: #fca5a5;
 }
 html.dark-mode .was-validated .booking-form input:invalid,
+html.dark-mode .was-validated .booking-form select:invalid,
 html.dark-mode .was-validated .auth-field:has(input:invalid) .auth-input-wrap {
   border-color: #f87171;
   box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.18);
@@ -5947,6 +6127,9 @@ html.dark-mode .booking-listing-copy .listing-badge {
   border-radius: 0.75rem;
   background: #fffaf7;
 }
+.booking-review-details > .booking-review-guest-details {
+  grid-column: 1 / -1;
+}
 .booking-review-details dt {
   margin-bottom: 0.2rem;
   color: #81736d;
@@ -5959,6 +6142,51 @@ html.dark-mode .booking-listing-copy .listing-badge {
   color: #302927;
   font-size: 0.78rem;
   font-weight: 700;
+}
+.booking-review-details .booking-review-guest-details > dd {
+  font-weight: 400;
+}
+.booking-review-guest-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.5rem;
+}
+.booking-review-guest-card {
+  min-width: 0;
+  padding: 0.62rem 0.68rem;
+  border: 1px solid #eee2d8;
+  border-radius: 0.68rem;
+  background: #fffdfb;
+}
+.booking-review-guest-card > strong {
+  display: block;
+  margin-bottom: 0.45rem;
+  color: #635753;
+  font-size: 0.7rem;
+}
+.booking-review-guest-fields {
+  display: grid;
+  gap: 0.28rem;
+  margin: 0;
+}
+.booking-review-guest-fields > div {
+  display: grid;
+  grid-template-columns: 3.2rem minmax(0, 1fr);
+  gap: 0.4rem;
+  align-items: baseline;
+}
+.booking-review-guest-fields dt {
+  margin: 0;
+  color: #81736d;
+  font-size: 0.61rem;
+  font-weight: 600;
+}
+.booking-review-guest-fields dd {
+  margin: 0;
+  color: #302927;
+  font-size: 0.68rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
 }
 .booking-review-fare {
   display: grid;
@@ -6137,6 +6365,17 @@ html.dark-mode .booking-review-details > div {
   border-color: #433938;
   color: #e8dfdb;
   background: #2a2525;
+}
+html.dark-mode .booking-review-guest-card {
+  border-color: #433938;
+  background: #241f1f;
+}
+html.dark-mode .booking-review-guest-card > strong,
+html.dark-mode .booking-review-guest-fields dd {
+  color: #f1ece9;
+}
+html.dark-mode .booking-review-guest-fields dt {
+  color: #aaa09d;
 }
 html.dark-mode .booking-review-listing span,
 html.dark-mode .booking-review-details dt,
@@ -8505,7 +8744,8 @@ html.dark-mode .new-preview-placeholder {
   .show-inline-booking-form .required-star {
     opacity: 0.65;
   }
-  #booking .show-booking-card .show-inline-booking-form input {
+  #booking .show-booking-card .show-inline-booking-form input,
+  #booking .show-booking-card .show-inline-booking-form select {
     width: 100%;
     min-width: 0;
     min-height: 42px;
@@ -8519,6 +8759,24 @@ html.dark-mode .new-preview-placeholder {
   .show-compact-name-phone {
     grid-template-columns: 1fr;
     gap: 0.62rem;
+  }
+  .show-guest-count-field {
+    max-width: 120px;
+  }
+  .show-guest-demographics-heading {
+    align-items: flex-start;
+  }
+  .show-guest-demographics-heading span {
+    max-width: 55%;
+    text-align: right;
+  }
+  .show-guest-accordion-summary,
+  .show-guest-single-heading {
+    min-height: 2.7rem;
+    padding: 0.55rem 0.62rem;
+  }
+  .show-guest-accordion-content-inner {
+    padding-inline: 0.62rem;
   }
   .show-compact-guests-email {
     grid-template-columns: 80px minmax(0, 1fr);
