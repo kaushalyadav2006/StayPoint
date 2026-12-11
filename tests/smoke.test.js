@@ -572,6 +572,52 @@ async function run() {
   for (const rel of viewsToCheck) {
     ejs.compile(fs.readFileSync(path.join(__dirname, "..", rel), "utf8"));
   }
+  const cancellationPreviewHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/users/booking-details.ejs"),
+    {
+      layout: () => "",
+      booking: {
+        _id: "booking-preview-test",
+        listing: {
+          _id: "listing-preview-test",
+          title: "Test stay",
+          location: "Goa",
+          country: "India",
+          price: 1000,
+          images: [{ url: "https://example.com/stay.jpg" }],
+          owner: { username: "Host" },
+        },
+        checkIn: new Date("2026-12-16T00:00:00.000Z"),
+        checkOut: new Date("2026-12-17T00:00:00.000Z"),
+        createdAt: new Date("2026-12-01T00:00:00.000Z"),
+        confirmedAt: new Date("2026-12-01T00:00:00.000Z"),
+        status: "confirmed",
+        paymentStatus: "paid",
+        totalAmount: 1180,
+        guests: 2,
+        guestName: "Traveler",
+        guestEmail: "traveler@example.com",
+        guestPhone: "9876543210",
+      },
+      isListingHost: false,
+      canCancelBooking: true,
+      cancellationPreview: {
+        totalPaid: 1180,
+        cancellationFee: 100,
+        refundAmount: 1080,
+      },
+      razorpayConfigured: false,
+    },
+  );
+  assert(cancellationPreviewHtml.includes("Test stay"));
+  assert(cancellationPreviewHtml.includes("Check-in"));
+  assert(cancellationPreviewHtml.includes("Check-out"));
+  assert(cancellationPreviewHtml.includes("Cancellation charge deducted"));
+  assert(cancellationPreviewHtml.includes("1,180"));
+  assert(cancellationPreviewHtml.includes("100"));
+  assert(cancellationPreviewHtml.includes("1,080"));
+  assert(cancellationPreviewHtml.includes("Confirm cancellation"));
+
   const reviewDialogHtml = await ejs.renderFile(
     path.join(__dirname, "..", "views/listings/_booking-review-dialog.ejs"),
     { listing: { title: "Test stay", location: "Goa", country: "India" } },

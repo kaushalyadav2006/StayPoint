@@ -5914,6 +5914,26 @@ html.dark-mode .booking-listing-copy .listing-badge {
   color: #81736d;
   font-size: 0.76rem;
 }
+.booking-cancel-listing {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+  gap: 0.8rem;
+  margin-bottom: 0.95rem;
+}
+.booking-cancel-listing > img {
+  width: 76px;
+  height: 62px;
+  border-radius: 0.7rem;
+  object-fit: cover;
+}
+.booking-cancel-listing .booking-review-listing {
+  margin: 0;
+}
+.booking-cancel-listing small {
+  color: #998e8a;
+  font-size: 0.68rem;
+}
 .booking-review-details {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5967,6 +5987,9 @@ html.dark-mode .booking-listing-copy .listing-badge {
 .booking-review-fare .booking-review-total strong {
   color: #ff385c;
   font-size: 1rem;
+}
+.booking-cancel-summary .booking-review-total strong {
+  color: #15803d;
 }
 .booking-review-note {
   margin: 0.9rem 0 0;
@@ -6059,6 +6082,42 @@ html.dark-mode .booking-listing-copy .listing-badge {
   outline: 3px solid rgba(255, 56, 92, 0.35);
   outline-offset: 2px;
 }
+.booking-cancel-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  padding: 0.65rem 1.25rem 1.15rem;
+}
+.booking-cancel-actions form {
+  margin: 0;
+}
+.booking-cancel-actions button {
+  min-height: 42px;
+  padding: 0.65rem 0.9rem;
+  border: 0;
+  border-radius: 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.booking-cancel-keep {
+  color: #514541;
+  background: #f5efec;
+}
+.booking-cancel-confirm {
+  color: #fff;
+  background: #dc2626;
+}
+.booking-cancel-confirm:hover {
+  background: #b91c1c;
+}
+.booking-cancel-actions button:focus-visible {
+  outline: 3px solid rgba(255, 56, 92, 0.35);
+  outline-offset: 2px;
+}
+.booking-cancel-actions button:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
 html.dark-mode .booking-review-dialog {
   border-color: #433938;
   color: #f1ece9;
@@ -6094,6 +6153,12 @@ html.dark-mode .booking-review-fare .booking-review-total {
 html.dark-mode .booking-review-fare .booking-review-total strong {
   color: #ff9daf;
 }
+html.dark-mode .booking-cancel-summary .booking-review-total strong {
+  color: #86efac;
+}
+html.dark-mode .booking-cancel-listing small {
+  color: #aaa09d;
+}
 html.dark-mode .booking-review-note {
   color: #d3c8c4;
   background: #2a2525;
@@ -6120,6 +6185,10 @@ html.dark-mode .booking-cancellation-policy p {
   color: #aaa09d;
 }
 html.dark-mode .booking-review-edit {
+  color: #eee5e1;
+  background: #3a3231;
+}
+html.dark-mode .booking-cancel-keep {
   color: #eee5e1;
   background: #3a3231;
 }
@@ -6157,6 +6226,14 @@ html.dark-mode .booking-review-edit {
   }
   .booking-review-details {
     gap: 0.45rem;
+  }
+  .booking-cancel-actions {
+    flex-direction: column-reverse;
+    padding: 0.55rem 1rem 1rem;
+  }
+  .booking-cancel-actions form,
+  .booking-cancel-actions button {
+    width: 100%;
   }
   .booking-review-details > div {
     padding: 0.58rem;

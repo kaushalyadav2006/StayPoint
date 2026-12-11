@@ -1196,10 +1196,15 @@ module.exports.renderBookingDetails = async (req, res) => {
     return res.redirect("/bookings");
   }
 
+  const canCancelBooking = isBookingGuest && canGuestCancelBooking(booking);
   res.render("users/booking-details.ejs", {
     booking,
     isListingHost,
-    canCancelBooking: isBookingGuest && canGuestCancelBooking(booking),
+    canCancelBooking,
+    cancellationPreview:
+      canCancelBooking && booking.paymentStatus === "paid"
+        ? computeGuestCancellationDetails(booking)
+        : null,
     razorpayConfigured: razorpayService.isRazorpayConfigured(),
   });
 };

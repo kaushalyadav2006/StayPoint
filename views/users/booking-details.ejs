@@ -366,18 +366,84 @@
           <span><%= isListingHost ? "All guest bookings" : "Back to My bookings" %></span>
         </a>
         <% if (showCancelBtn) { %>
-          <form method="POST" action="/bookings/<%= booking._id %>/cancel" onsubmit="return confirm('<%= paymentStatus === "paid" ? "The cancellation charge depends on the time until check-in and will be calculated using the published policy. Continue?" : "Are you sure you want to cancel this booking?" %>');">
-            <input type="hidden" name="redirectTo" value="/bookings/<%= booking._id %>">
-            <button type="submit" class="cancel-booking-btn">
-              <i class="fa-solid fa-ban" aria-hidden="true"></i>
-              Cancel Booking
-            </button>
-          </form>
+          <button
+            type="button"
+            id="openCancelBookingPreview"
+            class="cancel-booking-btn"
+            aria-haspopup="dialog"
+            aria-controls="cancelBookingPreview"
+          >
+            <i class="fa-solid fa-ban" aria-hidden="true"></i>
+            Cancel Booking
+          </button>
         <% } %>
       </div>
     </aside>
   </div>
 </main>
+<% if (showCancelBtn) { %>
+  <dialog
+    id="cancelBookingPreview"
+    class="booking-review-dialog booking-cancel-dialog"
+    aria-labelledby="cancelBookingPreviewTitle"
+    aria-describedby="cancelBookingPreviewDescription"
+  >
+    <div class="booking-review-header">
+      <div>
+        <span class="section-kicker">Cancellation preview</span>
+        <h2 id="cancelBookingPreviewTitle">Review before cancelling</h2>
+      </div>
+      <button type="button" class="booking-review-close" data-close-cancel-preview aria-label="Close cancellation preview">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="booking-review-content">
+      <div class="booking-cancel-listing">
+        <% if (galleryImages[0]?.url) { %>
+          <img src="<%= galleryImages[0].url %>" alt="<%= listing.title %>">
+        <% } %>
+        <p class="booking-review-listing">
+          <strong><%= listing?.title || "StayPoint booking" %></strong>
+          <span><%= [listing?.location, listing?.country].filter(Boolean).join(", ") %></span>
+          <small>Booking #<%= bookingRef %></small>
+        </p>
+      </div>
+
+      <dl class="booking-review-details">
+        <div><dt>Check-in</dt><dd><%= checkInLong %></dd></div>
+        <div><dt>Check-out</dt><dd><%= checkOutLong %></dd></div>
+        <div><dt>Length of stay</dt><dd><%= nights %> <%= nights === 1 ? "night" : "nights" %></dd></div>
+        <div><dt>Guests</dt><dd><%= booking.guests %> <%= booking.guests === 1 ? "guest" : "guests" %></dd></div>
+      </dl>
+
+      <% if (paymentStatus === "paid" && cancellationPreview) { %>
+        <div class="booking-review-fare booking-cancel-summary">
+          <div><span>Total paid</span><strong>&#8377; <%= cancellationPreview.totalPaid.toLocaleString("en-IN") %></strong></div>
+          <div><span>Cancellation charge deducted</span><strong>- &#8377; <%= cancellationPreview.cancellationFee.toLocaleString("en-IN") %></strong></div>
+          <div class="booking-review-total"><span>Estimated refund</span><strong>&#8377; <%= cancellationPreview.refundAmount.toLocaleString("en-IN") %></strong></div>
+        </div>
+        <p id="cancelBookingPreviewDescription" class="booking-review-cancellation-estimate">
+          The cancellation charge and refund are calculated using StayPoint&rsquo;s cancellation policy.
+        </p>
+      <% } else { %>
+        <p id="cancelBookingPreviewDescription" class="booking-review-note">
+          No active payment is available for a refund. Cancelling will close this booking.
+        </p>
+      <% } %>
+    </div>
+    <div class="booking-cancel-actions">
+      <button type="button" class="booking-cancel-keep" data-close-cancel-preview>Keep booking</button>
+      <form method="POST" action="/bookings/<%= booking._id %>/cancel">
+        <input type="hidden" name="redirectTo" value="/bookings/<%= booking._id %>">
+        <button type="submit" class="booking-cancel-confirm">
+          <i class="fa-solid fa-ban" aria-hidden="true"></i>
+          Confirm cancellation
+        </button>
+      </form>
+    </div>
+  </dialog>
+  <script src="/js/bookingCancellationPreview.js"></script>
+<% } %>
 <% if (showPayBtn) { %>
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <script src="/js/razorpayPayment.js"></script>
