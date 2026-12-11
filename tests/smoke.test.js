@@ -414,8 +414,51 @@ async function run() {
   assert(userRoutes.some((r) => r.includes("/bookings/:id/receipt")));
   assert(userRoutes.includes("POST /forgot/request-otp"));
   assert(userRoutes.includes("POST /forgot/verify-otp"));
+  assert(userRoutes.includes("POST /profile/become-host"));
   assert(!userRoutes.includes("POST /forgot/password"));
   assert(userRoutes.includes("POST /profile/settings/phone"));
+
+  const hostUpgradeUser = {
+    _id: new mongoose.Types.ObjectId(),
+    role: "guest",
+    username: "traveler",
+    authenticate: async (password) => ({
+      user: password === "correct-password" ? hostUpgradeUser : false,
+    }),
+    save: async () => {},
+  };
+  let hostUpgradeRedirect;
+  const hostUpgradeFlashes = [];
+  await userController.becomeHost(
+    {
+      body: { currentPassword: "wrong-password" },
+      user: hostUpgradeUser,
+      session: {},
+      flash: (type, message) => hostUpgradeFlashes.push({ type, message }),
+    },
+    { redirect: (url) => { hostUpgradeRedirect = url; } },
+    (err) => { throw err; },
+  );
+  assert.strictEqual(hostUpgradeUser.role, "guest");
+  assert.strictEqual(hostUpgradeRedirect, "/profile");
+  assert(hostUpgradeFlashes.some(({ message }) => /password is incorrect/i.test(message)));
+
+  let successfulHostUpgradeRedirect;
+  const hostUpgradeSession = {};
+  await userController.becomeHost(
+    {
+      body: { currentPassword: "correct-password" },
+      user: hostUpgradeUser,
+      session: hostUpgradeSession,
+      flash: () => {},
+      login: (_user, callback) => callback(null),
+    },
+    { redirect: (url) => { successfulHostUpgradeRedirect = url; } },
+    (err) => { throw err; },
+  );
+  assert.strictEqual(hostUpgradeUser.role, "host");
+  assert.strictEqual(hostUpgradeSession.accountMode, "host");
+  assert.strictEqual(successfulHostUpgradeRedirect, "/profile");
 
   const originalPhoneFindOne = User.findOne;
   const settingsPhoneUser = {

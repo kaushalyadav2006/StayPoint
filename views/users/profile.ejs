@@ -1162,12 +1162,37 @@
       </div>
       <div class="sp-dialog-body">
         <p class="sp-dialog-copy">
-          Upgrading unlocks <strong>Host &amp; Guest</strong> features directly on your existing account (<strong><%= currUser.username %></strong>) while keeping all your trips and wishlist.
+          This upgrades your existing account (<strong><%= currUser.username %></strong>) to <strong>Host &amp; Guest</strong>, keeping your trips and wishlist. Confirm with your current password.
         </p>
       </div>
-      <form action="/profile/become-host" method="POST" class="sp-dialog-actions sp-submit-loading-form">
-        <button type="button" id="cancelBecomeHostBtn" class="sp-btn-outline" autofocus>Not now</button>
-        <button type="submit" class="sp-btn-accent">Upgrade to Host &amp; Guest</button>
+      <form action="/profile/become-host" method="POST" class="sp-submit-loading-form become-host-form">
+        <div class="sp-dialog-field become-host-password-field">
+          <label for="becomeHostCurrentPassword" class="form-label">Current password <span aria-hidden="true">*</span></label>
+          <div class="sp-password-wrap">
+            <input
+              type="password"
+              id="becomeHostCurrentPassword"
+              name="currentPassword"
+              class="form-control"
+              autocomplete="current-password"
+              required
+              autofocus
+            >
+            <button
+              type="button"
+              class="sp-password-toggle"
+              data-toggle-password="becomeHostCurrentPassword"
+              aria-pressed="false"
+              aria-label="Show current password"
+            >
+              <i class="fa-regular fa-eye" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        <div class="sp-dialog-actions">
+          <button type="button" id="cancelBecomeHostBtn" class="sp-btn-outline">Not now</button>
+          <button type="submit" class="sp-btn-accent">Upgrade to Host &amp; Guest</button>
+        </div>
       </form>
     </dialog>
   <% } %>

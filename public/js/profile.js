@@ -420,6 +420,8 @@
     };
 
     const closeDialog = () => {
+      const passwordInput = document.getElementById("becomeHostCurrentPassword");
+      if (passwordInput) passwordInput.value = "";
       if (typeof dialog.close === "function") {
         if (dialog.open) dialog.close();
       } else {
@@ -433,6 +435,8 @@
     cancelBtn?.addEventListener("click", closeDialog);
 
     dialog.addEventListener("close", () => {
+      const passwordInput = document.getElementById("becomeHostCurrentPassword");
+      if (passwordInput) passwordInput.value = "";
       if (typeof dialog.returnValue === "string") {
         dialog.returnValue = "";
       }

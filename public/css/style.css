@@ -10722,6 +10722,16 @@ html.dark-mode .sp-profile-page .form-control:focus {
   margin: 0;
 }
 
+.become-host-form {
+  padding: 0 1.25rem 1.15rem;
+}
+.become-host-password-field {
+  margin-bottom: 0.8rem;
+}
+.become-host-form .sp-dialog-actions {
+  padding: 0.2rem 0 0;
+}
+
 .sp-edit-profile-form .sp-dialog-actions {
   padding: 0.9rem 0 0;
   margin-top: 0.35rem;
@@ -11011,6 +11021,10 @@ html.dark-mode .sp-profile-page .form-control:focus {
   .sp-edit-profile-form,
   .sp-dialog-body {
     padding: 0.85rem 1rem;
+  }
+
+  .become-host-form {
+    padding: 0 1rem 1rem;
   }
 
   .sp-dialog-field {

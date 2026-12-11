@@ -57,7 +57,12 @@ router
 router.get("/logout", userController.logout);
 router.get("/profile", isloggedIn, wrapAsync(userController.renderProfile));
 router.post("/profile/update", isloggedIn, wrapAsync(userController.updateProfile));
-router.post("/profile/become-host", isloggedIn, wrapAsync(userController.becomeHost));
+router.post(
+  "/profile/become-host",
+  isloggedIn,
+  authLimiter,
+  wrapAsync(userController.becomeHost),
+);
 router.post(
   "/profile/switch-mode",
   isloggedIn,

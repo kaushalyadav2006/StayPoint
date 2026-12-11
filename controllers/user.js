@@ -664,6 +664,18 @@ module.exports.becomeHost = async (req, res, next) => {
     return res.redirect("/profile");
   }
 
+  const currentPassword = String(req.body?.currentPassword || "");
+  if (!currentPassword) {
+    req.flash("error", "Enter your current password to become a host.");
+    return res.redirect("/profile");
+  }
+
+  const authentication = await req.user.authenticate(currentPassword);
+  if (!authentication?.user) {
+    req.flash("error", "Your current password is incorrect.");
+    return res.redirect("/profile");
+  }
+
   req.user.role = "host";
   req.session.accountMode = "host";
   await req.user.save();
