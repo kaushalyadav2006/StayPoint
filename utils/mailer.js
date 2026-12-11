@@ -10,6 +10,11 @@ const { generatePaymentReceiptPdf } = require("./receiptPdf.js");
 const getListingMapUrl = require("./listingMapUrl.js");
 
 let cachedTransporter = null;
+const SMTP_TIMEOUTS = {
+  connectionTimeout: 15_000,
+  greetingTimeout: 15_000,
+  socketTimeout: 30_000,
+};
 
 function getSmtpConfig() {
   const smtpHost = String(process.env.SMTP_HOST || "").trim();
@@ -45,6 +50,7 @@ async function getMailTransporter() {
       port: smtpPort,
       secure: smtpPort === 465,
       auth: { user: smtpUser, pass: smtpPass },
+      ...SMTP_TIMEOUTS,
     });
     return cachedTransporter;
   }
@@ -52,6 +58,7 @@ async function getMailTransporter() {
   cachedTransporter = nodemailer.createTransport({
     service: process.env.EMAIL_SERVICE || "gmail",
     auth: { user: smtpUser, pass: smtpPass },
+    ...SMTP_TIMEOUTS,
   });
   return cachedTransporter;
 }

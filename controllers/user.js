@@ -117,6 +117,19 @@ module.exports.signUp = async (req, res, next) => {
           to: registeredUser.email,
           username: registeredUser.username,
         })
+        .then((delivery) => {
+          if (delivery.sent) {
+            console.info(
+              "Signup welcome email accepted by SMTP server.",
+              delivery.messageId,
+            );
+          } else if (delivery.reason) {
+            console.error(
+              "Signup welcome email was not sent:",
+              delivery.reason,
+            );
+          }
+        })
         .catch((err) => {
           console.error("Failed to send signup welcome email:", err);
         });
