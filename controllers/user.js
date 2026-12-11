@@ -120,7 +120,7 @@ module.exports.signUp = async (req, res, next) => {
         .then((delivery) => {
           if (delivery.sent) {
             console.info(
-              "Signup welcome email accepted by SMTP server.",
+              "Signup welcome email accepted by Gmail API.",
               delivery.messageId,
             );
           } else if (delivery.reason) {

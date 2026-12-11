@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const Booking = require("../models/booking.js");
 const {
   computeBookingBreakdown,
@@ -7,6 +8,12 @@ const {
 } = require("./bookingPricing.js");
 const { generatePaymentReceiptPdf } = require("./receiptPdf.js");
 const getListingMapUrl = require("./listingMapUrl.js");
+
+const GMAIL_TOKEN_URL = "https://oauth2.googleapis.com/token";
+const GMAIL_SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
+let cachedGmailAccessToken = null;
+let gmailAccessTokenExpiresAt = 0;
+let gmailAccessTokenRequest = null;
 
 function escapeHtml(value) {
   return String(value || "")
@@ -66,52 +73,189 @@ function renderEmailLayout({
   `;
 }
 
-async function deliverMail({
-  to,
-  subject,
-  text,
-  html,
-  attachments = [],
-}) {
-  const apiKey = String(process.env.RESEND_API_KEY || "").trim();
-  if (!apiKey) {
-    throw new Error("RESEND_API_KEY is not configured.");
+function getGmailOAuthCredentials() {
+  const clientId = String(process.env.GMAIL_CLIENT_ID || "").trim();
+  const clientSecret = String(process.env.GMAIL_CLIENT_SECRET || "").trim();
+  const refreshToken = String(process.env.GMAIL_REFRESH_TOKEN || "").trim();
+  if (!clientId || !clientSecret || !refreshToken) {
+    throw new Error(
+      "GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, and GMAIL_REFRESH_TOKEN must be configured.",
+    );
   }
-  const fromAddress = String(process.env.EMAIL_FROM || "").trim();
-  if (!fromAddress) {
-    throw new Error("EMAIL_FROM must be set to a verified Resend sender address.");
-  }
+  return { clientId, clientSecret, refreshToken };
+}
 
-  const response = await fetch("https://api.resend.com/emails", {
+async function requestGmailAccessToken(credentials) {
+  const response = await fetch(GMAIL_TOKEN_URL, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
+      "Content-Type": "application/x-www-form-urlencoded",
     },
-    body: JSON.stringify({
-      from: fromAddress,
-      to,
-      subject,
-      text,
-      html,
-      attachments: attachments.map(({ filename, content }) => ({
-        filename,
-        content: Buffer.isBuffer(content)
-          ? content.toString("base64")
-          : Buffer.from(content).toString("base64"),
-      })),
+    body: new URLSearchParams({
+      client_id: credentials.clientId,
+      client_secret: credentials.clientSecret,
+      refresh_token: credentials.refreshToken,
+      grant_type: "refresh_token",
     }),
   });
   const responseBody = await response.json();
   if (!response.ok) {
     const errorMessage =
-      responseBody?.message || responseBody?.name || "Unknown Resend error";
+      responseBody?.error_description ||
+      responseBody?.error ||
+      "Unknown Google OAuth error";
     throw new Error(
-      `Resend email API request failed (${response.status}): ${errorMessage}`,
+      `Google OAuth token request failed (${response.status}): ${errorMessage}`,
+    );
+  }
+  if (!responseBody?.access_token) {
+    throw new Error("Google OAuth response did not include an access token.");
+  }
+
+  gmailAccessTokenExpiresAt =
+    Date.now() + Math.max(0, Number(responseBody.expires_in || 3600) - 60) * 1000;
+  cachedGmailAccessToken = responseBody.access_token;
+  return cachedGmailAccessToken;
+}
+
+async function getGmailAccessToken(credentials) {
+  if (
+    cachedGmailAccessToken &&
+    Date.now() < gmailAccessTokenExpiresAt
+  ) {
+    return cachedGmailAccessToken;
+  }
+
+  if (!gmailAccessTokenRequest) {
+    gmailAccessTokenRequest = requestGmailAccessToken(credentials);
+  }
+  try {
+    return await gmailAccessTokenRequest;
+  } finally {
+    gmailAccessTokenRequest = null;
+  }
+}
+
+function encodeMimeHeader(value) {
+  const cleanValue = String(value || "").replace(/[\r\n]+/g, " ").trim();
+  return `=?UTF-8?B?${Buffer.from(cleanValue, "utf8").toString("base64")}?=`;
+}
+
+function encodeMimeBody(value) {
+  const content = Buffer.isBuffer(value)
+    ? value
+    : Buffer.from(String(value || ""), "utf8");
+  const base64 = content.toString("base64");
+  return base64.match(/.{1,76}/g)?.join("\r\n") || "";
+}
+
+function buildMimeMessage({ from, to, subject, text, html, attachments = [] }) {
+  const cleanFrom = String(from || "").replace(/[\r\n]+/g, " ").trim();
+  const cleanTo = String(to || "").replace(/[\r\n]+/g, " ").trim();
+  if (!cleanFrom || !cleanTo) {
+    throw new Error("EMAIL_FROM and the recipient email address are required.");
+  }
+
+  const alternativeBoundary = `staypoint_alt_${crypto.randomBytes(12).toString("hex")}`;
+  const mixedBoundary = `staypoint_mixed_${crypto.randomBytes(12).toString("hex")}`;
+  const alternativeBody = [
+    `--${alternativeBoundary}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    encodeMimeBody(text),
+    `--${alternativeBoundary}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    encodeMimeBody(html),
+    `--${alternativeBoundary}--`,
+  ].join("\r\n");
+
+  const headers = [
+    `From: ${cleanFrom}`,
+    `To: ${cleanTo}`,
+    `Subject: ${encodeMimeHeader(subject)}`,
+    "MIME-Version: 1.0",
+  ];
+  let body = alternativeBody;
+
+  if (attachments.length) {
+    headers.push(`Content-Type: multipart/mixed; boundary="${mixedBoundary}"`);
+    const attachmentParts = attachments.map((attachment) => {
+      const filename = String(attachment.filename || "attachment")
+        .replace(/[\r\n"\\]/g, "_")
+        .trim();
+      const contentType = /^[\w.+-]+\/[\w.+-]+$/.test(
+        String(attachment.contentType || ""),
+      )
+        ? attachment.contentType
+        : "application/octet-stream";
+      return [
+        `--${mixedBoundary}`,
+        `Content-Type: ${contentType}; name="${filename}"`,
+        `Content-Disposition: attachment; filename="${filename}"`,
+        "Content-Transfer-Encoding: base64",
+        "",
+        encodeMimeBody(Buffer.from(attachment.content || "")),
+      ].join("\r\n");
+    });
+    body = [
+      `--${mixedBoundary}`,
+      `Content-Type: multipart/alternative; boundary="${alternativeBoundary}"`,
+      "",
+      alternativeBody,
+      ...attachmentParts,
+      `--${mixedBoundary}--`,
+    ].join("\r\n");
+  } else {
+    headers.push(
+      `Content-Type: multipart/alternative; boundary="${alternativeBoundary}"`,
+    );
+  }
+
+  return Buffer.from(`${headers.join("\r\n")}\r\n\r\n${body}`, "utf8").toString(
+    "base64url",
+  );
+}
+
+async function deliverMail({ to, subject, text, html, attachments = [] }) {
+  const credentials = getGmailOAuthCredentials();
+  const fromAddress = String(process.env.EMAIL_FROM || "").trim();
+  if (!fromAddress) {
+    throw new Error("EMAIL_FROM must be set to the authorized Gmail sender.");
+  }
+
+  const accessToken = await getGmailAccessToken(credentials);
+  const response = await fetch(GMAIL_SEND_URL, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      raw: buildMimeMessage({
+        from: fromAddress,
+        to,
+        subject,
+        text,
+        html,
+        attachments,
+      }),
+    }),
+  });
+  const responseBody = await response.json();
+  if (!response.ok) {
+    const errorMessage =
+      responseBody?.error?.message ||
+      responseBody?.error_description ||
+      "Unknown Gmail API error";
+    throw new Error(
+      `Gmail API send request failed (${response.status}): ${errorMessage}`,
     );
   }
   if (!responseBody?.id) {
-    throw new Error("Resend email API response did not include a message ID.");
+    throw new Error("Gmail API response did not include a message ID.");
   }
   return { sent: true, to, messageId: responseBody.id };
 }

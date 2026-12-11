@@ -12,7 +12,7 @@ StayPoint is a full-stack travel stay & booking web application built with Node.
 - **Passport Local** (`passport-local-mongoose`) authentication & email-verified password resets
 - **Razorpay** (`razorpay` SDK) Standard Checkout + webhook reconciliation
 - **PDFKit** (`pdfkit`) for payment & cancellation refund receipts
-- **Email delivery** through the Resend HTTPS API in local and deployed environments
+- **Email delivery** through the Gmail API over HTTPS in local and deployed environments
 - **Cloudinary** + **Multer** for image uploads
 - **Mapbox SDK** for geocoding & location maps
 - **Security**: `helmet` CSP headers, `express-rate-limit` on auth & payment routes, constant-time HMAC verification, and **Joi** validation
@@ -51,7 +51,7 @@ StayPoint is a full-stack travel stay & booking web application built with Node.
 - **Node.js** `22.22.2+`
 - **MongoDB** URI (Atlas recommended)
 - **Cloudinary** credentials, **Mapbox** token, and **Razorpay** Test API keys
-- **Resend** API key and a verified sender domain for real inbox email delivery
+- Gmail API OAuth client credentials and a refresh token for the sending Gmail account
 
 ### Setup
 
@@ -81,12 +81,14 @@ RAZORPAY_KEY_ID="rzp_test_..."
 RAZORPAY_KEY_SECRET="your_razorpay_key_secret"
 RAZORPAY_WEBHOOK_SECRET="your_razorpay_webhook_secret"
 
-# Email delivery through Resend HTTPS API (used locally and on Render)
-RESEND_API_KEY="re_your_resend_api_key"
-EMAIL_FROM="StayPoint <bookings@your-verified-domain.com>"
+# Email delivery through Gmail API HTTPS (used locally and on Render)
+GMAIL_CLIENT_ID="your_oauth_client_id.apps.googleusercontent.com"
+GMAIL_CLIENT_SECRET="your_oauth_client_secret"
+GMAIL_REFRESH_TOKEN="your_oauth_refresh_token"
+EMAIL_FROM="StayPoint Bookings <your-authorized-gmail@gmail.com>"
 ```
 
-All application email uses the Resend HTTPS API in local and deployed environments. Configure `RESEND_API_KEY` and `EMAIL_FROM` with a sender address on a domain verified in Resend. SMTP settings are not used. Never commit real credentials.
+All application email uses the Gmail API over HTTPS in local and deployed environments. Set the OAuth client ID, client secret, refresh token, and `EMAIL_FROM` to the Gmail account authorized in OAuth. Never commit credentials or tokens. Google OAuth apps in Testing status may issue refresh tokens that expire after 7 days; complete Google's publishing and verification requirements for reliable production use.
 Signup does not wait for the welcome email to send, so email service delays will not block account creation or the redirect.
 
 3. Run verification tests & start the server:
@@ -123,7 +125,7 @@ npm start
 
 - **Build command**: `npm install`
 - **Start command**: `npm start` (`node app.js`)
-- **Environment variables**: Add `MONGO_URI` (or `ATLASDB_URL`), `SECRET`, `CLOUD_NAME`, `CLOUD_API_KEY`, `CLOUD_API_SECRET`, `MAP_TOKEN`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RESEND_API_KEY`, and `EMAIL_FROM` in the Render dashboard.
+- **Environment variables**: Add `MONGO_URI` (or `ATLASDB_URL`), `SECRET`, `CLOUD_NAME`, `CLOUD_API_KEY`, `CLOUD_API_SECRET`, `MAP_TOKEN`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, and `EMAIL_FROM` in the Render dashboard.
 
 ## License
 

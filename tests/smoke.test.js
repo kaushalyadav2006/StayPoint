@@ -29,6 +29,14 @@ const listingRouter = require("../routes/listing.js");
 const bookingController = require("../controllers/bookings.js");
 const userController = require("../controllers/user.js");
 
+function decodeMimeTextPart(rawMime) {
+  const textPart = rawMime.match(
+    /Content-Type: text\/plain; charset="UTF-8"\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--/,
+  );
+  assert(textPart, "Expected a base64-encoded plain-text MIME part.");
+  return Buffer.from(textPart[1].replace(/\r\n/g, ""), "base64").toString("utf8");
+}
+
 async function run() {
   // 0. Host/Guest mode switching is UI state, not a role change
   assert.strictEqual(resolveActiveAccountMode({ role: "host" }), "host");
@@ -281,8 +289,15 @@ async function run() {
   });
   assert.strictEqual(refundPdf.toString("ascii", 0, 5), "%PDF-");
 
-  const savedResendApiKey = process.env.RESEND_API_KEY;
-  delete process.env.RESEND_API_KEY;
+  const gmailCredentialKeys = [
+    "GMAIL_CLIENT_ID",
+    "GMAIL_CLIENT_SECRET",
+    "GMAIL_REFRESH_TOKEN",
+  ];
+  const savedGmailCredentials = Object.fromEntries(
+    gmailCredentialKeys.map((key) => [key, process.env[key]]),
+  );
+  for (const key of gmailCredentialKeys) delete process.env[key];
   try {
     await assert.rejects(
       mailerService.deliverMail({
@@ -291,11 +306,13 @@ async function run() {
         text: "Test",
         html: "<p>Test</p>",
       }),
-      /RESEND_API_KEY is not configured/,
+      /GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, and GMAIL_REFRESH_TOKEN must be configured/,
     );
   } finally {
-    if (savedResendApiKey === undefined) delete process.env.RESEND_API_KEY;
-    else process.env.RESEND_API_KEY = savedResendApiKey;
+    for (const [key, value] of Object.entries(savedGmailCredentials)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 
   // 5. Email builder checks
@@ -388,26 +405,52 @@ async function run() {
   assert(welcomeMail.html.includes("Hi &lt;traveler&gt;"));
   assert(welcomeMail.html.includes('href="https://staypoint-1-5gs8.onrender.com/listings"'));
   assert(!welcomeMail.html.includes("Hi <traveler>"));
-  const resendConfigKeys = ["RESEND_API_KEY", "EMAIL_FROM"];
-  const savedResendConfig = Object.fromEntries(
-    resendConfigKeys.map((key) => [key, process.env[key]]),
+  const gmailConfigKeys = [
+    "GMAIL_CLIENT_ID",
+    "GMAIL_CLIENT_SECRET",
+    "GMAIL_REFRESH_TOKEN",
+    "EMAIL_FROM",
+  ];
+  const savedGmailConfig = Object.fromEntries(
+    gmailConfigKeys.map((key) => [key, process.env[key]]),
   );
   const originalFetch = global.fetch;
-  let resendRequest;
-  let resendCallCount = 0;
-  process.env.RESEND_API_KEY = "re_test_key";
-  process.env.EMAIL_FROM = "StayPoint <no-reply@example.com>";
+  const gmailRequests = [];
+  process.env.GMAIL_CLIENT_ID = "gmail-client-id";
+  process.env.GMAIL_CLIENT_SECRET = "gmail-client-secret";
+  process.env.GMAIL_REFRESH_TOKEN = "gmail-refresh-token";
+  process.env.EMAIL_FROM = "StayPoint Bookings <sender@example.com>";
   global.fetch = async (url, options) => {
-    resendCallCount += 1;
-    resendRequest = { url, options };
+    gmailRequests.push({ url, options });
+    if (url === "https://oauth2.googleapis.com/token") {
+      const tokenRequest = new URLSearchParams(options.body);
+      assert.strictEqual(tokenRequest.get("grant_type"), "refresh_token");
+      assert.strictEqual(tokenRequest.get("client_id"), "gmail-client-id");
+      assert.strictEqual(
+        tokenRequest.get("refresh_token"),
+        "gmail-refresh-token",
+      );
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          access_token: "gmail-access-token",
+          expires_in: 3600,
+        }),
+      };
+    }
+    assert.strictEqual(
+      url,
+      "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+    );
     return {
       ok: true,
       status: 200,
-      json: async () => ({ id: "resend-message-test" }),
+      json: async () => ({ id: `gmail-message-${gmailRequests.length}` }),
     };
   };
   try {
-    const resendDelivery = await mailerService.deliverMail({
+    const gmailDelivery = await mailerService.deliverMail({
       to: "traveler@example.com",
       subject: "StayPoint test",
       text: "Your booking is confirmed.",
@@ -416,32 +459,46 @@ async function run() {
         {
           filename: "receipt.pdf",
           content: Buffer.from("test receipt"),
+          contentType: "application/pdf",
         },
       ],
     });
-    assert.strictEqual(resendDelivery.sent, true);
-    assert.strictEqual(resendDelivery.messageId, "resend-message-test");
-    assert.strictEqual(resendRequest.url, "https://api.resend.com/emails");
+    assert.strictEqual(gmailDelivery.sent, true);
+    assert.strictEqual(gmailDelivery.messageId, "gmail-message-2");
+    assert.strictEqual(gmailRequests[0].url, "https://oauth2.googleapis.com/token");
     assert.strictEqual(
-      resendRequest.options.headers.Authorization,
-      "Bearer re_test_key",
+      gmailRequests[1].url,
+      "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
     );
-    const resendPayload = JSON.parse(resendRequest.options.body);
-    assert.strictEqual(resendPayload.from, "StayPoint <no-reply@example.com>");
-    assert.strictEqual(resendPayload.to, "traveler@example.com");
     assert.strictEqual(
-      resendPayload.attachments[0].content,
-      Buffer.from("test receipt").toString("base64"),
+      gmailRequests[1].options.headers.Authorization,
+      "Bearer gmail-access-token",
     );
+    assert.strictEqual(
+      gmailRequests[1].options.headers["Content-Type"],
+      "application/json",
+    );
+    const gmailPayload = JSON.parse(gmailRequests[1].options.body);
+    const rawMime = Buffer.from(gmailPayload.raw, "base64url").toString("utf8");
+    assert(rawMime.includes("From: StayPoint Bookings <sender@example.com>"));
+    assert(rawMime.includes("To: traveler@example.com"));
+    assert(rawMime.includes("Content-Type: application/pdf; name=\"receipt.pdf\""));
+    assert.strictEqual(
+      rawMime.includes(Buffer.from("test receipt").toString("base64")),
+      true,
+    );
+    assert(decodeMimeTextPart(rawMime).includes("Your booking is confirmed."));
 
     const welcomeDelivery = await mailerService.sendWelcomeEmail({
       to: "traveler@example.com",
       username: "traveler",
     });
     assert.strictEqual(welcomeDelivery.sent, true);
-    const sentWelcomeMail = JSON.parse(resendRequest.options.body);
-    assert.strictEqual(sentWelcomeMail.to, "traveler@example.com");
-    assert(sentWelcomeMail.text.includes("Welcome to StayPoint"));
+    const sentWelcomeMail = Buffer.from(
+      JSON.parse(gmailRequests.at(-1).options.body).raw,
+      "base64url",
+    ).toString("utf8");
+    assert(decodeMimeTextPart(sentWelcomeMail).includes("Welcome to StayPoint"));
 
     const recoveryDelivery = await mailerService.sendRecoveryOtpEmail({
       to: "traveler@example.com",
@@ -449,21 +506,23 @@ async function run() {
       code: "482193",
     });
     assert.strictEqual(recoveryDelivery.sent, true);
-    const sentRecoveryMail = JSON.parse(resendRequest.options.body);
-    assert.strictEqual(sentRecoveryMail.to, "traveler@example.com");
-    assert(sentRecoveryMail.text.includes("482193"));
-    const requestCountBeforeInvalidOtp = resendCallCount;
+    const sentRecoveryMail = Buffer.from(
+      JSON.parse(gmailRequests.at(-1).options.body).raw,
+      "base64url",
+    ).toString("utf8");
+    assert(decodeMimeTextPart(sentRecoveryMail).includes("482193"));
+    const requestCountBeforeInvalidOtp = gmailRequests.length;
     const invalidRecoveryDelivery = await mailerService.sendRecoveryOtpEmail({
       to: "traveler@example.com",
       code: "not-an-otp",
     });
     assert.strictEqual(invalidRecoveryDelivery.sent, false);
-    assert.strictEqual(resendCallCount, requestCountBeforeInvalidOtp);
+    assert.strictEqual(gmailRequests.length, requestCountBeforeInvalidOtp);
 
     global.fetch = async () => ({
       ok: false,
       status: 403,
-      json: async () => ({ message: "The sender is not verified." }),
+      json: async () => ({ error: { message: "Gmail API access denied." } }),
     });
     await assert.rejects(
       mailerService.deliverMail({
@@ -472,11 +531,11 @@ async function run() {
         text: "Test",
         html: "<p>Test</p>",
       }),
-      /Resend email API request failed \(403\): The sender is not verified\./,
+      /Gmail API send request failed \(403\): Gmail API access denied\./,
     );
   } finally {
     global.fetch = originalFetch;
-    for (const [key, value] of Object.entries(savedResendConfig)) {
+    for (const [key, value] of Object.entries(savedGmailConfig)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
