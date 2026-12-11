@@ -771,24 +771,64 @@ function buildWelcomeEmailContent({ username } = {}) {
   const listingsUrl = "https://staypoint-1-5gs8.onrender.com/listings";
   const subject = "Welcome to StayPoint!";
   const text = [
-    `Hi ${displayUser},`,
+    `Welcome, ${displayUser}!`,
     "",
-    "Welcome to StayPoint, and thanks for joining us.",
-    "Your account is ready. Discover a place for your next trip, or share your property with curious travelers.",
-    `Explore stays: ${listingsUrl}`,
+    "Welcome to StayPoint. Your account is ready, and your next trip is one step closer.",
+    "Browse unique places to stay or share your property with curious travelers.",
+    `Start exploring: ${listingsUrl}`,
     "",
-    "We’re glad you’re here.",
+    "We’re glad you’re here!",
     "The StayPoint team",
   ].join("\n");
   const html = `
-    <div style="font-family: Arial, sans-serif; color: #222222; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #eeeeee; border-radius: 14px; background: #ffffff;">
-      <div style="margin-bottom: 18px; color: #FF385C; font-size: 20px; font-weight: 800;">StayPoint</div>
-      <h2 style="margin: 0 0 8px; font-size: 20px;">Welcome to StayPoint!</h2>
-      <p style="margin: 0 0 14px; color: #222222; font-size: 15px;">Hi ${escapeHtml(displayUser)},</p>
-      <p style="margin: 0 0 14px; color: #717171; font-size: 14px;">Thanks for joining us. Your account is ready. Discover a place for your next trip, or share your property with curious travelers.</p>
-      <p style="margin: 0 0 14px; font-size: 14px;"><a href="${escapeHtml(listingsUrl)}" style="color: #FF385C; font-weight: 700;">Explore stays on StayPoint</a></p>
-      <p style="margin: 0; color: #717171; font-size: 14px;">We’re glad you’re here.<br>The StayPoint team</p>
-    </div>
+    <div style="display:none; max-height:0; overflow:hidden; opacity:0; color:transparent;">Your StayPoint account is ready. Find a place for your next trip.</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0; padding:0; width:100%; background-color:#f5f6fa; font-family:Arial, Helvetica, sans-serif; color:#222222;">
+      <tr>
+        <td align="center" style="padding:32px 16px;">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%; max-width:600px; border:1px solid #ececf0; border-radius:16px; overflow:hidden; background-color:#ffffff;">
+            <tr>
+              <td style="padding:22px 32px; background-color:#fff3f5; border-bottom:1px solid #ffe2e7;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="font-size:22px; line-height:28px; font-weight:800; letter-spacing:-0.5px; color:#ff385c;">StayPoint</td>
+                    <td align="right" style="font-size:11px; line-height:16px; font-weight:700; letter-spacing:1.2px; color:#8f5260;">WELCOME ABOARD</td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:38px 32px 34px;">
+                <p style="margin:0 0 12px; color:#ff385c; font-size:12px; line-height:18px; font-weight:700; letter-spacing:1.4px;">YOUR NEXT JOURNEY STARTS HERE</p>
+                <h1 style="margin:0 0 16px; color:#222222; font-size:30px; line-height:38px; font-weight:750;">Welcome, ${escapeHtml(displayUser)}!</h1>
+                <p style="margin:0 0 12px; color:#45454d; font-size:16px; line-height:25px;">Your StayPoint account is ready. Discover a place for your next trip, or share your property with curious travelers.</p>
+                <p style="margin:0 0 26px; color:#71717a; font-size:14px; line-height:22px;">We’re glad you’re here. Let’s make your next stay memorable.</p>
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px;">
+                  <tr>
+                    <td align="center" bgcolor="#ff385c" style="border-radius:8px; background-color:#ff385c;">
+                      <a href="${escapeHtml(listingsUrl)}" style="display:inline-block; padding:14px 24px; border:1px solid #ff385c; border-radius:8px; color:#ffffff; font-size:15px; line-height:20px; font-weight:700; text-decoration:none;">Explore stays</a>
+                    </td>
+                  </tr>
+                </table>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid #eeeeef;">
+                  <tr>
+                    <td style="padding-top:18px; color:#71717a; font-size:13px; line-height:21px;">
+                      <strong style="color:#34343b;">A place for every kind of trip.</strong><br>
+                      Browse stays, plan your dates, and keep your booking details together in your account.
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:18px 32px; background-color:#fafafa; border-top:1px solid #eeeeef; color:#85858c; font-size:12px; line-height:19px;">
+                You’re receiving this email because you created a StayPoint account.<br>
+                <span style="color:#ff385c; font-weight:700;">StayPoint</span> · Your stay, your way
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
   `;
   return { subject, text, html };
 }

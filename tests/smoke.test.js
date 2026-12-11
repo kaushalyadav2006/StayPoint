@@ -400,11 +400,12 @@ async function run() {
     username: "<traveler>",
   });
   assert(welcomeMail.subject.includes("Welcome to StayPoint"));
-  assert(welcomeMail.text.includes("Hi <traveler>"));
+  assert(welcomeMail.text.includes("Welcome, <traveler>!"));
   assert(welcomeMail.text.includes("https://staypoint-1-5gs8.onrender.com/listings"));
-  assert(welcomeMail.html.includes("Hi &lt;traveler&gt;"));
+  assert(welcomeMail.html.includes("Welcome, &lt;traveler&gt;!"));
   assert(welcomeMail.html.includes('href="https://staypoint-1-5gs8.onrender.com/listings"'));
-  assert(!welcomeMail.html.includes("Hi <traveler>"));
+  assert(welcomeMail.html.includes(">Explore stays</a>"));
+  assert(!welcomeMail.html.includes("Welcome, <traveler>!"));
   const gmailConfigKeys = [
     "GMAIL_CLIENT_ID",
     "GMAIL_CLIENT_SECRET",
