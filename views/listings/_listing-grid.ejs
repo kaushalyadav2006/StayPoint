@@ -1,0 +1,6 @@
+<% const gridListings = Array.isArray(listings) ? listings : []; %>
+<div id="<%= gridId || 'listingResults' %>" class="row row-cols-2 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3 g-md-4 mt-1">
+  <% for (const listing of gridListings) { %>
+    <%- include("_listing-card.ejs", { listing, isNewArrival: Boolean(showNewArrivalBadge) }) %>
+  <% } %>
+</div>

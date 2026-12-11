@@ -1,4 +1,5 @@
 const Listing = require("../models/listing");
+const { addNewArrival, getNewArrivals } = require("../utils/newArrivals.js");
 const Booking = require("../models/booking");
 const User = require("../models/user");
 const mongoose = require("mongoose");
@@ -419,6 +420,7 @@ module.exports.createNewListing = async (req, res, next) => {
   }
   let savedListing = await newListing.save();
 
+  await addNewArrival(savedListing._id);
   console.log(savedListing);
   req.flash("success", "New listings created!");
   res.redirect(`/listings`);
@@ -702,9 +704,11 @@ module.exports.index = async (req, res) => {
     query = query.sort({ price: -1 });
   }
 
-  const [allListings, rawCountries] = await Promise.all([
+  const isHomepage = !q && !category && !country;
+  const [allListings, rawCountries, newArrivals] = await Promise.all([
     query,
     Listing.distinct("country"),
+    isHomepage ? getNewArrivals(4) : Promise.resolve([]),
   ]);
 
   const countries = [
@@ -725,5 +729,11 @@ module.exports.index = async (req, res) => {
     country,
     countries,
     sort,
+    newArrivals,
   });
+};
+
+module.exports.newest = async (req, res) => {
+  const newArrivals = await getNewArrivals();
+  res.render("listings/newest.ejs", { newArrivals });
 };

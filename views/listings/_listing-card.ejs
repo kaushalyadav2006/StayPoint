@@ -1,0 +1,72 @@
+<% const galleryImages = listing.images?.length ? listing.images : (listing.image?.url ? [listing.image] : []); %>
+<% const ratingValues = (listing.reviews || []).map((review) => Number(review.rating)).filter((rating) => Number.isFinite(rating) && rating > 0); %>
+<% const avgRating = ratingValues.length ? (ratingValues.reduce((sum, rating) => sum + rating, 0) / ratingValues.length).toFixed(1) : null; %>
+<div class="col">
+  <article class="card listing-card <%= isNewArrival ? 'new-arrival-listing-card' : '' %>" data-listing-id="<%= listing._id %>">
+    <div class="listing-image-wrap">
+      <img
+        src="<%= galleryImages[0]?.url || '' %>"
+        class="card-img-top"
+        alt="<%= listing.title %>"
+        data-gallery='<%- JSON.stringify(galleryImages.map((image) => image.url)) %>'
+        data-index="0"
+      />
+      <% if (isNewArrival) { %>
+        <span class="new-arrival-badge">NEW</span>
+      <% } else { %>
+        <button
+          type="button"
+          class="listing-badge"
+          data-filter-category="<%= listing.category || '' %>"
+          title="<%= listing.category ? 'Filter by ' + listing.category : 'Stay' %>"
+        >
+          <%= listing.category || 'Stay' %>
+        </button>
+        <button
+          class="favorite-btn"
+          type="button"
+          aria-label="Save <%= listing.title %>"
+          data-listing-id="<%= listing._id %>"
+        >
+          <i class="fa-regular fa-heart" aria-hidden="true"></i>
+        </button>
+      <% } %>
+
+      <% if (galleryImages.length > 1) { %>
+        <button type="button" class="card-gallery-btn prev" aria-label="Previous photo of <%= listing.title %>" data-dir="-1">
+          <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="card-gallery-btn next" aria-label="Next photo of <%= listing.title %>" data-dir="1">
+          <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+        </button>
+        <div class="card-gallery-dots" aria-hidden="true">
+          <% galleryImages.slice(0, 5).forEach((_, dotIndex) => { %>
+            <span class="card-gallery-dot <%= dotIndex === 0 ? 'active' : '' %>"></span>
+          <% }) %>
+        </div>
+      <% } %>
+
+      <span class="card-explore-pill" aria-hidden="true">View stay <i class="fa-solid fa-arrow-right"></i></span>
+      <span class="image-shade" aria-hidden="true"></span>
+    </div>
+
+    <div class="card-body">
+      <div class="listing-title-row">
+        <h3><a href="/listings/<%= listing._id %>" class="listing-card-link"><%= listing.title %></a></h3>
+        <% if (!isNewArrival) { %>
+          <span class="listing-rating">
+            <i class="fa-solid fa-star" aria-hidden="true"></i>
+            <%= avgRating ? `${avgRating} (${ratingValues.length})` : 'New' %>
+          </span>
+        <% } %>
+      </div>
+      <p class="listing-location"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <%= listing.location %>, <%= listing.country %></p>
+      <p class="listing-price">
+        <strong class="price-before-tax">&#8377; <%= listing.price?.toLocaleString("en-IN") %></strong>
+        <strong class="price-after-tax">&#8377; <%= Math.round((listing.price || 0) * 1.18).toLocaleString("en-IN") %></strong>
+        <span> / night</span>
+        <small class="tax-info">includes 18% GST</small>
+      </p>
+    </div>
+  </article>
+</div>

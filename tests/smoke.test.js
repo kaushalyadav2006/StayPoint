@@ -11,6 +11,7 @@ if (!process.env.MAP_TOKEN) {
 
 const Booking = require("../models/booking.js");
 const User = require("../models/user.js");
+const NewArrival = require("../models/newArrival.js");
 const {
   computeBookingBreakdown,
   computeGuestCancellationDetails,
@@ -28,6 +29,8 @@ const userRouter = require("../routes/user.js");
 const listingRouter = require("../routes/listing.js");
 const bookingController = require("../controllers/bookings.js");
 const userController = require("../controllers/user.js");
+const { addNewArrival } = require("../utils/newArrivals.js");
+const newArrivalConfig = require("../config/newArrivals.js");
 
 async function run() {
   // 0. Host/Guest mode switching is UI state, not a role change
@@ -381,6 +384,59 @@ async function run() {
   });
   assert.strictEqual(invalidRecoveryDelivery.sent, false);
 
+  assert.strictEqual(newArrivalConfig.limit, 8);
+  assert.strictEqual(newArrivalConfig.initialListings.length, 4);
+  assert.strictEqual(
+    new Set(newArrivalConfig.initialListings.map((item) => item.title)).size,
+    4,
+  );
+  const originalArrivalMethods = {
+    findOneAndUpdate: NewArrival.findOneAndUpdate,
+    find: NewArrival.find,
+    deleteMany: NewArrival.deleteMany,
+  };
+  const arrivalEntries = [];
+  try {
+    NewArrival.findOneAndUpdate = async ({ listing }, update) => {
+      const existing = arrivalEntries.find((entry) => entry.listing === listing);
+      if (existing) existing.addedAt = update.$set.addedAt;
+      else arrivalEntries.push({ _id: listing, listing, addedAt: update.$set.addedAt });
+    };
+    NewArrival.find = () => ({
+      sort() { return this; },
+      skip(count) {
+        this.count = count;
+        return this;
+      },
+      select() { return this; },
+      lean: async function () {
+        return arrivalEntries
+          .slice()
+          .sort((a, b) => b.addedAt - a.addedAt)
+          .slice(this.count)
+          .map(({ _id }) => ({ _id }));
+      },
+    });
+    NewArrival.deleteMany = async ({ _id }) => {
+      const expiredIds = new Set(_id.$in);
+      for (let index = arrivalEntries.length - 1; index >= 0; index -= 1) {
+        if (expiredIds.has(arrivalEntries[index]._id)) arrivalEntries.splice(index, 1);
+      }
+    };
+    for (let index = 1; index <= 10; index += 1) {
+      await addNewArrival(String(index), new Date(1000 * index));
+    }
+  } finally {
+    NewArrival.findOneAndUpdate = originalArrivalMethods.findOneAndUpdate;
+    NewArrival.find = originalArrivalMethods.find;
+    NewArrival.deleteMany = originalArrivalMethods.deleteMany;
+  }
+  assert.strictEqual(arrivalEntries.length, newArrivalConfig.limit);
+  assert.deepStrictEqual(
+    arrivalEntries.map((entry) => entry.listing).sort(),
+    ["10", "3", "4", "5", "6", "7", "8", "9"],
+  );
+
   // 6. Core route registration checks
   const userRoutes = userRouter.stack
     .filter((l) => l.route)
@@ -435,6 +491,11 @@ async function run() {
     .map((l) => `${Object.keys(l.route.methods).join(",").toUpperCase()} ${l.route.path}`);
   assert(listingRoutes.includes("POST /:id/bookings/payment/order"));
   assert(listingRoutes.includes("POST /:id/bookings/payment/verify"));
+  assert(listingRoutes.includes("GET /newest"));
+  assert(
+    listingRouter.stack.findIndex((layer) => layer.route?.path === "/newest") <
+      listingRouter.stack.findIndex((layer) => layer.route?.path === "/:id"),
+  );
 
   // 7. EJS compilation checks
   const viewsToCheck = [
@@ -442,6 +503,10 @@ async function run() {
     "views/legal.ejs",
     "views/listings/_booking-cancellation-policy.ejs",
     "views/listings/_booking-review-dialog.ejs",
+    "views/listings/_listing-card.ejs",
+    "views/listings/_listing-grid.ejs",
+    "views/listings/index.ejs",
+    "views/listings/newest.ejs",
     "views/listings/show.ejs",
     "views/users/booking-details.ejs",
     "views/users/bookings.ejs",
@@ -473,6 +538,26 @@ async function run() {
   assert(otpRecoveryHtml.includes("/forgot/verify-otp"));
   assert(otpRecoveryHtml.includes("t*******@example.com"));
   assert(otpRecoveryHtml.includes("Verify &amp; reset password"));
+  const newArrivalCardHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/listings/_listing-card.ejs"),
+    {
+      listing: {
+        _id: "new-arrival-test",
+        title: "Test new stay",
+        location: "Goa",
+        country: "India",
+        category: "Rooms",
+        image: { url: "https://example.com/stay.jpg" },
+        images: [],
+        reviews: [],
+        price: 1000,
+      },
+      isNewArrival: true,
+    },
+  );
+  assert(newArrivalCardHtml.includes("new-arrival-badge"));
+  assert(newArrivalCardHtml.includes("> NEW</span>"));
+  assert(newArrivalCardHtml.includes("/listings/new-arrival-test"));
 
   console.log("ALL SMOKE TESTS PASSED");
 }

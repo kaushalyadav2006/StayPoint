@@ -34,6 +34,7 @@ router.route("/").get(wrapAsync(listingController.index)).post(
 router.get("/new", isHost, listingController.renderNewForm);
 router.get("/wishlist", isGuest, wrapAsync(listingController.renderWishlist));
 router.get("/suggestions", wrapAsync(listingController.getLocationSuggestions));
+router.get("/newest", wrapAsync(listingController.newest));
 
 router.get(
   "/:id/book",

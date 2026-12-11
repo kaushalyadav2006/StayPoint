@@ -1,0 +1,32 @@
+<% layout("/layouts/boilerplate") %>
+
+<main class="newest-listings-page">
+  <header class="newest-listings-heading">
+    <div>
+      <span class="section-kicker">Fresh places to discover</span>
+      <h1>Newly Added Places</h1>
+      <p>Explore the latest stays published on StayPoint.</p>
+    </div>
+    <a href="/listings" class="newest-back-link">
+      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+      Explore all stays
+    </a>
+  </header>
+
+  <% if (newArrivals.length) { %>
+    <%- include("_listing-grid.ejs", {
+      listings: newArrivals,
+      showNewArrivalBadge: true,
+      gridId: "newestListingResults"
+    }) %>
+  <% } else { %>
+    <div class="empty-state">
+      <div class="empty-icon"><i class="fa-solid fa-sparkles" aria-hidden="true"></i></div>
+      <h2>New stays are on the way</h2>
+      <p>There are no New Arrivals to show right now.</p>
+      <a href="/listings" class="btn hero-primary">Explore all stays</a>
+    </div>
+  <% } %>
+</main>
+
+<script src="/js/listings.js"></script>

@@ -354,6 +354,23 @@ img {
   color: #f7a928;
   font-size: 0.7rem;
 }
+.new-arrival-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  margin-bottom: 0.42rem;
+  padding: 0.2rem 0.48rem;
+  border: 1px solid rgba(255, 56, 92, 0.18);
+  border-radius: 999px;
+  color: #c92d4e;
+  background: #fff0f2;
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.055em;
+}
+.new-arrival-badge i {
+  font-size: 0.55rem;
+}
 .listing-location {
   color: #737373;
   font-size: 0.78rem;
@@ -12190,6 +12207,236 @@ html.dark-mode .profile-crop-stage {
 }
 html.dark-mode .profile-crop-error {
   color: #ff9daf;
+}
+
+.new-arrivals-section {
+  margin: 1.8rem 0 2.2rem;
+  padding: 1.35rem 1.5rem 1.4rem;
+  border: 1px solid #f0e5e0;
+  border-radius: 1.55rem;
+  background: #fff;
+}
+.new-arrivals-heading,
+.newest-listings-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.new-arrivals-heading h2,
+.newest-listings-heading h1 {
+  margin: 0.12rem 0 0;
+  color: #24201f;
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+.new-arrivals-heading p,
+.newest-listings-heading p {
+  margin: 0;
+  color: #77706d;
+  font-size: 0.8rem;
+}
+.new-arrivals-see-all,
+.newest-back-link {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.8rem;
+  padding: 0.55rem 1rem;
+  border: 1px solid #eadfd9;
+  border-radius: 999px;
+  color: #393331;
+  background: #fff;
+  font-size: 0.86rem;
+  font-weight: 800;
+  text-decoration: none;
+  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
+}
+.new-arrivals-see-all:hover,
+.newest-back-link:hover {
+  border-color: #f3a5b2;
+  color: #a71f3c;
+  background: #fff8f8;
+  transform: translateY(-1px);
+}
+.new-arrivals-section .row {
+  margin-top: 0.85rem !important;
+}
+.new-arrivals-section .new-arrival-listing-card,
+.newest-listings-page .new-arrival-listing-card {
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid #eee5e0 !important;
+  border-radius: 1.25rem;
+  background: #fff !important;
+  box-shadow: 0 5px 16px rgba(45, 32, 28, 0.045);
+}
+.new-arrivals-section .new-arrival-listing-card:hover,
+.newest-listings-page .new-arrival-listing-card:hover {
+  transform: translateY(-3px);
+}
+.new-arrivals-section .new-arrival-listing-card .listing-image-wrap,
+.newest-listings-page .new-arrival-listing-card .listing-image-wrap {
+  flex: none;
+  aspect-ratio: 2.26 / 1;
+  border-radius: 0;
+  box-shadow: none;
+}
+.new-arrivals-section .new-arrival-listing-card .listing-image-wrap .card-img-top,
+.newest-listings-page .new-arrival-listing-card .listing-image-wrap .card-img-top {
+  border-radius: 0 !important;
+}
+.new-arrivals-section .new-arrival-listing-card .new-arrival-badge,
+.newest-listings-page .new-arrival-listing-card .new-arrival-badge {
+  position: absolute;
+  z-index: 3;
+  top: 0.75rem;
+  left: 0.75rem;
+  margin: 0;
+  padding: 0.34rem 0.65rem;
+  border: 0;
+  color: #fff;
+  background: #f24760;
+  font-size: 0.8rem;
+  letter-spacing: 0;
+  line-height: 1.2;
+}
+.new-arrivals-section .new-arrival-listing-card .card-body,
+.newest-listings-page .new-arrival-listing-card .card-body {
+  padding: 0.8rem 0.9rem 0.9rem !important;
+}
+.new-arrivals-section .new-arrival-listing-card .listing-title-row h3,
+.newest-listings-page .new-arrival-listing-card .listing-title-row h3 {
+  overflow: hidden;
+  font-size: 1.08rem;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.new-arrivals-section .new-arrival-listing-card .listing-location,
+.newest-listings-page .new-arrival-listing-card .listing-location {
+  margin: 0.35rem 0 0.48rem;
+  font-size: 0.88rem;
+}
+.new-arrivals-section .new-arrival-listing-card .listing-price,
+.newest-listings-page .new-arrival-listing-card .listing-price {
+  font-size: 0.9rem;
+}
+.new-arrivals-section .new-arrival-listing-card .listing-price strong,
+.newest-listings-page .new-arrival-listing-card .listing-price strong {
+  font-size: 0.98rem;
+}
+.new-arrivals-section .new-arrival-listing-card .card-gallery-btn,
+.new-arrivals-section .new-arrival-listing-card .card-gallery-dots,
+.new-arrivals-section .new-arrival-listing-card .card-explore-pill,
+.new-arrivals-section .new-arrival-listing-card .image-shade,
+.newest-listings-page .new-arrival-listing-card .card-gallery-btn,
+.newest-listings-page .new-arrival-listing-card .card-gallery-dots,
+.newest-listings-page .new-arrival-listing-card .card-explore-pill,
+.newest-listings-page .new-arrival-listing-card .image-shade {
+  display: none;
+}
+.new-arrivals-empty {
+  margin: 1.15rem 0 0;
+  color: #77706d;
+  font-size: 0.82rem;
+}
+.newest-listings-page {
+  padding-top: 0.65rem;
+}
+.newest-listings-heading {
+  margin: 0.65rem 0 1rem;
+  padding: 1rem 0 1.15rem;
+  border-bottom: 1px solid #eee5e0;
+}
+.newest-listings-page .empty-state {
+  margin-top: 1.5rem;
+}
+html.dark-mode .new-arrivals-section {
+  border-color: #3d3434;
+  background: #211d1d;
+}
+html.dark-mode .new-arrivals-heading h2,
+html.dark-mode .newest-listings-heading h1 {
+  color: #f4efed;
+}
+html.dark-mode .new-arrivals-heading p,
+html.dark-mode .newest-listings-heading p,
+html.dark-mode .new-arrivals-empty {
+  color: #aaa09d;
+}
+html.dark-mode .new-arrival-badge {
+  border-color: #692e36;
+  color: #ff9daf;
+  background: #361d21;
+}
+html.dark-mode .new-arrivals-section .new-arrival-listing-card,
+html.dark-mode .newest-listings-page .new-arrival-listing-card {
+  border-color: #433938 !important;
+  background: #292323 !important;
+}
+html.dark-mode .new-arrivals-section .new-arrival-listing-card .new-arrival-badge,
+html.dark-mode .newest-listings-page .new-arrival-listing-card .new-arrival-badge {
+  color: #fff;
+  background: #d93650;
+}
+html.dark-mode .new-arrivals-section .new-arrivals-see-all {
+  border-color: #4a3d3a;
+  color: #f4efed;
+  background: #292323;
+}
+html.dark-mode .newest-listings-heading {
+  border-bottom-color: #3d3434;
+}
+@media (max-width: 576px) {
+  .new-arrivals-section {
+    margin: 1.3rem 0 1.6rem;
+    padding: 0.9rem 0.75rem 1rem;
+    border-radius: 0.95rem;
+  }
+  .new-arrivals-heading,
+  .newest-listings-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.7rem;
+  }
+  .new-arrivals-heading h2,
+  .newest-listings-heading h1 {
+    font-size: 1.22rem;
+  }
+  .newest-listings-heading p {
+    font-size: 0.72rem;
+  }
+  .new-arrivals-see-all,
+  .newest-back-link {
+    min-height: 2.45rem;
+    font-size: 0.74rem;
+  }
+  .new-arrivals-section .new-arrival-listing-card .listing-image-wrap,
+  .newest-listings-page .new-arrival-listing-card .listing-image-wrap {
+    aspect-ratio: 1.25 / 1;
+  }
+  .new-arrivals-section .new-arrival-listing-card .card-body,
+  .newest-listings-page .new-arrival-listing-card .card-body {
+    padding: 0.65rem 0.62rem 0.72rem !important;
+  }
+  .new-arrivals-section .new-arrival-listing-card .listing-title-row h3,
+  .newest-listings-page .new-arrival-listing-card .listing-title-row h3 {
+    font-size: 0.88rem;
+  }
+  .new-arrivals-section .new-arrival-listing-card .listing-location,
+  .newest-listings-page .new-arrival-listing-card .listing-location {
+    font-size: 0.73rem;
+  }
+  .new-arrivals-section .new-arrival-listing-card .listing-price,
+  .new-arrivals-section .new-arrival-listing-card .listing-price strong,
+  .newest-listings-page .new-arrival-listing-card .listing-price,
+  .newest-listings-page .new-arrival-listing-card .listing-price strong {
+    font-size: 0.79rem;
+  }
 }
 
 /* Consistent Plus Jakarta Sans typography across every page and component */
