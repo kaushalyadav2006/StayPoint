@@ -105,23 +105,21 @@ module.exports.signUp = async (req, res, next) => {
       role: allowedRoles.includes(role) ? role : "guest",
     });
     const registeredUser = await User.register(newUser, password);
-    const welcomeEmailDelivery = await mailerService.sendWelcomeEmail({
-      to: registeredUser.email,
-      username: registeredUser.username,
-    });
     req.login(registeredUser, (err) => {
       if (err) {
         return next(err);
       }
       req.session.accountMode = isHostUser(registeredUser) ? "host" : "guest";
       req.flash("success", `Welcome to StayPoint, ${registeredUser.username}!`);
-      if (!welcomeEmailDelivery.sent) {
-        req.flash(
-          "error",
-          "Your account was created, but the welcome email could not be sent. Please check the email service configuration.",
-        );
-      }
       res.redirect("/listings");
+      void mailerService
+        .sendWelcomeEmail({
+          to: registeredUser.email,
+          username: registeredUser.username,
+        })
+        .catch((err) => {
+          console.error("Failed to send signup welcome email:", err);
+        });
     });
   } catch (err) {
     const isDuplicateKey = err?.code === 11000;

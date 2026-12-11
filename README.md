@@ -90,6 +90,7 @@ EMAIL_FROM="StayPoint Bookings <your_email@gmail.com>"
 ```
 
 Booking, password-reset, and signup welcome emails are not delivered until valid SMTP credentials are configured. For Gmail, use a Google App Password; never commit real credentials.
+Signup does not wait for the welcome email to send, so SMTP delays will not block account creation or the redirect.
 
 3. Run verification tests & start the server:
 

@@ -526,23 +526,33 @@ async function run() {
     };
     mailerService.sendWelcomeEmail = async (payload) => {
       signupWelcomePayload = payload;
-      return { sent: true };
+      return new Promise(() => {});
     };
-    await userController.signUp(
-      {
-        body: {
-          username: "phone-optional",
-          email: "phone-optional@example.com",
-          password: "Secure1!Password",
-          role: "guest",
-        },
-        flash: () => {},
-        session: {},
-        login: (_user, callback) => callback(null),
-      },
-      { redirect: (url) => { signupSuccessRedirect = url; } },
-      (err) => { throw err; },
-    );
+    let signupTimeout;
+    const signupResult = await Promise.race([
+      userController
+        .signUp(
+          {
+            body: {
+              username: "phone-optional",
+              email: "phone-optional@example.com",
+              password: "Secure1!Password",
+              role: "guest",
+            },
+            flash: () => {},
+            session: {},
+            login: (_user, callback) => callback(null),
+          },
+          { redirect: (url) => { signupSuccessRedirect = url; } },
+          (err) => { throw err; },
+        )
+        .then(() => "completed"),
+      new Promise((resolve) => {
+        signupTimeout = setTimeout(() => resolve("timeout"), 1000);
+      }),
+    ]);
+    clearTimeout(signupTimeout);
+    assert.strictEqual(signupResult, "completed");
   } finally {
     User.findOne = originalSignupFindOne;
     User.register = originalRegister;
