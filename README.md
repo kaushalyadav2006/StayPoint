@@ -12,7 +12,7 @@ StayPoint is a full-stack travel stay & booking web application built with Node.
 - **Passport Local** (`passport-local-mongoose`) authentication & email-verified password resets
 - **Razorpay** (`razorpay` SDK) Standard Checkout + webhook reconciliation
 - **PDFKit** (`pdfkit`) for payment & cancellation refund receipts
-- **Nodemailer** (`nodemailer`) for booking, host alert, and status emails
+- **Email delivery** through the Resend HTTPS API in local and deployed environments
 - **Cloudinary** + **Multer** for image uploads
 - **Mapbox SDK** for geocoding & location maps
 - **Security**: `helmet` CSP headers, `express-rate-limit` on auth & payment routes, constant-time HMAC verification, and **Joi** validation
@@ -51,7 +51,7 @@ StayPoint is a full-stack travel stay & booking web application built with Node.
 - **Node.js** `22.22.2+`
 - **MongoDB** URI (Atlas recommended)
 - **Cloudinary** credentials, **Mapbox** token, and **Razorpay** Test API keys
-- *(Optional)* **SMTP** credentials (e.g., Gmail App Password) for real inbox email delivery
+- **Resend** API key and a verified sender domain for real inbox email delivery
 
 ### Setup
 
@@ -81,16 +81,13 @@ RAZORPAY_KEY_ID="rzp_test_..."
 RAZORPAY_KEY_SECRET="your_razorpay_key_secret"
 RAZORPAY_WEBHOOK_SECRET="your_razorpay_webhook_secret"
 
-# Email / SMTP (required to deliver booking, password-reset, and signup welcome emails)
-SMTP_HOST="smtp.gmail.com"
-SMTP_PORT=587
-SMTP_USER="your_email@gmail.com"
-SMTP_PASS="your_16_char_app_password"
-EMAIL_FROM="StayPoint Bookings <your_email@gmail.com>"
+# Email delivery through Resend HTTPS API (used locally and on Render)
+RESEND_API_KEY="re_your_resend_api_key"
+EMAIL_FROM="StayPoint <bookings@your-verified-domain.com>"
 ```
 
-Booking, password-reset, and signup welcome emails are not delivered until valid SMTP credentials are configured. For Gmail, use a Google App Password; never commit real credentials.
-Signup does not wait for the welcome email to send, so SMTP delays will not block account creation or the redirect.
+All application email uses the Resend HTTPS API in local and deployed environments. Configure `RESEND_API_KEY` and `EMAIL_FROM` with a sender address on a domain verified in Resend. SMTP settings are not used. Never commit real credentials.
+Signup does not wait for the welcome email to send, so email service delays will not block account creation or the redirect.
 
 3. Run verification tests & start the server:
 
@@ -126,7 +123,7 @@ npm start
 
 - **Build command**: `npm install`
 - **Start command**: `npm start` (`node app.js`)
-- **Environment variables**: Add `MONGO_URI` (or `ATLASDB_URL`), `SECRET`, `CLOUD_NAME`, `CLOUD_API_KEY`, `CLOUD_API_SECRET`, `MAP_TOKEN`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and `SMTP_*` / `EMAIL_FROM` in the Render dashboard.
+- **Environment variables**: Add `MONGO_URI` (or `ATLASDB_URL`), `SECRET`, `CLOUD_NAME`, `CLOUD_API_KEY`, `CLOUD_API_SECRET`, `MAP_TOKEN`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RESEND_API_KEY`, and `EMAIL_FROM` in the Render dashboard.
 
 ## License
 

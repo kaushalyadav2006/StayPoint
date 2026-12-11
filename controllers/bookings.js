@@ -338,6 +338,7 @@ module.exports.getUserActiveBookingForListing = getUserActiveBookingForListing;
 module.exports.canGuestCancelBooking = canGuestCancelBooking;
 module.exports.canHostDeclineBooking = canHostDeclineBooking;
 module.exports.processPaidBookingRefund = processPaidBookingRefund;
+module.exports.notifyPaidBookingOutcome = notifyPaidBookingOutcome;
 
 module.exports.renderHostBookings = async (req, res) => {
   const listings = await Listing.find({ owner: req.user._id })
@@ -579,13 +580,14 @@ async function finalizePaidBooking(booking) {
 }
 
 async function notifyPaidBookingOutcome(booking, outcome) {
-  if (!outcome.notify || outcome.processing) return null;
+  if (outcome.processing) return null;
   if (outcome.confirmed) {
     return Promise.all([
       mailerService.sendBookingConfirmationEmail(booking._id),
       mailerService.sendHostNewBookingEmail(booking._id),
     ]);
   }
+  if (!outcome.notify) return null;
   return mailerService.sendBookingStatusUpdateEmail(booking._id, {
     eventType: "cancelled",
   });
@@ -975,6 +977,15 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
         bookingId: String(booking._id),
         receiptUrl: `/bookings/${booking._id}/receipt`,
         redirectUrl: `/bookings/${booking._id}`,
+      });
+    }
+    if (
+      existingPaidBooking.paymentStatus === "paid" &&
+      existingPaidBooking.status === "confirmed"
+    ) {
+      await notifyPaidBookingOutcome(existingPaidBooking, {
+        confirmed: true,
+        notify: false,
       });
     }
     return res.json({
@@ -1378,6 +1389,12 @@ module.exports.verifyBookingPayment = async (req, res) => {
           receiptUrl: `/bookings/${booking._id}/receipt`,
         });
       }
+      if (booking.status === "confirmed") {
+        await notifyPaidBookingOutcome(booking, {
+          confirmed: true,
+          notify: false,
+        });
+      }
       return res.json({
         ok: true,
         alreadyPaid: true,
@@ -1641,6 +1658,8 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
         );
       } else if (booking.paymentStatus === "paid" && booking.status === "pending") {
         paidBooking = booking;
+      } else if (booking.paymentStatus === "paid" && booking.status === "confirmed") {
+        paidBooking = booking;
       }
 
       if (paidBooking) {
@@ -1672,8 +1691,19 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
       mongoose.isValidObjectId(notes.listingId) &&
       mongoose.isValidObjectId(notes.guestId)
     ) {
-      const existingPayment = await Booking.findOne({ razorpayPaymentId: paymentId }).select("_id");
+      const existingPayment = await Booking.findOne({
+        razorpayPaymentId: paymentId,
+      }).select("_id status paymentStatus");
       if (existingPayment) {
+        if (
+          existingPayment.paymentStatus === "paid" &&
+          existingPayment.status === "confirmed"
+        ) {
+          await notifyPaidBookingOutcome(existingPayment, {
+            confirmed: true,
+            notify: false,
+          });
+        }
         return res.json({ ok: true, alreadyReconciled: true, event: eventName });
       }
       const [guestUser, check] = await Promise.all([

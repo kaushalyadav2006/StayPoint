@@ -281,27 +281,21 @@ async function run() {
   });
   assert.strictEqual(refundPdf.toString("ascii", 0, 5), "%PDF-");
 
-  const mailCredentialKeys = [
-    "SMTP_USER",
-    "SMTP_PASS",
-    "EMAIL_USER",
-    "EMAIL_PASS",
-  ];
-  const savedMailCredentials = Object.fromEntries(
-    mailCredentialKeys.map((key) => [key, process.env[key]]),
-  );
-  for (const key of mailCredentialKeys) delete process.env[key];
+  const savedResendApiKey = process.env.RESEND_API_KEY;
+  delete process.env.RESEND_API_KEY;
   try {
-    assert.strictEqual(mailerService.isSmtpConfigured(), false);
     await assert.rejects(
-      mailerService.getMailTransporter(),
-      /SMTP credentials are not configured/,
+      mailerService.deliverMail({
+        to: "traveler@example.com",
+        subject: "StayPoint test",
+        text: "Test",
+        html: "<p>Test</p>",
+      }),
+      /RESEND_API_KEY is not configured/,
     );
   } finally {
-    for (const [key, value] of Object.entries(savedMailCredentials)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
+    if (savedResendApiKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = savedResendApiKey;
   }
 
   // 5. Email builder checks
@@ -350,6 +344,41 @@ async function run() {
   });
   assert(confirmedGuestMail.text.includes("booking is confirmed"));
 
+  const originalGuestConfirmationEmail =
+    mailerService.sendBookingConfirmationEmail;
+  const originalHostBookingEmail = mailerService.sendHostNewBookingEmail;
+  const sentBookingEmails = [];
+  mailerService.sendBookingConfirmationEmail = async (bookingId) => {
+    sentBookingEmails.push(["guest", bookingId]);
+    return { sent: true };
+  };
+  mailerService.sendHostNewBookingEmail = async (bookingId) => {
+    sentBookingEmails.push(["host", bookingId]);
+    return { sent: true };
+  };
+  try {
+    const retryEmails = await bookingController.notifyPaidBookingOutcome(
+      { _id: sampleBooking._id },
+      { confirmed: true, notify: false },
+    );
+    assert.strictEqual(retryEmails.length, 2);
+    assert.deepStrictEqual(
+      sentBookingEmails.map(([recipient]) => recipient),
+      ["guest", "host"],
+    );
+    sentBookingEmails.length = 0;
+    const skippedEmails = await bookingController.notifyPaidBookingOutcome(
+      { _id: sampleBooking._id },
+      { confirmed: false, notify: false },
+    );
+    assert.strictEqual(skippedEmails, null);
+    assert.strictEqual(sentBookingEmails.length, 0);
+  } finally {
+    mailerService.sendBookingConfirmationEmail =
+      originalGuestConfirmationEmail;
+    mailerService.sendHostNewBookingEmail = originalHostBookingEmail;
+  }
+
   const welcomeMail = mailerService.buildWelcomeEmailContent({
     username: "<traveler>",
   });
@@ -359,20 +388,99 @@ async function run() {
   assert(welcomeMail.html.includes("Hi &lt;traveler&gt;"));
   assert(welcomeMail.html.includes('href="https://staypoint-1-5gs8.onrender.com/listings"'));
   assert(!welcomeMail.html.includes("Hi <traveler>"));
-  let sentWelcomeMail;
-  const welcomeDelivery = await mailerService.sendWelcomeEmail({
-    to: "traveler@example.com",
-    username: "traveler",
-    customTransporter: {
-      sendMail: async (message) => {
-        sentWelcomeMail = message;
-        return { messageId: "welcome-mail-test" };
-      },
-    },
-  });
-  assert.strictEqual(welcomeDelivery.sent, true);
-  assert.strictEqual(sentWelcomeMail.to, "traveler@example.com");
-  assert(sentWelcomeMail.text.includes("Welcome to StayPoint"));
+  const resendConfigKeys = ["RESEND_API_KEY", "EMAIL_FROM"];
+  const savedResendConfig = Object.fromEntries(
+    resendConfigKeys.map((key) => [key, process.env[key]]),
+  );
+  const originalFetch = global.fetch;
+  let resendRequest;
+  let resendCallCount = 0;
+  process.env.RESEND_API_KEY = "re_test_key";
+  process.env.EMAIL_FROM = "StayPoint <no-reply@example.com>";
+  global.fetch = async (url, options) => {
+    resendCallCount += 1;
+    resendRequest = { url, options };
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ id: "resend-message-test" }),
+    };
+  };
+  try {
+    const resendDelivery = await mailerService.deliverMail({
+      to: "traveler@example.com",
+      subject: "StayPoint test",
+      text: "Your booking is confirmed.",
+      html: "<p>Your booking is confirmed.</p>",
+      attachments: [
+        {
+          filename: "receipt.pdf",
+          content: Buffer.from("test receipt"),
+        },
+      ],
+    });
+    assert.strictEqual(resendDelivery.sent, true);
+    assert.strictEqual(resendDelivery.messageId, "resend-message-test");
+    assert.strictEqual(resendRequest.url, "https://api.resend.com/emails");
+    assert.strictEqual(
+      resendRequest.options.headers.Authorization,
+      "Bearer re_test_key",
+    );
+    const resendPayload = JSON.parse(resendRequest.options.body);
+    assert.strictEqual(resendPayload.from, "StayPoint <no-reply@example.com>");
+    assert.strictEqual(resendPayload.to, "traveler@example.com");
+    assert.strictEqual(
+      resendPayload.attachments[0].content,
+      Buffer.from("test receipt").toString("base64"),
+    );
+
+    const welcomeDelivery = await mailerService.sendWelcomeEmail({
+      to: "traveler@example.com",
+      username: "traveler",
+    });
+    assert.strictEqual(welcomeDelivery.sent, true);
+    const sentWelcomeMail = JSON.parse(resendRequest.options.body);
+    assert.strictEqual(sentWelcomeMail.to, "traveler@example.com");
+    assert(sentWelcomeMail.text.includes("Welcome to StayPoint"));
+
+    const recoveryDelivery = await mailerService.sendRecoveryOtpEmail({
+      to: "traveler@example.com",
+      username: "traveler",
+      code: "482193",
+    });
+    assert.strictEqual(recoveryDelivery.sent, true);
+    const sentRecoveryMail = JSON.parse(resendRequest.options.body);
+    assert.strictEqual(sentRecoveryMail.to, "traveler@example.com");
+    assert(sentRecoveryMail.text.includes("482193"));
+    const requestCountBeforeInvalidOtp = resendCallCount;
+    const invalidRecoveryDelivery = await mailerService.sendRecoveryOtpEmail({
+      to: "traveler@example.com",
+      code: "not-an-otp",
+    });
+    assert.strictEqual(invalidRecoveryDelivery.sent, false);
+    assert.strictEqual(resendCallCount, requestCountBeforeInvalidOtp);
+
+    global.fetch = async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({ message: "The sender is not verified." }),
+    });
+    await assert.rejects(
+      mailerService.deliverMail({
+        to: "traveler@example.com",
+        subject: "StayPoint test",
+        text: "Test",
+        html: "<p>Test</p>",
+      }),
+      /Resend email API request failed \(403\): The sender is not verified\./,
+    );
+  } finally {
+    global.fetch = originalFetch;
+    for (const [key, value] of Object.entries(savedResendConfig)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 
   const recoveryOtpMail = mailerService.buildRecoveryOtpEmailContent({
     username: "<traveler>",
@@ -383,27 +491,6 @@ async function run() {
   assert(recoveryOtpMail.text.includes("expires in 10 minutes"));
   assert(recoveryOtpMail.html.includes("&lt;traveler&gt;"));
   assert(!recoveryOtpMail.html.includes("<traveler>"));
-  let sentRecoveryMail;
-  const recoveryDelivery = await mailerService.sendRecoveryOtpEmail({
-    to: "traveler@example.com",
-    username: "traveler",
-    code: "482193",
-    customTransporter: {
-      sendMail: async (message) => {
-        sentRecoveryMail = message;
-        return { messageId: "recovery-otp-test" };
-      },
-    },
-  });
-  assert.strictEqual(recoveryDelivery.sent, true);
-  assert.strictEqual(sentRecoveryMail.to, "traveler@example.com");
-  assert(sentRecoveryMail.text.includes("482193"));
-  const invalidRecoveryDelivery = await mailerService.sendRecoveryOtpEmail({
-    to: "traveler@example.com",
-    code: "not-an-otp",
-    customTransporter: { sendMail: async () => assert.fail("Invalid OTP was sent") },
-  });
-  assert.strictEqual(invalidRecoveryDelivery.sent, false);
 
   // 6. Core route registration checks
   const userRoutes = userRouter.stack

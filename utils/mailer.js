@@ -1,4 +1,3 @@
-const nodemailer = require("nodemailer");
 const Booking = require("../models/booking.js");
 const {
   computeBookingBreakdown,
@@ -8,60 +7,6 @@ const {
 } = require("./bookingPricing.js");
 const { generatePaymentReceiptPdf } = require("./receiptPdf.js");
 const getListingMapUrl = require("./listingMapUrl.js");
-
-let cachedTransporter = null;
-const SMTP_TIMEOUTS = {
-  connectionTimeout: 15_000,
-  greetingTimeout: 15_000,
-  socketTimeout: 30_000,
-};
-
-function getSmtpConfig() {
-  const smtpHost = String(process.env.SMTP_HOST || "").trim();
-  const smtpPort = Number(process.env.SMTP_PORT || 587);
-  const smtpUser = String(
-    process.env.SMTP_USER || process.env.EMAIL_USER || "",
-  ).trim();
-  const smtpPass = String(
-    process.env.SMTP_PASS || process.env.EMAIL_PASS || "",
-  ).trim();
-  return { smtpHost, smtpPort, smtpUser, smtpPass };
-}
-
-function isSmtpConfigured() {
-  const { smtpUser, smtpPass } = getSmtpConfig();
-  return Boolean(smtpUser && smtpPass);
-}
-
-async function getMailTransporter() {
-  if (cachedTransporter) return cachedTransporter;
-
-  const { smtpHost, smtpPort, smtpUser, smtpPass } = getSmtpConfig();
-
-  if (!smtpUser || !smtpPass) {
-    throw new Error(
-      "SMTP credentials are not configured. Set SMTP_USER and SMTP_PASS to enable email delivery.",
-    );
-  }
-
-  if (smtpHost && smtpUser && smtpPass) {
-    cachedTransporter = nodemailer.createTransport({
-      host: smtpHost,
-      port: smtpPort,
-      secure: smtpPort === 465,
-      auth: { user: smtpUser, pass: smtpPass },
-      ...SMTP_TIMEOUTS,
-    });
-    return cachedTransporter;
-  }
-
-  cachedTransporter = nodemailer.createTransport({
-    service: process.env.EMAIL_SERVICE || "gmail",
-    auth: { user: smtpUser, pass: smtpPass },
-    ...SMTP_TIMEOUTS,
-  });
-  return cachedTransporter;
-}
 
 function escapeHtml(value) {
   return String(value || "")
@@ -122,30 +67,53 @@ function renderEmailLayout({
 }
 
 async function deliverMail({
-  customTransporter = null,
   to,
   subject,
   text,
   html,
   attachments = [],
 }) {
-  const transporter = customTransporter || (await getMailTransporter());
-  const fromAddress =
-    process.env.EMAIL_FROM ||
-    process.env.SMTP_USER ||
-    process.env.EMAIL_USER ||
-    "StayPoint Bookings <no-reply@staypoint.local>";
+  const apiKey = String(process.env.RESEND_API_KEY || "").trim();
+  if (!apiKey) {
+    throw new Error("RESEND_API_KEY is not configured.");
+  }
+  const fromAddress = String(process.env.EMAIL_FROM || "").trim();
+  if (!fromAddress) {
+    throw new Error("EMAIL_FROM must be set to a verified Resend sender address.");
+  }
 
-  const info = await transporter.sendMail({
-    from: fromAddress,
-    to,
-    subject,
-    text,
-    html,
-    attachments,
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: fromAddress,
+      to,
+      subject,
+      text,
+      html,
+      attachments: attachments.map(({ filename, content }) => ({
+        filename,
+        content: Buffer.isBuffer(content)
+          ? content.toString("base64")
+          : Buffer.from(content).toString("base64"),
+      })),
+    }),
   });
-
-  return { sent: true, to, messageId: info.messageId };
+  const responseBody = await response.json();
+  if (!response.ok) {
+    const errorMessage =
+      responseBody?.message || responseBody?.name || "Unknown Resend error";
+    throw new Error(
+      `Resend email API request failed (${response.status}): ${errorMessage}`,
+    );
+  }
+  if (!responseBody?.id) {
+    throw new Error("Resend email API response did not include a message ID.");
+  }
+  return { sent: true, to, messageId: responseBody.id };
 }
 
 function buildBookingConfirmationEmailContent(booking) {
@@ -427,7 +395,7 @@ function buildBookingStatusUpdateEmailContent(booking, eventType) {
   return { subject, text: textLines.join("\n"), html, bookingRef, isRefunded };
 }
 
-async function sendBookingConfirmationEmail(bookingIdOrDoc, { customTransporter = null } = {}) {
+async function sendBookingConfirmationEmail(bookingIdOrDoc) {
   const bookingId = bookingIdOrDoc?._id || bookingIdOrDoc;
   if (!bookingId) return { sent: false, reason: "missing-booking-id" };
 
@@ -469,7 +437,6 @@ async function sendBookingConfirmationEmail(bookingIdOrDoc, { customTransporter 
     const pdfBuffer = await generatePaymentReceiptPdf(claimedBooking);
 
     return await deliverMail({
-      customTransporter,
       to: recipient,
       subject,
       text,
@@ -493,7 +460,7 @@ async function sendBookingConfirmationEmail(bookingIdOrDoc, { customTransporter 
   }
 }
 
-async function sendHostNewBookingEmail(bookingIdOrDoc, { customTransporter = null } = {}) {
+async function sendHostNewBookingEmail(bookingIdOrDoc) {
   const bookingId = bookingIdOrDoc?._id || bookingIdOrDoc;
   if (!bookingId) return { sent: false, reason: "missing-booking-id" };
 
@@ -538,7 +505,6 @@ async function sendHostNewBookingEmail(bookingIdOrDoc, { customTransporter = nul
     const { subject, text, html } =
       buildHostNewBookingEmailContent(claimedBooking);
     return await deliverMail({
-      customTransporter,
       to: hostRecipient,
       subject,
       text,
@@ -556,7 +522,7 @@ async function sendHostNewBookingEmail(bookingIdOrDoc, { customTransporter = nul
 
 async function sendBookingStatusUpdateEmail(
   bookingIdOrDoc,
-  { eventType, listingFallback = null, customTransporter = null } = {},
+  { eventType, listingFallback = null } = {},
 ) {
   const bookingId = bookingIdOrDoc?._id || bookingIdOrDoc;
   let booking = null;
@@ -597,7 +563,6 @@ async function sendBookingStatusUpdateEmail(
     }
 
     return await deliverMail({
-      customTransporter,
       to: recipient,
       subject,
       text,
@@ -614,7 +579,6 @@ async function sendPasswordResetEmail({
   to,
   username,
   resetUrl,
-  customTransporter = null,
 } = {}) {
   const recipient = String(to || "").trim();
   if (!recipient || !resetUrl) {
@@ -647,7 +611,6 @@ async function sendPasswordResetEmail({
 
   try {
     return await deliverMail({
-      customTransporter,
       to: recipient,
       subject,
       text,
@@ -689,7 +652,6 @@ function buildWelcomeEmailContent({ username } = {}) {
 async function sendWelcomeEmail({
   to,
   username,
-  customTransporter = null,
 } = {}) {
   const recipient = String(to || "").trim();
   if (!recipient) return { sent: false, reason: "missing-recipient" };
@@ -697,7 +659,6 @@ async function sendWelcomeEmail({
   const { subject, text, html } = buildWelcomeEmailContent({ username });
   try {
     return await deliverMail({
-      customTransporter,
       to: recipient,
       subject,
       text,
@@ -737,7 +698,6 @@ async function sendRecoveryOtpEmail({
   to,
   username,
   code,
-  customTransporter = null,
 } = {}) {
   const recipient = String(to || "").trim();
   const cleanCode = String(code || "").trim();
@@ -751,7 +711,6 @@ async function sendRecoveryOtpEmail({
   });
   try {
     return await deliverMail({
-      customTransporter,
       to: recipient,
       subject,
       text,
@@ -764,8 +723,7 @@ async function sendRecoveryOtpEmail({
 }
 
 module.exports = {
-  isSmtpConfigured,
-  getMailTransporter,
+  deliverMail,
   buildBookingConfirmationEmailContent,
   buildHostNewBookingEmailContent,
   buildBookingStatusUpdateEmailContent,
