@@ -392,6 +392,60 @@ async function run() {
   assert(userRoutes.includes("POST /forgot/verify-otp"));
   assert(!userRoutes.includes("POST /forgot/password"));
 
+  const invalidSignupPasswords = ["Ab1!xyz", "abcdefgh!", "Abcdefg1", "Ab1! xyz9"];
+  for (const password of invalidSignupPasswords) {
+    let signupError;
+    let signupRedirect;
+    await userController.signUp(
+      {
+        body: {
+          username: "traveler",
+          email: "traveler@example.com",
+          password,
+        },
+        flash: (type, message) => {
+          if (type === "error") signupError = message;
+        },
+      },
+      { redirect: (url) => { signupRedirect = url; } },
+      (err) => { throw err; },
+    );
+    assert.strictEqual(signupRedirect, "/signup");
+    assert.match(signupError, /at least 8 characters/);
+  }
+
+  const originalSignupFindOne = User.findOne;
+  const originalRegister = User.register;
+  let createdSignupUser;
+  let signupSuccessRedirect;
+  try {
+    User.findOne = async () => null;
+    User.register = async (user) => {
+      createdSignupUser = user;
+      return user;
+    };
+    await userController.signUp(
+      {
+        body: {
+          username: "phone-optional",
+          email: "phone-optional@example.com",
+          password: "Secure1!Password",
+          role: "guest",
+        },
+        flash: () => {},
+        session: {},
+        login: (_user, callback) => callback(null),
+      },
+      { redirect: (url) => { signupSuccessRedirect = url; } },
+      (err) => { throw err; },
+    );
+  } finally {
+    User.findOne = originalSignupFindOne;
+    User.register = originalRegister;
+  }
+  assert.strictEqual(signupSuccessRedirect, "/listings");
+  assert.strictEqual(createdSignupUser.phone, undefined);
+
   const originalFindOne = User.findOne;
   let profileUpdateQuery;
   const profileUser = {
@@ -448,6 +502,7 @@ async function run() {
     "views/users/host-bookings.ejs",
     "views/users/my-listings.ejs",
     "views/users/profile.ejs",
+    "views/users/signup.ejs",
     "views/users/forgot.ejs",
   ];
   for (const rel of viewsToCheck) {
@@ -473,6 +528,17 @@ async function run() {
   assert(otpRecoveryHtml.includes("/forgot/verify-otp"));
   assert(otpRecoveryHtml.includes("t*******@example.com"));
   assert(otpRecoveryHtml.includes("Verify &amp; reset password"));
+
+  const signupTemplate = ejs.compile(
+    fs.readFileSync(path.join(__dirname, "..", "views/users/signup.ejs"), "utf8"),
+  );
+  const signupHtml = signupTemplate({ layout: () => "" });
+  assert(!signupHtml.includes('name="phone"'));
+  assert(signupHtml.includes('minlength="8"'));
+  assert(signupHtml.includes("(?=.*[A-Za-z])(?=.*[0-9])"));
+  assert(signupHtml.includes("special character."));
+  assert(signupHtml.includes("<strong>GUEST</strong>"));
+  assert(signupHtml.includes("<strong>HOST</strong>"));
 
   console.log("ALL SMOKE TESTS PASSED");
 }

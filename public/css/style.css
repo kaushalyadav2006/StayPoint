@@ -1678,6 +1678,9 @@ html.dark-mode .auth-recovered-box p {
     border-radius: 1.15rem;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
   }
+  .signup-shell {
+    max-width: 560px;
+  }
   .auth-story,
   .auth-card-heading .section-kicker,
   .auth-privacy {
@@ -4657,6 +4660,9 @@ html.dark-mode .role-choice legend {
 }
 .signup-shell .auth-field {
   min-width: 0;
+}
+.signup-shell .auth-field:nth-of-type(3) {
+  grid-column: 1 / -1;
 }
 .signup-shell .auth-field label {
   margin-bottom: 0.3rem;

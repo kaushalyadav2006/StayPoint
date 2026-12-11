@@ -11,6 +11,9 @@ const { canSwitchAccountMode } = require("../utils/accountMode.js");
 const { canGuestCancelBooking } = require("./bookings.js");
 const mailerService = require("../utils/mailer.js");
 
+const SIGNUP_PASSWORD_REGEX =
+  /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9\s])\S{8,}$/;
+
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -49,7 +52,8 @@ module.exports.signUp = async (req, res, next) => {
     const { username, email, phone, password, role } = req.body;
     const cleanUsername = String(username || "").trim();
     const cleanEmail = String(email || "").trim().toLowerCase();
-    const cleanPhone = User.normalizePhoneDigits(phone);
+    const rawPhone = String(phone || "").trim();
+    const cleanPhone = rawPhone ? User.normalizePhoneDigits(rawPhone) : "";
 
     if (!cleanUsername) {
       req.flash("error", "Please choose a username.");
@@ -64,8 +68,16 @@ module.exports.signUp = async (req, res, next) => {
       return res.redirect("/signup");
     }
 
-    if (!PHONE_10_DIGIT_REGEX.test(cleanPhone)) {
+    if (rawPhone && !PHONE_10_DIGIT_REGEX.test(cleanPhone)) {
       req.flash("error", "Please enter a valid 10-digit mobile number.");
+      return res.redirect("/signup");
+    }
+
+    if (!SIGNUP_PASSWORD_REGEX.test(String(password || ""))) {
+      req.flash(
+        "error",
+        "Password must be at least 8 characters and include a letter, a number, and a special character.",
+      );
       return res.redirect("/signup");
     }
 
@@ -77,16 +89,18 @@ module.exports.signUp = async (req, res, next) => {
       return res.redirect("/signup");
     }
 
-    const existingPhoneUser = await User.findOne({ phone: cleanPhone });
-    if (existingPhoneUser) {
-      req.flash("error", "Phone number already registered. Please log in.");
-      return res.redirect("/signup");
+    if (cleanPhone) {
+      const existingPhoneUser = await User.findOne({ phone: cleanPhone });
+      if (existingPhoneUser) {
+        req.flash("error", "Phone number already registered. Please log in.");
+        return res.redirect("/signup");
+      }
     }
 
     const allowedRoles = ["guest", "host"];
     const newUser = new User({
       email: cleanEmail,
-      phone: cleanPhone,
+      ...(cleanPhone ? { phone: cleanPhone } : {}),
       username: cleanUsername,
       role: allowedRoles.includes(role) ? role : "guest",
     });
@@ -946,7 +960,7 @@ const LEGAL_PAGES = {
           "When you create an account, list a stay, leave a review, or request a booking on StayPoint, we store only the information needed to run the platform safely.",
         ],
         bullets: [
-          "Account details: username, email address, 10-digit mobile number, optional profile bio, and profile photo.",
+          "Account details: username, email address, optional 10-digit mobile number, profile bio, and profile photo.",
           "Booking details: guest name, contact email, phone number, selected dates, guest count, and stay totals.",
           "Listing & review content: property descriptions, locations, uploaded photos, nightly rates, and guest reviews.",
         ],
