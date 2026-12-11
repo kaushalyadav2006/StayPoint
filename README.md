@@ -19,7 +19,7 @@ StayPoint is a full-stack travel stay & booking web application built with Node.
 
 ## Key Features
 
-- **Auth & Profile**: Sign up with username, email & 10-digit phone; log in with any of the three; email-verified password reset; role toggle (`Become a Host`); wishlist; My Trips; My Listings; Profile & Preferences.
+- **Auth & Profile**: Sign up with username, log in with any of the two; email-verified password reset; role toggle (`Become a Host`); wishlist; My Trips; My Listings; Profile & Preferences.
 - **Listings & Reviews**: Browse/filter/sort stays, multi-room capacity tracking, interactive Mapbox pinpicker, Cloudinary multi-photo upload & reordering, guest reviews.
 - **Pay-First Booking & Razorpay Checkout**:
   - Calculates stay subtotal + **18% GST** (`totalAmount`).
