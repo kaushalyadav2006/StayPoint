@@ -326,7 +326,7 @@
 
         <div class="card-body">
           <div class="listing-title-row">
-            <h3><a href="/listings/<%= listing._id %>" class="listing-card-link"><%= listing.title %></a></h3>
+            <h3><a href="/listings/<%= listing.slug || listing._id %>" class="listing-card-link"><%= listing.title %></a></h3>
             <span class="listing-rating">
               <i class="fa-solid fa-star" aria-hidden="true"></i>
               <%= avgRating ? `${avgRating} (${ratingValues.length})` : 'New' %>

@@ -161,10 +161,25 @@ function formatMapboxSuggestion(feature) {
 }
 
 function isValidListingIdOrRedirect(id, req, res) {
-  if (mongoose.isValidObjectId(id)) return true;
+  if (typeof id === "string" && /^[a-z0-9-]{1,100}$/i.test(id)) return true;
   req.flash("error", "Invalid listing link.");
   res.redirect("/listings");
   return false;
+}
+
+async function findListingByIdentifier(identifier) {
+  const listingBySlug = await Listing.findOne({ slug: identifier });
+  if (listingBySlug) return listingBySlug;
+  if (mongoose.isValidObjectId(identifier)) return Listing.findById(identifier);
+  return null;
+}
+
+async function ensureListingSlugs(listings) {
+  await Promise.all(
+    listings
+      .filter((listing) => !listing.slug)
+      .map((listing) => listing.save()),
+  );
 }
 
 module.exports.getLocationSuggestions = async (req, res) => {
@@ -295,6 +310,7 @@ module.exports.renderWishlist = async (req, res) => {
   const allListings = await Listing.find({})
     .populate("owner")
     .populate("reviews", "rating");
+  await ensureListingSlugs(allListings);
   res.render("listings/wishlist", { allListings });
 };
 
@@ -302,18 +318,19 @@ module.exports.showListing = async (req, res) => {
   const { id } = req.params;
   if (!isValidListingIdOrRedirect(id, req, res)) return;
 
-  const listing = await Listing.findById(id)
-    .populate({
-      path: "reviews",
-      populate: {
-        path: "author", // if your review has author
-      },
-    })
-    .populate("owner");
+  const listing = await findListingByIdentifier(id);
   if (!listing) {
     req.flash("error", "Listing you requested does not exist or was removed.");
     return res.redirect("/listings");
   }
+  if (!listing.slug) await listing.save();
+  if (id !== listing.slug) {
+    return res.redirect(301, `/listings/${listing.slug}`);
+  }
+  await listing.populate([
+    { path: "reviews", populate: { path: "author" } },
+    { path: "owner" },
+  ]);
   const [availability, userBookedRanges, userListingBooking] = await Promise.all([
     getListingAvailability(listing._id, listing.totalRooms),
     req.user ? getUserUpcomingBookedRanges(req.user._id) : Promise.resolve([]),
@@ -428,11 +445,16 @@ module.exports.editListing = async (req, res) => {
   const { id } = req.params;
   if (!isValidListingIdOrRedirect(id, req, res)) return;
 
-  const listing = await Listing.findById(id).populate("owner", "username email");
+  const listing = await findListingByIdentifier(id);
   if (!listing) {
     req.flash("error", "The listing you requested does not exist!");
     return res.redirect("/listings");
   }
+  if (!listing.slug) await listing.save();
+  if (id !== listing.slug) {
+    return res.redirect(301, `/listings/${listing.slug}/edit`);
+  }
+  await listing.populate("owner", "username email");
   const currentImages = listing.images?.length
     ? listing.images
     : listing.image?.url
@@ -464,12 +486,12 @@ module.exports.updateListing = async (req, res) => {
   const { id } = req.params;
   if (!isValidListingIdOrRedirect(id, req, res)) return;
 
-  const listing = await Listing.findById(id);
-
+  const listing = await findListingByIdentifier(id);
   if (!listing) {
     req.flash("error", "Listing you requested does not exist or was removed.");
     return res.redirect("/listings");
   }
+  if (!listing.slug) await listing.save();
   const nextLocation = (req.body.listing?.location || "").trim();
   const nextCountry = (req.body.listing?.country || "").trim();
   const prevLocation = (listing.location || "").trim();
@@ -522,7 +544,7 @@ module.exports.updateListing = async (req, res) => {
         "error",
         "Could not find that updated location on the map. Please enter a more specific location.",
       );
-      return res.redirect(`/listings/${id}/edit`);
+      return res.redirect(`/listings/${listing.slug}/edit`);
     }
     listing.geometry = feature.geometry;
   }
@@ -591,7 +613,7 @@ module.exports.updateListing = async (req, res) => {
 
       if (orderedImages.length === 0) {
         req.flash("error", "Please keep or upload at least one listing photo.");
-        return res.redirect(`/listings/${id}/edit`);
+        return res.redirect(`/listings/${listing.slug}/edit`);
       }
 
       listing.images = orderedImages.slice(0, 8);
@@ -606,7 +628,7 @@ module.exports.updateListing = async (req, res) => {
   req.flash("success", "Listing updated!");
 
   // res.redirect("/listings");
-  res.redirect(`/listings/${id}`);
+  res.redirect(`/listings/${listing.slug}`);
 };
 
 function collectListingFilenames(listing) {
@@ -634,7 +656,7 @@ module.exports.destroyListing = async (req, res) => {
 
   if (!isValidListingIdOrRedirect(id, req, res)) return;
 
-  const listing = await Listing.findById(id);
+  const listing = await findListingByIdentifier(id);
   if (!listing) {
     req.flash("error", "Listing you requested does not exist or was removed.");
     return res.redirect(redirectTarget);
@@ -706,6 +728,7 @@ module.exports.index = async (req, res) => {
     query,
     Listing.distinct("country"),
   ]);
+  await ensureListingSlugs(allListings);
 
   const countries = [
     ...new Set(rawCountries.map((item) => (item || "").trim()).filter(Boolean)),

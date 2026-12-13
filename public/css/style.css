@@ -3384,36 +3384,44 @@ html.dark-mode .flash-wishlist .flash-close {
 }
 .show-guest-demographics-section {
   display: grid;
-  gap: 0.48rem;
+  gap: 0.42rem;
 }
 .show-guest-demographics-heading {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.75rem;
 }
 .show-guest-demographics-heading h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
   margin: 0;
   color: #635753;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 700;
+}
+.show-guest-demographics-heading h3 i {
+  color: #b89a88;
+  font-size: 0.72rem;
 }
 .show-guest-demographics-heading span {
   color: #8a7b76;
-  font-size: 0.62rem;
+  font-size: 0.64rem;
+  text-align: right;
 }
 .show-guest-demographics-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.5rem;
+  gap: 0.45rem;
 }
 .show-guest-accordion-card {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid #eee2d8;
-  border-radius: 0.9rem;
-  background: #fffaf5;
-  box-shadow: 0 2px 8px rgba(89, 66, 50, 0.035);
+  border: 1px solid #eadfd6;
+  border-radius: 0.78rem;
+  background: #fff;
+  box-shadow: 0 3px 10px rgba(89, 66, 50, 0.035);
   interpolate-size: allow-keywords;
   transition:
     border-color 0.2s ease,
@@ -3421,16 +3429,16 @@ html.dark-mode .flash-wishlist .flash-close {
     background-color 0.2s ease;
 }
 .show-guest-accordion-card[open] {
-  border-color: #e4d3c7;
-  box-shadow: 0 5px 16px rgba(89, 66, 50, 0.06);
+  border-color: #dfcbbd;
+  box-shadow: 0 5px 14px rgba(89, 66, 50, 0.055);
 }
 .show-guest-accordion-summary,
 .show-guest-single-heading {
   display: flex;
-  min-height: 2.8rem;
+  min-height: 2.55rem;
   align-items: center;
-  gap: 0.55rem;
-  padding: 0.58rem 0.72rem;
+  gap: 0.48rem;
+  padding: 0.42rem 0.58rem;
   color: #635753;
 }
 .show-guest-accordion-summary {
@@ -3442,22 +3450,49 @@ html.dark-mode .flash-wishlist .flash-close {
   display: none;
 }
 .show-guest-accordion-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
   font-size: 0.72rem;
   font-weight: 700;
 }
+.show-guest-accordion-title i {
+  display: inline-grid;
+  width: 1.55rem;
+  height: 1.55rem;
+  place-items: center;
+  border-radius: 50%;
+  color: #80695b;
+  background: #f4ede7;
+  font-size: 0.62rem;
+}
 .show-guest-completion {
   margin-left: auto;
-  padding: 0.22rem 0.48rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.24rem 0.48rem;
   border-radius: 999px;
   color: #887a72;
   background: #f3ece5;
-  font-size: 0.57rem;
-  font-weight: 600;
+  font-size: 0.54rem;
+  font-weight: 700;
   white-space: nowrap;
+}
+.show-guest-completion::before {
+  width: 0.35rem;
+  height: 0.35rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #b49e91;
+  content: "";
 }
 .show-guest-completion.is-complete {
   color: #416d53;
   background: #e8f1e8;
+}
+.show-guest-completion.is-complete::before {
+  background: #6e997a;
 }
 .show-guest-accordion-chevron {
   color: #8a7b76;
@@ -3479,31 +3514,38 @@ html.dark-mode .flash-wishlist .flash-close {
 }
 .show-guest-accordion-content-inner {
   display: grid;
-  gap: 0.58rem;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 0.48rem;
   min-width: 0;
-  padding: 0.15rem 0.72rem 0.78rem;
+  padding: 0.08rem 0.58rem 0.82rem;
 }
-.show-guest-accordion-card:not([open]) .show-guest-accordion-content-inner {
+details.show-guest-accordion-card:not([open]) .show-guest-accordion-content-inner {
   padding-block: 0;
 }
 .show-guest-demographic-fields {
   display: grid;
-  grid-template-columns: minmax(70px, 0.55fr) minmax(0, 1.45fr);
-  gap: 0.5rem;
+  grid-template-columns: minmax(64px, 0.38fr) minmax(100px, 0.62fr);
+  gap: 0.48rem;
+}
+.show-guest-demographic-fields > .show-compact-field,
+.show-contact-fields-grid > .show-compact-field {
+  align-content: start;
 }
 .show-guest-accordion-content .show-compact-field {
-  gap: 0.25rem;
+  gap: 0.24rem;
 }
 .show-guest-accordion-content .show-compact-field label {
   color: #6b5d57;
-  font-size: 0.66rem;
-  font-weight: 650;
+  font-size: 0.64rem;
+  font-weight: 700;
 }
 .show-guest-accordion-content input,
 .show-guest-accordion-content select {
-  border-color: #e9ddd3;
-  border-radius: 0.68rem;
-  background-color: #fffdfb;
+  min-height: 2.45rem;
+  border: 1px solid #e5d9cf;
+  border-radius: 0.58rem;
+  background-color: #fff;
 }
 .show-guest-accordion-content input:focus,
 .show-guest-accordion-content select:focus {
@@ -3515,6 +3557,24 @@ html.dark-mode .flash-wishlist .flash-close {
 }
 .show-guest-count-field {
   max-width: 9rem;
+}
+@media (min-width: 1200px) {
+  .booking-date-guest-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .booking-date-guest-grid .booking-date-grid {
+    display: contents;
+  }
+  .booking-date-guest-grid .show-guest-count-field {
+    max-width: none;
+    align-self: start;
+    align-content: start;
+  }
+}
+.show-contact-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
 }
 .show-guest-accordion-card::details-content,
 .show-guest-accordion-card::details-content > * {
@@ -3754,18 +3814,26 @@ html.dark-mode .flash-wishlist .flash-close {
   font-size: 0.65rem;
   font-weight: 600;
 }
-.was-validated .booking-form input:invalid,
-.was-validated .booking-form select:invalid {
+.booking-form.was-validated input[data-validation-touched="true"]:invalid,
+.booking-form.was-validated select[data-validation-touched="true"]:invalid {
   border-color: #dc2626;
   box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
 }
-.was-validated .booking-form input:invalid + .invalid-feedback,
-.was-validated .booking-form select:invalid + .invalid-feedback {
+.booking-form.was-validated
+  input[data-validation-touched="true"]:invalid
+  + .invalid-feedback,
+.booking-form.was-validated
+  select[data-validation-touched="true"]:invalid
+  + .invalid-feedback {
   display: block;
 }
 .booking-date-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+}
+.booking-date-guest-grid {
+  display: grid;
   gap: 0.55rem;
 }
 .booking-date-grid > div {
@@ -8776,7 +8844,15 @@ html.dark-mode .new-preview-placeholder {
     padding: 0.55rem 0.62rem;
   }
   .show-guest-accordion-content-inner {
+    grid-template-columns: minmax(0, 1fr);
     padding-inline: 0.62rem;
+    padding-bottom: 0.82rem;
+  }
+  .show-guest-demographic-fields {
+    grid-template-columns: minmax(64px, 0.38fr) minmax(100px, 0.62fr);
+  }
+  .show-contact-fields-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
   .show-compact-guests-email {
     grid-template-columns: 80px minmax(0, 1fr);

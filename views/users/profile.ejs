@@ -319,7 +319,7 @@
                       <div class="sp-row-title-line">
                         <h3>
                           <% if (trip.listing) { %>
-                            <a href="/listings/<%= trip.listing._id %>"><%= trip.listing.title %></a>
+                            <a href="/listings/<%= trip.listing.slug || trip.listing._id %>"><%= trip.listing.title %></a>
                           <% } else { %>
                             <a href="/bookings/<%= trip._id %>">Booking #<%= String(trip._id).slice(-6).toUpperCase() %></a>
                           <% } %>
@@ -398,7 +398,7 @@
                       <% } %>
                       <div class="sp-row-copy">
                         <div class="sp-row-title-line">
-                          <h3><a href="/listings/<%= listing._id %>"><%= listing.title %></a></h3>
+                          <h3><a href="/listings/<%= listing.slug || listing._id %>"><%= listing.title %></a></h3>
                           <span class="sp-status-text <%= listing.pendingCount > 0 ? 'is-pending' : 'is-confirmed' %>">
                             <%= listing.pendingCount > 0 ? `${listing.pendingCount} pending` : "Active" %>
                           </span>
@@ -411,7 +411,7 @@
                       </div>
                     </div>
                     <div class="sp-row-actions">
-                      <a href="/listings/<%= listing._id %>/edit" class="sp-btn-sm-outline">Edit</a>
+                      <a href="/listings/<%= listing.slug || listing._id %>/edit" class="sp-btn-sm-outline">Edit</a>
                       <a href="/host/bookings?listing=<%= listing._id %>" class="sp-btn-sm-outline">Bookings</a>
                     </div>
                   </article>
@@ -496,7 +496,7 @@
                   <div class="sp-row-title-line">
                     <h3>
                       <% if (trip.listing) { %>
-                        <a href="/listings/<%= trip.listing._id %>"><%= trip.listing.title %></a>
+                        <a href="/listings/<%= trip.listing.slug || trip.listing._id %>"><%= trip.listing.title %></a>
                       <% } else { %>
                         <a href="/bookings/<%= trip._id %>">Booking #<%= String(trip._id).slice(-6).toUpperCase() %></a>
                       <% } %>
@@ -570,7 +570,7 @@
                   <% } %>
                   <div class="sp-row-copy">
                     <div class="sp-row-title-line">
-                      <h3><a href="/listings/<%= listing._id %>"><%= listing.title %></a></h3>
+                      <h3><a href="/listings/<%= listing.slug || listing._id %>"><%= listing.title %></a></h3>
                       <span class="sp-status-text <%= listing.pendingCount > 0 ? 'is-pending' : 'is-confirmed' %>">
                         <%= listing.pendingCount > 0 ? `${listing.pendingCount} pending` : "Active" %>
                       </span>
@@ -583,7 +583,7 @@
                   </div>
                 </div>
                 <div class="sp-row-actions">
-                  <a href="/listings/<%= listing._id %>/edit" class="sp-btn-sm-outline">Edit</a>
+                  <a href="/listings/<%= listing.slug || listing._id %>/edit" class="sp-btn-sm-outline">Edit</a>
                   <a href="/host/bookings?listing=<%= listing._id %>" class="sp-btn-sm-outline">Bookings</a>
                 </div>
               </article>
@@ -690,7 +690,7 @@
           <% const itemCover = item.images?.[0]?.url || item.image?.url || ""; %>
           <article class="sp-wishlist-card" data-wishlist-listing-id="<%= item._id %>" hidden>
             <div class="sp-wishlist-media">
-              <a href="/listings/<%= item._id %>" class="sp-wishlist-img-link">
+              <a href="/listings/<%= item.slug || item._id %>" class="sp-wishlist-img-link">
                 <% if (itemCover) { %>
                   <img src="<%= itemCover %>" alt="<%= item.title %>" loading="lazy">
                 <% } else { %>
@@ -708,7 +708,7 @@
               </button>
             </div>
             <div class="sp-wishlist-copy">
-              <h3><a href="/listings/<%= item._id %>"><%= item.title %></a></h3>
+              <h3><a href="/listings/<%= item.slug || item._id %>"><%= item.title %></a></h3>
               <p><%= item.location %>, <%= item.country %></p>
               <strong>&#8377; <%= Number(item.price || 0).toLocaleString("en-IN") %> <small>/ night</small></strong>
             </div>
@@ -748,7 +748,7 @@
                 <div class="sp-row-title-line">
                   <h3>
                     <% if (rev.listing) { %>
-                      <a href="/listings/<%= rev.listing._id %>"><%= rev.listing.title %></a>
+                      <a href="/listings/<%= rev.listing.slug || rev.listing._id %>"><%= rev.listing.title %></a>
                     <% } else { %>
                       <span>StayPoint Property</span>
                     <% } %>
@@ -767,7 +767,7 @@
               </div>
               <% if (rev.listing) { %>
                 <div class="sp-row-actions">
-                  <a href="/listings/<%= rev.listing._id %>" class="sp-btn-sm-outline">View Stay</a>
+                  <a href="/listings/<%= rev.listing.slug || rev.listing._id %>" class="sp-btn-sm-outline">View Stay</a>
                 </div>
               <% } %>
             </article>

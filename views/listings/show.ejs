@@ -1,8 +1,8 @@
 <% layout("/layouts/boilerplate") %>
 
 <script>
-  const mapToken = "<%= typeof mapToken !== 'undefined' && mapToken ? mapToken : process.env.MAP_TOKEN %>";
-  const listing = <%- JSON.stringify(listing) %>;
+  const mapToken = <%- JSON.stringify(typeof mapToken !== "undefined" ? mapToken : "").replace(/</g, "\\u003c") %>;
+  const listing = <%- JSON.stringify(listing).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026") %>;
 </script>
 <% const basePrice = Number(listing.price || 0); %>
 <% const gstAmount = Math.round(basePrice * 0.18); %>
@@ -14,7 +14,7 @@
 <% const today = new Date().toISOString().split('T')[0]; %>
 <% const isBookable = Number.isFinite(basePrice) && basePrice > 0; %>
 <% const ownerId = listing.owner?._id || listing.owner; %>
-<% const isOwner = Boolean(currUser && ownerId && ownerId.equals(currUser._id)); %>
+<% const isOwner = Boolean(currUser && ownerId && String(ownerId) === String(currUser._id)); %>
 <% const roomsCount = Math.max(1, Number(typeof totalRooms !== 'undefined' ? totalRooms : listing.totalRooms) || 1); %>
 
 <main class="listing-show-page">
@@ -124,8 +124,8 @@
           </div>
           <div class="show-booking-host-links">
             <div class="show-host-compact-actions">
-              <a href="/listings/<%= listing._id %>/edit" class="show-edit-btn show-host-compact-btn"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</a>
-              <form method="POST" action="/listings/<%= listing._id %>?_method=DELETE" onsubmit="return confirm('Are you sure you want to delete this listing?');">
+              <a href="/listings/<%= listing.slug %>/edit" class="show-edit-btn show-host-compact-btn"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</a>
+              <form method="POST" action="/listings/<%= listing.slug %>?_method=DELETE" onsubmit="return confirm('Are you sure you want to delete this listing?');">
                 <button class="show-delete-btn show-host-compact-btn" type="submit"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Delete</button>
               </form>
             </div>
@@ -138,7 +138,7 @@
           </div>
         <% } else if (!currUser) { %>
           <p class="price-tax-note"><i class="fa-solid fa-circle-check"></i> GST is included in the displayed total</p>
-          <a href="/listings/<%= listing._id %>/book" class="show-primary-btn booking-cta">Sign in to check dates <i class="fa-solid fa-arrow-right"></i></a>
+          <a href="/listings/<%= listing.slug %>/book" class="show-primary-btn booking-cta">Sign in to check dates <i class="fa-solid fa-arrow-right"></i></a>
           <div class="price-panel-note"><i class="fa-solid fa-lock"></i> Sign in to select dates. Your booking is confirmed automatically after payment when rooms are available.</div>
         <% } else { %>
           <% if (typeof userListingBooking !== 'undefined' && userListingBooking) { %>
@@ -158,7 +158,7 @@
                 <a href="/bookings/<%= userListingBooking._id %>" class="show-secondary-link">Reservation #<%= String(userListingBooking._id).slice(-6).toUpperCase() %> · View details <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
                 <% if (typeof canCancelUserListingBooking !== 'undefined' && canCancelUserListingBooking) { %>
                   <form method="POST" action="/bookings/<%= userListingBooking._id %>/cancel" onsubmit="return confirm('<%= userListingBooking.paymentStatus === "paid" ? "The cancellation charge depends on the time until check-in and will be calculated using the published policy. Continue?" : "Are you sure you want to cancel this booking?" %>');">
-                    <input type="hidden" name="redirectTo" value="/listings/<%= listing._id %>">
+                    <input type="hidden" name="redirectTo" value="/listings/<%= listing.slug %>">
                     <button type="submit" class="cancel-booking-btn">Cancel Booking</button>
                   </form>
                 <% } %>
@@ -206,16 +206,24 @@
             data-user-booked-ranges="<%= JSON.stringify(activeUserBookedRanges) %>"
             novalidate
           >
-            <div class="booking-date-grid">
-              <div>
-                <label for="checkIn">Check-in <span class="required-star" aria-hidden="true">*</span></label>
-                <input id="checkIn" name="booking[checkIn]" type="date" required min="<%= today %>">
-                <div id="checkInDateFeedback" class="invalid-feedback">Choose a valid check-in date.</div>
+            <div class="booking-date-guest-grid">
+              <div class="booking-date-grid">
+                <div>
+                  <label for="checkIn">Check-in <span class="required-star" aria-hidden="true">*</span></label>
+                  <input id="checkIn" name="booking[checkIn]" type="date" required min="<%= today %>">
+                  <div id="checkInDateFeedback" class="invalid-feedback">Choose a valid check-in date.</div>
+                </div>
+                <div>
+                  <label for="checkOut">Check-out <span class="required-star" aria-hidden="true">*</span></label>
+                  <input id="checkOut" name="booking[checkOut]" type="date" required min="<%= today %>">
+                  <div id="checkOutDateFeedback" class="invalid-feedback">Check-out must be after check-in.</div>
+                </div>
               </div>
-              <div>
-                <label for="checkOut">Check-out <span class="required-star" aria-hidden="true">*</span></label>
-                <input id="checkOut" name="booking[checkOut]" type="date" required min="<%= today %>">
-                <div id="checkOutDateFeedback" class="invalid-feedback">Check-out must be after check-in.</div>
+
+              <div class="show-compact-field show-guest-count-field">
+                <label for="guests">Guests <span class="required-star" aria-hidden="true">*</span></label>
+                <input id="guests" name="booking[guests]" type="number" required min="1" max="50" value="1">
+                <div class="invalid-feedback">Select 1 to 50 guests.</div>
               </div>
             </div>
 
@@ -227,21 +235,15 @@
               <div class="booking-estimate-total"><span>Estimated total</span><strong id="bookingEstimateTotal"></strong></div>
             </div>
 
-            <div class="show-compact-field show-guest-count-field">
-              <label for="guests">Guests <span class="required-star" aria-hidden="true">*</span></label>
-              <input id="guests" name="booking[guests]" type="number" required min="1" max="50" value="1">
-              <div class="invalid-feedback">Select 1 to 50 guests.</div>
-            </div>
-
             <section class="show-guest-demographics-section" aria-labelledby="guestDemographicsHeading">
               <div class="show-guest-demographics-heading">
-                <h3 id="guestDemographicsHeading">Guest details</h3>
-                <span>Complete each guest’s information</span>
+                <h3 id="guestDemographicsHeading"><i class="fa-solid fa-users" aria-hidden="true"></i> Guest details</h3>
+                <span>Required for booking</span>
               </div>
               <div id="guestDemographicsFields" class="show-guest-demographics-grid">
                 <article class="show-guest-accordion-card is-single-guest">
                   <div class="show-guest-single-heading">
-                    <span class="show-guest-accordion-title">Guest 1</span>
+                    <span class="show-guest-accordion-title"><i class="fa-solid fa-user" aria-hidden="true"></i> Guest 1</span>
                     <span class="show-guest-completion">Details needed</span>
                   </div>
                   <div class="show-guest-accordion-content">
@@ -274,16 +276,18 @@
               </div>
             </section>
 
-            <div class="show-compact-field">
-              <label for="guestPhone">Contact Number<span class="required-star" aria-hidden="true">*</span></label>
-              <input id="guestPhone" name="booking[guestPhone]" type="tel" inputmode="numeric" required minlength="10" maxlength="10" pattern="^\d{10}$" title="Enter a 10-digit phone number" autocomplete="tel-national" placeholder="Phone Number">
-              <div class="invalid-feedback">Enter a 10-digit number.</div>
-            </div>
+            <div class="show-contact-fields-grid">
+              <div class="show-compact-field">
+                <label for="guestPhone">Contact Number<span class="required-star" aria-hidden="true">*</span></label>
+                <input id="guestPhone" name="booking[guestPhone]" type="tel" inputmode="numeric" required minlength="10" maxlength="10" pattern="^\d{10}$" title="Enter a 10-digit phone number" autocomplete="tel-national" placeholder="Phone Number">
+                <div class="invalid-feedback">Enter a 10-digit number.</div>
+              </div>
 
-            <div class="show-compact-field">
-              <label for="guestEmail">Email <span class="required-star" aria-hidden="true">*</span></label>
-              <input id="guestEmail" name="booking[guestEmail]" type="email" required pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$" title="Please enter a valid email address (e.g. name@example.com)" value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
-              <div class="invalid-feedback">Enter a valid email address.</div>
+              <div class="show-compact-field">
+                <label for="guestEmail">Email <span class="required-star" aria-hidden="true">*</span></label>
+                <input id="guestEmail" name="booking[guestEmail]" type="email" required pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$" title="Please enter a valid email address (e.g. name@example.com)" value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
+                <div class="invalid-feedback">Enter a valid email address.</div>
+              </div>
             </div>
 
             <div id="bookingPaymentAlert" class="booking-payment-alert" role="alert" hidden></div>
@@ -359,7 +363,7 @@
   <% if (!isOwner && isBookable) { %>
     <div class="mobile-booking-bar">
       <span><strong>&#8377; <%= totalPrice.toLocaleString("en-IN") %></strong><small>/ night, incl. GST</small></span>
-      <a href="<%= currUser ? '#booking' : `/listings/${listing._id}/book` %>"><%= currUser ? 'Choose dates' : 'Sign in to book' %><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+      <a href="<%= currUser ? '#booking' : `/listings/${listing.slug}/book` %>"><%= currUser ? 'Choose dates' : 'Sign in to book' %><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
     </div>
   <% } %>
 </main>

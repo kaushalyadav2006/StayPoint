@@ -417,13 +417,13 @@ module.exports.renderProfile = async (req, res) => {
       })
         .populate({
           path: "listing",
-          select: "_id title location country price category image images totalRooms",
+          select: "_id slug title location country price category image images totalRooms",
         })
         .sort({ checkIn: 1, createdAt: -1 })
         .lean(),
       Review.find({ author: req.user._id }).sort({ createdAt: -1 }).lean(),
       Listing.find({})
-        .select("_id title location country price category image images")
+        .select("_id slug title location country price category image images")
         .sort({ _id: -1 })
         .lean(),
       hostEnabled
@@ -443,14 +443,14 @@ module.exports.renderProfile = async (req, res) => {
           .populate("guest", "username email")
           .populate({
             path: "listing",
-            select: "_id title location country image images",
+            select: "_id slug title location country image images",
           })
           .sort({ createdAt: -1 })
           .lean()
       : Promise.resolve([]),
     reviewIds.length
       ? Listing.find({ reviews: { $in: reviewIds } })
-          .select("_id title location country image images reviews")
+          .select("_id slug title location country image images reviews")
           .lean()
       : Promise.resolve([]),
   ]);
@@ -503,6 +503,7 @@ module.exports.renderProfile = async (req, res) => {
     for (const rid of listing.reviews || []) {
       reviewListingMap.set(String(rid), {
         _id: listing._id,
+        slug: listing.slug,
         title: listing.title,
         location: listing.location,
         country: listing.country,
@@ -577,7 +578,9 @@ module.exports.renderProfile = async (req, res) => {
       subtitle: String(review.comment || "").slice(0, 90),
       status: "review",
       date: review.createdAt ? new Date(review.createdAt) : new Date(0),
-      url: review.listing ? `/listings/${review.listing._id}` : "/profile#tab-reviews",
+      url: review.listing
+        ? `/listings/${review.listing.slug || review.listing._id}`
+        : "/profile#tab-reviews",
     });
   }
 
@@ -604,7 +607,7 @@ module.exports.renderProfile = async (req, res) => {
         subtitle: `${listing.location}, ${listing.country} · ₹${Number(listing.price || 0).toLocaleString("en-IN")}/night`,
         status: "listing",
         date: listing.updatedTimestamp || resolveDocTimestamp(listing),
-        url: `/listings/${listing._id}`,
+        url: `/listings/${listing.slug || listing._id}`,
       });
     }
   }

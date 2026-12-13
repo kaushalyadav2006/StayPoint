@@ -17,7 +17,7 @@
 
 <main class="new-listing-page edit-listing-page">
   <div class="show-breadcrumb">
-    <a href="/listings/<%= listing._id %>">
+    <a href="/listings/<%= listing.slug %>">
       <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to listing
     </a>
     <a href="/profile/listings" class="show-secondary-link my-listings-all-bookings-link">
@@ -43,7 +43,7 @@
     <section class="new-listing-card">
       <form
         method="post"
-        action="/listings/<%= listing._id %>?_method=PUT"
+        action="/listings/<%= listing.slug %>?_method=PUT"
         novalidate
         class="needs-validation new-listing-form edit-listing-form"
         enctype="multipart/form-data"
@@ -378,7 +378,7 @@
         </div>
 
         <div class="new-form-submit-row">
-          <a href="/listings/<%= listing._id %>" class="edit-cancel-link">
+          <a href="/listings/<%= listing.slug %>" class="edit-cancel-link">
             <i class="fa-solid fa-xmark" aria-hidden="true"></i> Cancel changes
           </a>
           <button class="new-listing-submit" type="submit">

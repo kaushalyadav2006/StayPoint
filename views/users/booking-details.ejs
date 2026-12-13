@@ -187,7 +187,7 @@
         </div>
 
         <div class="booking-detail-listing-actions">
-          <a href="/listings/<%= listing._id %>" class="booking-detail-outline-btn">
+          <a href="/listings/<%= listing.slug || listing._id %>" class="booking-detail-outline-btn">
             <span>View property listing</span>
             <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
           </a>

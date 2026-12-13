@@ -32,6 +32,7 @@ StayPoint is a full-stack travel accommodation and booking platform built with N
 ### Discovery and Listings
 
 - Search and browse accommodations with category, location, and sorting support
+- Short, readable listing URLs generated from each property's title
 - Interactive Mapbox location selection and listing maps
 - Cloudinary-hosted listing images with support for multiple photos and image ordering
 - Listing details, descriptions, prices, room capacity, host contacts, and guest reviews
@@ -232,8 +233,8 @@ npm test   # Run the offline smoke test suite
 | --- | --- | --- |
 | `GET /POST` | `/listings` | Browse or create listings |
 | `GET /listings/new` | `/listings/new` | Host listing form |
-| `GET /PUT /DELETE` | `/listings/:id` | View, update, or remove a listing |
-| `GET /listings/:id/edit` | `/listings/:id/edit` | Edit a listing |
+| `GET /PUT /DELETE` | `/listings/:slug` | View, update, or remove a listing |
+| `GET` | `/listings/:slug/edit` | Edit a listing |
 | `GET /POST` | `/listings/wishlist`, `/listings/:id/wishlist` | View or update wishlist |
 | `GET` | `/listings/suggestions` | Location suggestions |
 | `POST /DELETE` | `/listings/:id/reviews`, `/listings/:id/reviews/:reviewId` | Add or remove reviews |

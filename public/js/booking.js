@@ -248,7 +248,10 @@ function renderGuestFields() {
       : "show-guest-accordion-summary";
     const heading = document.createElement("span");
     heading.className = "show-guest-accordion-title";
-    heading.textContent = `Guest ${guestNumber}`;
+    const headingIcon = document.createElement("i");
+    headingIcon.className = "fa-solid fa-user";
+    headingIcon.setAttribute("aria-hidden", "true");
+    heading.append(headingIcon, document.createTextNode(` Guest ${guestNumber}`));
     const completion = document.createElement("span");
     completion.className = "show-guest-completion";
     completion.textContent = "Details needed";
@@ -372,14 +375,29 @@ function renderGuestFields() {
     content.append(contentInner);
     card.append(headingRow, content);
 
-    nameInput.addEventListener("input", updateGuestCompletionStates);
+    nameInput.addEventListener("input", () => {
+      updateGuestCompletionStates();
+      if (bookingForm?.classList.contains("was-validated")) {
+        validateGuestNames();
+      }
+    });
     nameInput.addEventListener("blur", () => {
       nameInput.value = nameInput.value.trim();
       validateGuestNames();
       updateGuestCompletionStates();
     });
-    ageInput.addEventListener("input", updateGuestCompletionStates);
-    genderSelect.addEventListener("change", updateGuestCompletionStates);
+    ageInput.addEventListener("input", () => {
+      updateGuestCompletionStates();
+      if (bookingForm?.classList.contains("was-validated")) {
+        validateGuestDemographics();
+      }
+    });
+    genderSelect.addEventListener("change", () => {
+      updateGuestCompletionStates();
+      if (bookingForm?.classList.contains("was-validated")) {
+        validateGuestDemographics();
+      }
+    });
     cards.push(card);
   }
 
@@ -802,10 +820,26 @@ if (bookingForm) {
         event.preventDefault();
         event.stopPropagation();
         bookingForm.classList.add("was-validated");
+        const firstInvalidField = bookingForm.querySelector(
+          "input:invalid, select:invalid",
+        );
+        if (firstInvalidField) {
+          firstInvalidField.dataset.validationTouched = "true";
+          firstInvalidField.focus();
+        }
       }
     },
     true,
   );
+
+  bookingForm.addEventListener("focusout", (event) => {
+    if (
+      event.target instanceof HTMLInputElement ||
+      event.target instanceof HTMLSelectElement
+    ) {
+      event.target.dataset.validationTouched = "true";
+    }
+  });
 
   bookingForm.addEventListener("submit", async (event) => {
     if (!bookingForm.checkValidity()) return;

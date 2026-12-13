@@ -11,6 +11,7 @@ if (!process.env.MAP_TOKEN) {
 }
 
 const Booking = require("../models/booking.js");
+const Listing = require("../models/listing.js");
 const User = require("../models/user.js");
 const {
   computeBookingBreakdown,
@@ -145,6 +146,15 @@ async function run() {
     totalAmount: 1180,
   });
   await sampleBooking.validate();
+  const sampleListing = new Listing({
+    title: "Cozy House in Goa",
+    location: "Goa",
+    country: "India",
+    geometry: { type: "Point", coordinates: [73.8, 15.3] },
+  });
+  await sampleListing.validate();
+  assert.match(sampleListing.slug, /^cozy-house-in-goa-[a-f0-9]{8}$/);
+  assert(sampleListing.slug.length <= 33);
   assert.deepStrictEqual(sampleBooking.guestNames, ["Smoke Test", "Second Guest"]);
   assert.deepStrictEqual(
     sampleBooking.guestDetails.map(({ age, gender }) => ({ age, gender })),

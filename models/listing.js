@@ -1,10 +1,24 @@
 const mongoose = require("mongoose");
+const crypto = require("crypto");
 const Review = require("./review.js");
 const { required } = require("joi");
 const Schema = mongoose.Schema;
 
+function createListingSlug(listing) {
+  const base = String(listing.title || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 24)
+    .replace(/-$/g, "");
+  return `${base || "stay"}-${crypto.randomBytes(4).toString("hex")}`;
+}
+
 const listingSchema = new Schema({
   title: { type: String, required: true },
+  slug: { type: String, trim: true, lowercase: true },
   description: String,
   image: {
     url: String,
@@ -66,6 +80,13 @@ const listingSchema = new Schema({
     },
   },
 });
+
+listingSchema.pre("validate", function () {
+  if (!this.slug) this.slug = createListingSlug(this);
+});
+
+listingSchema.index({ slug: 1 }, { unique: true, sparse: true });
+
 listingSchema.post("findOneAndDelete", async (listing) => {
   if (listing) {
     await Review.deleteMany({ _id: { $in: listing.reviews } });

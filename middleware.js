@@ -90,12 +90,15 @@ module.exports.saveRedirectUrl = (req, res, next) => {
 module.exports.isOwner = async (req, res, next) => {
   let { id } = req.params;
 
-  if (!mongoose.isValidObjectId(id)) {
+  if (typeof id !== "string" || !/^[a-z0-9-]{1,100}$/i.test(id)) {
     req.flash("error", "Invalid listing link.");
     return res.redirect("/listings");
   }
 
-  let listing = await Listing.findById(id);
+  let listing = await Listing.findOne({ slug: id });
+  if (!listing && mongoose.isValidObjectId(id)) {
+    listing = await Listing.findById(id);
+  }
   const currUser = res.locals.currUser || req.user;
 
   if (!listing) {
@@ -105,7 +108,7 @@ module.exports.isOwner = async (req, res, next) => {
 
   if (!currUser || !listing.owner || !listing.owner.equals(currUser._id)) {
     req.flash("error", "You are not the owner of this listing!");
-    return res.redirect(`/listings/${id}`);
+    return res.redirect(`/listings/${listing.slug || id}`);
   }
 
   next();
