@@ -1,136 +1,338 @@
 # StayPoint
 
-StayPoint is a full-stack travel stay & booking web application built with Node.js, Express, MongoDB (Mongoose), and EJS templates. It supports property listings with multi-image Cloudinary uploads, interactive Mapbox maps, guest reviews, user profiles, **pay-first Razorpay booking checkout**, automated GST breakdowns, **PDF receipts**, **email notifications**, and **automatic Razorpay refunds**.
+[![Node.js](https://img.shields.io/badge/Node.js-22.x-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Express](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white)](https://expressjs.com/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![Razorpay](https://img.shields.io/badge/Payments-Razorpay-0C2451?logo=razorpay&logoColor=white)](https://razorpay.com/)
+[![License](https://img.shields.io/badge/License-ISC-blue.svg)](#license)
 
-**Live demo (Render)**: `https://staypoint-3fj2.onrender.com/listings`
+StayPoint is a full-stack travel accommodation and booking platform built with Node.js, Express, MongoDB, and EJS. Guests can discover stays, manage bookings, and pay securely through Razorpay, while hosts can publish listings, track occupancy, confirm or decline requests, and manage availability.
 
-## Tech Stack
+**Live application:** [StayPoint on Render](https://staypoint-3fj2.onrender.com/listings)
 
-- **Node.js** (v22 recommended) & **Express.js**
-- **MongoDB** + **Mongoose** + **connect-mongo** session store
-- **EJS** + **EJS-Mate** + **Bootstrap 5** (light & dark mode UI)
-- **Passport Local** (`passport-local-mongoose`) authentication & email-verified password resets
-- **Razorpay** (`razorpay` SDK) Standard Checkout + webhook reconciliation
-- **PDFKit** (`pdfkit`) for payment & cancellation refund receipts
-- **Email delivery** through the Gmail API over HTTPS in local and deployed environments
-- **Cloudinary** + **Multer** for image uploads
-- **Mapbox SDK** for geocoding & location maps
-- **Security**: `helmet` CSP headers, `express-rate-limit` on auth & payment routes, constant-time HMAC verification, and **Joi** validation
+## Table of Contents
 
-## Key Features
+- [Features](#features)
+- [Technology Stack](#technology-stack)
+- [Project Structure](#project-structure)
+- [Getting Started](#getting-started)
+- [Environment Variables](#environment-variables)
+- [Available Scripts](#available-scripts)
+- [Main Routes](#main-routes)
+- [Booking and Refund Flow](#booking-and-refund-flow)
+- [Deployment](#deployment)
+- [Testing](#testing)
+- [Security](#security)
+- [Contributing](#contributing)
+- [License](#license)
+- [Author](#author)
 
-- **Auth & Profile**: Sign up with username, log in with any of the two; email-verified password reset; role toggle (`Become a Host`); wishlist; My Trips; My Listings; Profile & Preferences.
-- **Listings & Reviews**: Browse/filter/sort stays, multi-room capacity tracking, interactive Mapbox pinpicker, Cloudinary multi-photo upload & reordering, guest reviews.
-- **Pay-First Booking & Razorpay Checkout**:
-  - Calculates stay subtotal + **18% GST** (`totalAmount`).
-  - Opens Razorpay Checkout before sending the request to the host; verifies HMAC-SHA256 payment signatures on the backend (plus `/webhooks/razorpay` reconciliation).
-  - Automatically confirms a paid booking when room capacity is available; if capacity is no longer available, the payment is fully refunded.
-  - Prevents duplicate payments and duplicate confirmation/host emails via atomic MongoDB updates.
-- **Cancellations, Refunds & PDF Receipts**:
-  - Paid guest cancellations use a timing-based policy: full refund at least 7 calendar days before check-in; 10% of the pre-GST stay subtotal (capped at ₹500) 2–6 calendar days before; and 50% of the pre-GST stay subtotal less than 2 calendar days before.
-  - No-shows are non-refundable, and cancellations are not available after the check-in date. Host cancellations and paid bookings that cannot be accommodated receive a full refund with no guest fee.
-  - Hosts can decline unpaid booking requests, but cannot decline paid bookings or delete a listing while an upcoming paid booking exists. Guests retain control of cancelling their own eligible bookings.
-  - Guests and hosts can download **Official Payment Receipts** (`StayPoint-Receipt-*.pdf`) and **Cancellation & Refund PDFs** (`StayPoint-Cancellation-Refund-*.pdf`).
-- **Email Alerts**: Automated guest payment receipt and confirmation, host booking notifications, cancellation/refund emails, and password reset links.
+## Features
+
+### Discovery and Listings
+
+- Search and browse accommodations with category, location, and sorting support
+- Interactive Mapbox location selection and listing maps
+- Cloudinary-hosted listing images with support for multiple photos and image ordering
+- Listing details, descriptions, prices, room capacity, host contacts, and guest reviews
+- Guest wishlist for saving preferred properties
+
+### Accounts and Profiles
+
+- Username and password authentication with Passport
+- OTP-based password recovery and reset-token support
+- Profile details, avatar uploads, preferences, phone, and email settings
+- Host account mode for users who publish properties
+- Guest and host navigation states from a single account
+
+### Booking Management
+
+- Date, guest count, guest details, and room availability validation
+- Pay-first checkout so capacity is checked before a booking is confirmed
+- Host booking dashboard with confirmation and decline actions
+- Guest booking history, booking details, receipts, and cancellations
+- Automatic handling of unavailable inventory after payment
+- Protection against duplicate payments and duplicate confirmation emails
+
+### Razorpay Payments
+
+- Razorpay Standard Checkout
+- Server-side HMAC-SHA256 payment signature verification
+- Razorpay webhook reconciliation with raw-body validation
+- Payment failure recording
+- Automatic refunds for cancellations, host actions, and capacity conflicts
+
+### Cancellation Policy
+
+Refund calculations use the pre-GST stay subtotal:
+
+| Cancellation timing | Guest refund |
+| --- | --- |
+| At least 7 calendar days before check-in | Full paid amount, with no cancellation fee |
+| 2-6 calendar days before check-in | 90% of the pre-GST stay subtotal, capped at a ₹500 cancellation fee |
+| Less than 2 calendar days before check-in | 50% of the pre-GST stay subtotal |
+| After check-in or no-show | No refund |
+
+Paid host cancellations and bookings that cannot be accommodated receive a full refund. Unpaid requests can be declined by the host.
+
+### Receipts and Notifications
+
+- PDF payment receipts for confirmed bookings
+- PDF cancellation and refund receipts
+- Gmail API email delivery for booking, receipt, cancellation, and password recovery notifications
+- Offline-safe mail and signature behavior in the smoke test suite
+
+## Technology Stack
+
+| Area | Technologies |
+| --- | --- |
+| Backend | Node.js 22, Express 5 |
+| Database | MongoDB, Mongoose |
+| Views | EJS, EJS-Mate, Bootstrap 5 |
+| Authentication | Passport Local, passport-local-mongoose |
+| Sessions | express-session, connect-mongo |
+| Payments | Razorpay SDK and webhooks |
+| Images | Cloudinary, Multer |
+| Maps | Mapbox SDK |
+| Documents | PDFKit |
+| Email | Gmail API over HTTPS |
+| Validation | Joi |
+| Security | Helmet, express-rate-limit, HMAC verification |
 
 ## Project Structure
 
-- `app.js` — Express server setup, Helmet CSP, `/webhooks/razorpay` raw-body route, sessions, Passport, and error handling
-- `routes/` — `listing.js`, `review.js`, `user.js`
-- `controllers/` — `bookings.js`, `listings.js`, `reviews.js`, `user.js`
-- `models/` — `booking.js`, `listing.js`, `review.js`, `user.js`
-- `utils/` — `bookingPricing.js`, `razorpay.js`, `receiptPdf.js`, `mailer.js`, `wrapAsync.js`, `ExpressError.js`
-- `views/` — EJS templates (`views/listings/*`, `views/users/*`, `views/legal.ejs`, layouts/includes)
-- `public/` — static CSS, client JS (`booking.js`, `razorpayPayment.js`, etc.), and brand assets
-- `tests/smoke.test.js` — offline unit & template verification suite
+```text
+CollegeProject/
+├── app.js                 # Server setup, middleware, health route, and database connection
+├── cloudConfig.js         # Cloudinary configuration
+├── schema.js              # Joi request schemas
+├── middleware.js          # Authentication, authorization, validation, and rate limits
+├── controllers/
+│   ├── bookings.js        # Booking, payment, cancellation, and receipt flows
+│   ├── listings.js        # Listing search, CRUD, and wishlist operations
+│   ├── reviews.js         # Guest review operations
+│   └── user.js            # Accounts, profiles, recovery, and host dashboards
+├── models/
+│   ├── booking.js         # Booking, payment, and refund data
+│   ├── listing.js         # Listing and inventory data
+│   ├── review.js          # Listing review data
+│   └── user.js            # User account data
+├── routes/
+│   ├── listing.js         # Listing, booking, and payment endpoints
+│   ├── review.js          # Review endpoints
+│   └── user.js           # Account and host/guest dashboard endpoints
+├── utils/
+│   ├── bookingPricing.js  # GST and cancellation calculations
+│   ├── razorpay.js        # Razorpay orders and verification
+│   ├── receiptPdf.js      # PDF receipt generation
+│   ├── mailer.js          # Gmail API email delivery
+│   ├── listingMapUrl.js   # Map URL generation
+│   └── wrapAsync.js       # Async route error forwarding
+├── views/                 # EJS layouts and page templates
+├── public/                # Browser JavaScript, CSS, and logo assets
+├── init/                  # Database seed and initialization utilities
+└── tests/smoke.test.js     # Offline smoke and behavior checks
+```
 
-## Local Development
+## Getting Started
 
 ### Prerequisites
 
-- **Node.js** `22.22.2+`
-- **MongoDB** URI (Atlas recommended)
-- **Cloudinary** credentials, **Mapbox** token, and **Razorpay** Test API keys
-- Gmail API OAuth client credentials and a refresh token for the sending Gmail account
+- Node.js 22.x
+- npm
+- MongoDB Atlas or a local MongoDB deployment
+- A Cloudinary account
+- A Mapbox access token
+- Razorpay Test API credentials
+- Gmail API OAuth credentials for production email delivery
 
-### Setup
+### Installation
 
-1. Install dependencies:
+1. Clone the repository:
+
+```bash
+git clone https://github.com/kaushalyadav2006/CollegeProject.git
+cd CollegeProject
+```
+
+2. Install dependencies:
 
 ```bash
 npm install
 ```
 
-2. Create a `.env` file in the project root:
+3. Create a `.env` file in the project root:
 
 ```env
-# Database & Session
-MONGO_URI="your_mongodb_connection_string"
-SECRET="a_long_random_session_secret"
+ATLASDB_URL=mongodb+srv://<username>:<password>@<cluster>/<database>
+SECRET=replace_with_a_long_random_secret
+MAP_TOKEN=pk.<your_mapbox_public_token>
 
-# Cloudinary
-CLOUD_NAME="your_cloudinary_cloud_name"
-CLOUD_API_KEY="your_cloudinary_api_key"
-CLOUD_API_SECRET="your_cloudinary_api_secret"
+CLOUD_NAME=<cloudinary_cloud_name>
+CLOUD_API_KEY=<cloudinary_api_key>
+CLOUD_API_SECRET=<cloudinary_api_secret>
 
-# Mapbox
-MAP_TOKEN="your_mapbox_token"
+RAZORPAY_KEY_ID=rzp_test_<id>
+RAZORPAY_KEY_SECRET=<razorpay_key_secret>
+RAZORPAY_WEBHOOK_SECRET=<razorpay_webhook_secret>
 
-# Razorpay (Test or Live)
-RAZORPAY_KEY_ID="rzp_test_..."
-RAZORPAY_KEY_SECRET="your_razorpay_key_secret"
-RAZORPAY_WEBHOOK_SECRET="your_razorpay_webhook_secret"
+GMAIL_CLIENT_ID=<oauth_client_id>
+GMAIL_CLIENT_SECRET=<oauth_client_secret>
+GMAIL_REFRESH_TOKEN=<oauth_refresh_token>
+EMAIL_FROM=StayPoint Bookings <authorized-sender@gmail.com>
 
-# Email delivery through Gmail API HTTPS (used locally and on Render)
-GMAIL_CLIENT_ID="your_oauth_client_id.apps.googleusercontent.com"
-GMAIL_CLIENT_SECRET="your_oauth_client_secret"
-GMAIL_REFRESH_TOKEN="your_oauth_refresh_token"
-EMAIL_FROM="StayPoint Bookings <your-authorized-gmail@gmail.com>"
+PORT=8080
+NODE_ENV=development
 ```
 
-All application email uses the Gmail API over HTTPS in local and deployed environments. Set the OAuth client ID, client secret, refresh token, and `EMAIL_FROM` to the Gmail account authorized in OAuth. Never commit credentials or tokens. Google OAuth apps in Testing status may issue refresh tokens that expire after 7 days; complete Google's publishing and verification requirements for reliable production use.
-Signup does not wait for the welcome email to send, so email service delays will not block account creation or the redirect.
+`MONGO_URI` can be used instead of `ATLASDB_URL`; the application accepts either name.
 
-3. Run verification tests & start the server:
+4. Start the application:
 
 ```bash
-npm test
 npm start
 ```
 
-4. Open `http://localhost:8080/listings`.
+The application will be available at `http://localhost:8080`. The `/` route redirects to `/listings`.
+
+## Environment Variables
+
+| Variable | Required | Purpose |
+| --- | :---: | --- |
+| `ATLASDB_URL` or `MONGO_URI` | Yes | MongoDB connection string |
+| `SECRET` | Yes | Express session signing and application HMAC secret |
+| `MAP_TOKEN` | Yes | Mapbox public token |
+| `CLOUD_NAME` | For uploads | Cloudinary cloud name |
+| `CLOUD_API_KEY` | For uploads | Cloudinary API key |
+| `CLOUD_API_SECRET` | For uploads | Cloudinary API secret |
+| `RAZORPAY_KEY_ID` | For payments | Razorpay API key ID |
+| `RAZORPAY_KEY_SECRET` | For payments | Razorpay API key secret |
+| `RAZORPAY_WEBHOOK_SECRET` | For webhooks | Secret used to validate Razorpay webhook signatures |
+| `GMAIL_CLIENT_ID` | For email | Google OAuth client ID |
+| `GMAIL_CLIENT_SECRET` | For email | Google OAuth client secret |
+| `GMAIL_REFRESH_TOKEN` | For email | Authorized Gmail account refresh token |
+| `EMAIL_FROM` | For email | Sender name and authorized Gmail address |
+| `PORT` | No | Server port; defaults to `8080` |
+| `NODE_ENV` | No | Set to `production` when deployed |
+
+Do not commit `.env` or production credentials. Google OAuth apps in Testing status may have refresh tokens that expire after 7 days.
+
+## Available Scripts
+
+```bash
+npm start  # Start the application with node app.js
+npm test   # Run the offline smoke test suite
+```
 
 ## Main Routes
 
-### Auth, Profile & Legal
-- `GET/POST /signup`, `GET/POST /login`, `GET /logout`
-- `GET /forgot`, `POST /forgot/username`, `POST /forgot/password`, `GET/POST /reset-password/:token`
-- `GET /profile`, `POST /profile/update`, `POST /profile/become-host`, `POST/DELETE /profile/avatar`
-- `GET /privacy`, `GET /terms`
+### Listings and Reviews
 
-### Listings & Reviews
-- `GET/POST /listings`, `GET /listings/new`, `GET/PUT/DELETE /listings/:id`, `GET /listings/:id/edit`
-- `GET /listings/wishlist`, `POST /listings/:id/wishlist`
-- `POST /listings/:id/reviews`, `DELETE /listings/:id/reviews/:reviewId`
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `GET /POST` | `/listings` | Browse or create listings |
+| `GET /listings/new` | `/listings/new` | Host listing form |
+| `GET /PUT /DELETE` | `/listings/:id` | View, update, or remove a listing |
+| `GET /listings/:id/edit` | `/listings/:id/edit` | Edit a listing |
+| `GET /POST` | `/listings/wishlist`, `/listings/:id/wishlist` | View or update wishlist |
+| `GET` | `/listings/suggestions` | Location suggestions |
+| `POST /DELETE` | `/listings/:id/reviews`, `/listings/:id/reviews/:reviewId` | Add or remove reviews |
 
-### Bookings, Payments & Webhooks
-- `GET /listings/:id` (booking form and review step), `POST /listings/:id/bookings` (non-JS fallback)
-- `POST /listings/:id/bookings/payment/order`, `POST /listings/:id/bookings/payment/verify`, `POST /listings/:id/bookings/payment/failed`
-- `GET /bookings`, `GET /bookings/:id`, `GET /bookings/:id/receipt`, `POST /bookings/:id/cancel`
-- `POST /bookings/:id/payment/order`, `POST /bookings/:id/payment/verify`, `POST /bookings/:id/payment/failed`
-- `GET /host/bookings`, `POST /host/bookings/:id/confirm`, `POST /host/bookings/:id/decline`, `GET /profile/listings`
-- `POST /webhooks/razorpay` (raw-body HMAC verified webhook)
+### Accounts
 
-## Deploy (Render)
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `GET /POST` | `/signup`, `/login` | Create or authenticate an account |
+| `GET` | `/logout` | Sign out |
+| `GET /POST` | `/forgot`, `/forgot/request-otp`, `/forgot/verify-otp` | Recover an account |
+| `GET /POST` | `/reset-password/:token` | Reset an account password |
+| `GET /POST /DELETE` | `/profile`, `/profile/*`, `/profile/avatar` | Update profile and account settings |
 
-- **Build command**: `npm install`
-- **Start command**: `npm start` (`node app.js`)
-- **Environment variables**: Add `MONGO_URI` (or `ATLASDB_URL`), `SECRET`, `CLOUD_NAME`, `CLOUD_API_KEY`, `CLOUD_API_SECRET`, `MAP_TOKEN`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, and `EMAIL_FROM` in the Render dashboard.
+### Bookings and Payments
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `POST` | `/listings/:id/bookings` | Create an unpaid booking fallback |
+| `POST` | `/listings/:id/bookings/payment/order` | Create a Razorpay pre-booking order |
+| `POST` | `/listings/:id/bookings/payment/verify` | Verify and confirm payment |
+| `POST` | `/listings/:id/bookings/payment/failed` | Record a payment failure |
+| `GET` | `/bookings`, `/bookings/:id` | View guest bookings and booking details |
+| `GET` | `/bookings/:id/receipt` | Download a PDF payment receipt |
+| `POST /PATCH` | `/bookings/:id/cancel` | Cancel an eligible booking |
+| `GET` | `/host/bookings`, `/profile/listings` | View host activity and listings |
+| `POST` | `/host/bookings/:id/confirm`, `/host/bookings/:id/decline` | Confirm or decline a booking |
+| `POST` | `/webhooks/razorpay` | Receive and validate Razorpay webhooks |
+| `GET` | `/health` | Check application and database health |
+
+## Booking and Refund Flow
+
+1. A guest selects dates, guest details, and the number of rooms.
+2. The server validates the stay and calculates the subtotal and 18% GST.
+3. A Razorpay order is created and presented through checkout.
+4. Razorpay payment is verified server-side using HMAC-SHA256.
+5. Room capacity is checked again before final confirmation.
+6. If capacity is available, the booking is confirmed and guests and hosts receive notifications.
+7. If capacity is unavailable, the payment is refunded automatically.
+8. Cancellations calculate the policy fee, refund the remaining amount, and generate a PDF receipt.
+
+## Deployment
+
+### Render
+
+Use these settings for a Render Web Service:
+
+- **Runtime:** Node
+- **Build command:** `npm install`
+- **Start command:** `npm start`
+- **Health check path:** `/health`
+- **Node version:** `22.x`
+
+Add all required environment variables in the Render dashboard. Set `NODE_ENV=production` so secure session cookies are enabled and the application trusts the proxy configuration.
+
+The deployment also needs Razorpay webhook configuration:
+
+1. Register `/webhooks/razorpay` as the webhook endpoint.
+2. Set the Razorpay webhook secret to `RAZORPAY_WEBHOOK_SECRET`.
+3. Subscribe to the payment events used by your checkout and reconciliation flow.
+
+## Testing
+
+Run the smoke test suite:
+
+```bash
+npm test
+```
+
+The suite checks pricing and refund calculations, booking validation defaults, account-mode rules, HMAC verification, Razorpay and mail helpers, EJS rendering, and route/template behavior without requiring a live database or external payment service.
+
+## Security
+
+- Helmet CSP headers and secure response defaults
+- MongoDB-backed encrypted session storage
+- HTTP-only, same-site session cookies
+- Secure cookies in production
+- Password authentication with Passport
+- Joi input validation
+- Auth and payment route rate limiting
+- Constant-time HMAC payment signature verification
+- Cloudinary upload restrictions
+- Credentials loaded only from environment variables
+
+Never expose `.env`, Razorpay secrets, Gmail refresh tokens, Cloudinary secrets, or the session secret in source control or browser code.
+
+## Contributing
+
+1. Fork the repository.
+2. Create a focused feature branch.
+3. Make your changes and run `npm test`.
+4. Open a pull request with a clear summary and testing notes.
 
 ## License
 
-ISC
+This project is licensed under the ISC License.
 
 ## Author
 
-Kaushal Yadav
+**Kaushal Yadav**
+
+- GitHub: [@kaushalyadav2006](https://github.com/kaushalyadav2006)
