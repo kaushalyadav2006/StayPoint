@@ -16,6 +16,13 @@ module.exports.listingSchema = Joi.object({
     location: Joi.string().required(),
     country: Joi.string().required(),
     price: Joi.number().required().min(0),
+    gstRate: Joi.any()
+      .custom((value, helpers) => {
+        if (value === undefined || value === null || value === "") return null;
+        if (value === 0 || value === "0") return 0;
+        return helpers.error("any.invalid");
+      })
+      .optional(),
     totalRooms: Joi.number().integer().min(1).max(500).empty("").default(1),
     hostEmail: Joi.string()
       .trim()
@@ -110,20 +117,29 @@ module.exports.bookingSchema = Joi.object({
         "string.pattern.base": "Phone number must be exactly 10 digits.",
         "string.empty": "Please enter a 10-digit phone number.",
       }),
-    checkIn: Joi.date().required().messages({
+    checkIn: Joi.date().optional().messages({
       "date.base": "Please select a valid check-in date.",
-      "any.required": "Please select a check-in date.",
     }),
-    checkOut: Joi.date().greater(Joi.ref("checkIn")).required().messages({
-      "date.greater": "Check-out date must be after check-in date.",
+    checkOut: Joi.date().min(Joi.ref("checkIn")).optional().messages({
+      "date.min": "Check-out date cannot be before check-in date.",
       "date.base": "Please select a valid check-out date.",
-      "any.required": "Please select a check-out date.",
     }),
+    startAt: Joi.date().optional().messages({
+      "date.base": "Please select a valid start date and time.",
+    }),
+    endAt: Joi.date().greater(Joi.ref("startAt")).optional().messages({
+      "date.greater": "End time must be after start time.",
+      "date.base": "Please select a valid end date and time.",
+    }),
+    startTime: Joi.string().trim().pattern(/^\d{2}:\d{2}$/).optional(),
+    endTime: Joi.string().trim().pattern(/^\d{2}:\d{2}$/).optional(),
     guests: Joi.number().integer().min(1).max(50).required().messages({
       "number.min": "Select at least 1 guest.",
       "number.max": "Maximum 50 guests allowed.",
     }),
   })
     .or("guestName", "guestNames")
+    .or("checkIn", "startAt")
+    .or("checkOut", "endAt")
     .required(),
 });

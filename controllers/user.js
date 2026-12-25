@@ -413,7 +413,7 @@ module.exports.renderProfile = async (req, res) => {
     await Promise.all([
       Booking.find({
         guest: req.user._id,
-        status: { $ne: "awaiting_payment" },
+        status: { $nin: ["awaiting_payment", "held"] },
       })
         .populate({
           path: "listing",
@@ -438,7 +438,7 @@ module.exports.renderProfile = async (req, res) => {
     hostEnabled && hostListingIds.length
       ? Booking.find({
           listing: { $in: hostListingIds },
-          status: { $ne: "awaiting_payment" },
+          status: { $nin: ["awaiting_payment", "held"] },
         })
           .populate("guest", "username email")
           .populate({
@@ -918,7 +918,7 @@ module.exports.renderMyListings = async (req, res) => {
   const bookings = listingIds.length
     ? await Booking.find({
         listing: { $in: listingIds },
-        status: { $ne: "awaiting_payment" },
+        status: { $nin: ["awaiting_payment", "held"] },
       })
         .populate("guest", "username email")
         .sort({ createdAt: -1 })
@@ -990,7 +990,7 @@ module.exports.updateListingQuickPrice = async (req, res) => {
 module.exports.renderBookings = async (req, res) => {
   const bookings = await Booking.find({
     guest: req.user._id,
-    status: { $ne: "awaiting_payment" },
+    status: { $nin: ["awaiting_payment", "held"] },
   })
     .populate("listing")
     .sort({ createdAt: -1 });
@@ -1094,7 +1094,7 @@ const LEGAL_PAGES = {
         id: "bookings-and-payments",
         heading: "Booking Requests, GST & Payments",
         paragraphs: [
-          "Stay totals are calculated from the host's nightly rate multiplied by the number of nights plus 18% GST.",
+          "Stay totals are calculated from the property's nightly rate, stay duration, and applicable Indian hotel GST slabs (0% up to ₹1,000/night, 5% for ₹1,001–₹7,500/night, and 18% above ₹7,500/night, unless marked tax-exempt).",
           "Payment via Razorpay must be confirmed before your booking is finalized. If room capacity is available, the booking is automatically confirmed; otherwise, the payment is fully refunded. You receive an email and downloadable PDF receipt.",
         ],
       },

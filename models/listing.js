@@ -31,10 +31,22 @@ const listingSchema = new Schema({
     },
   ],
   price: Number,
+  gstRate: {
+    type: Number,
+    min: 0,
+    max: 1,
+    default: null,
+  },
   totalRooms: {
     type: Number,
     default: 1,
     min: 1,
+  },
+  turnoverBufferMinutes: {
+    type: Number,
+    default: 0,
+    min: 0,
+    max: 720,
   },
   hostEmail: {
     type: String,
@@ -78,6 +90,14 @@ const listingSchema = new Schema({
       type: [Number],
       required: true,
     },
+  },
+  bookingLockToken: {
+    type: String,
+    default: undefined,
+  },
+  bookingLockExpiresAt: {
+    type: Date,
+    default: undefined,
   },
 });
 

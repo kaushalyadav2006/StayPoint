@@ -9,6 +9,8 @@ const GUEST_GENDER_OPTIONS = [
 const bookingForm = document.querySelector(".booking-form");
 const checkInInput = document.getElementById("checkIn");
 const checkOutInput = document.getElementById("checkOut");
+const startTimeInput = document.getElementById("startTime");
+const endTimeInput = document.getElementById("endTime");
 const guestCountInput = document.getElementById("guests");
 const guestDemographicsFields = document.getElementById(
   "guestDemographicsFields",
@@ -23,6 +25,7 @@ const defaultCheckOutMin = checkOutInput?.min;
 const estimateBox = document.getElementById("bookingEstimate");
 const estimateNights = document.getElementById("bookingEstimateNights");
 const estimateSubtotal = document.getElementById("bookingEstimateSubtotal");
+const estimateGstLabel = document.getElementById("bookingEstimateGstLabel");
 const estimateGst = document.getElementById("bookingEstimateGst");
 const estimateTotal = document.getElementById("bookingEstimateTotal");
 const conflictAlert = document.getElementById("bookingConflictAlert");
@@ -58,6 +61,45 @@ function parseIsoUtcMs(value) {
   return date.getTime();
 }
 
+function parseTimeClock(value, fallbackHour, fallbackMinute = 0) {
+  if (typeof value === "string") {
+    const match = /^(\d{2}):(\d{2})$/.exec(value.trim());
+    if (match) {
+      const hour = Number(match[1]);
+      const minute = Number(match[2]);
+      if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+        return { hour, minute };
+      }
+    }
+  }
+  return { hour: fallbackHour, minute: fallbackMinute };
+}
+
+function buildUtcTimestampMs(dateStr, timeStr, fallbackHour) {
+  const dayMs = parseIsoUtcMs(dateStr);
+  if (Number.isNaN(dayMs)) return NaN;
+  const d = new Date(dayMs);
+  const { hour, minute } = parseTimeClock(timeStr, fallbackHour, 0);
+  return Date.UTC(
+    d.getUTCFullYear(),
+    d.getUTCMonth(),
+    d.getUTCDate(),
+    hour,
+    minute,
+    0,
+    0,
+  );
+}
+
+function parseRangeBoundaryMs(range, isEnd) {
+  const isoStr = isEnd ? range?.endAt : range?.startAt;
+  if (isoStr) {
+    const parsed = Date.parse(isoStr);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  return parseIsoUtcMs(isEnd ? range?.end : range?.start);
+}
+
 function getTodayUtcMs() {
   const now = new Date();
   return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
@@ -72,19 +114,19 @@ const userBookedRanges = parseBookedRangesAttr(
 
 function findOverlappingRange(ranges, startMs, endMs) {
   return ranges.find((range) => {
-    const rangeStart = parseIsoUtcMs(range.start);
-    const rangeEnd = parseIsoUtcMs(range.end);
+    const rangeStart = parseRangeBoundaryMs(range, false);
+    const rangeEnd = parseRangeBoundaryMs(range, true);
     if (Number.isNaN(rangeStart) || Number.isNaN(rangeEnd)) return false;
     return rangeStart < endMs && rangeEnd > startMs;
   });
 }
 
-function findRangeContainingDate(ranges, dateMs) {
+function findRangeContainingDate(ranges, startAtMs) {
   return ranges.find((range) => {
-    const rangeStart = parseIsoUtcMs(range.start);
-    const rangeEnd = parseIsoUtcMs(range.end);
+    const rangeStart = parseRangeBoundaryMs(range, false);
+    const rangeEnd = parseRangeBoundaryMs(range, true);
     if (Number.isNaN(rangeStart) || Number.isNaN(rangeEnd)) return false;
-    return dateMs >= rangeStart && dateMs < rangeEnd;
+    return startAtMs >= rangeStart && startAtMs < rangeEnd;
   });
 }
 
@@ -145,11 +187,11 @@ function sanitizeAndValidatePhone() {
     guestPhoneInput.value = digitsOnly;
   }
   if (!digitsOnly) {
-    guestPhoneInput.setCustomValidity("Please enter a 10-digit phone number.");
+    guestPhoneInput.setCustomValidity("Enter phone number");
     return false;
   }
   if (!PHONE_10_DIGIT_REGEX.test(digitsOnly)) {
-    guestPhoneInput.setCustomValidity("Phone number must be exactly 10 digits.");
+    guestPhoneInput.setCustomValidity("Enter 10 digits");
     return false;
   }
   guestPhoneInput.setCustomValidity("");
@@ -295,10 +337,7 @@ function renderGuestFields() {
     nameInput.value =
       existingNames[index] ?? guestNameValueCache.get(index) ?? "";
     guestNameValueCache.set(index, nameInput.value);
-    const nameFeedback = document.createElement("div");
-    nameFeedback.className = "invalid-feedback";
-    nameFeedback.textContent = "Enter a name between 2 and 80 characters.";
-    nameField.append(nameLabel, nameInput, nameFeedback);
+    nameField.append(nameLabel, nameInput);
 
     const ageField = document.createElement("div");
     ageField.className = "show-compact-field";
@@ -326,10 +365,7 @@ function renderGuestFields() {
       existingAges[index] ?? guestAgeValueCache.get(index) ?? "";
     guestAgeValueCache.set(index, ageInput.value);
 
-    const ageFeedback = document.createElement("div");
-    ageFeedback.className = "invalid-feedback";
-    ageFeedback.textContent = "Enter an age from 0 to 120.";
-    ageField.append(ageLabel, ageInput, ageFeedback);
+    ageField.append(ageLabel, ageInput);
 
     const genderField = document.createElement("div");
     genderField.className = "show-compact-field";
@@ -363,10 +399,7 @@ function renderGuestFields() {
       existingGenders[index] ?? guestGenderValueCache.get(index) ?? "";
     guestGenderValueCache.set(index, genderSelect.value);
 
-    const genderFeedback = document.createElement("div");
-    genderFeedback.className = "invalid-feedback";
-    genderFeedback.textContent = "Select a gender option.";
-    genderField.append(genderLabel, genderSelect, genderFeedback);
+    genderField.append(genderLabel, genderSelect);
 
     const demographicFields = document.createElement("div");
     demographicFields.className = "show-guest-demographic-fields";
@@ -421,9 +454,7 @@ function validateGuestNames() {
   for (const input of inputs) {
     const name = input.value.trim();
     const nameValid = name.length >= 2 && name.length <= 80;
-    input.setCustomValidity(
-      nameValid ? "" : "Enter a name between 2 and 80 characters.",
-    );
+    input.setCustomValidity(nameValid ? "" : "Enter name");
     if (!nameValid) valid = false;
   }
   return valid;
@@ -450,18 +481,14 @@ function validateGuestDemographics() {
       Number.isInteger(age) &&
       age >= 0 &&
       age <= 120;
-    input.setCustomValidity(
-      ageValid ? "" : "Enter an age from 0 to 120.",
-    );
+    input.setCustomValidity(ageValid ? "" : "Enter age");
     if (!ageValid) valid = false;
   });
   genderInputs.forEach((input) => {
     const genderValid = GUEST_GENDER_OPTIONS.some(
       ([value]) => input.value === value,
     );
-    input.setCustomValidity(
-      genderValid ? "" : "Select a gender option.",
-    );
+    input.setCustomValidity(genderValid ? "" : "Select gender");
     if (!genderValid) valid = false;
   });
   return valid;
@@ -489,11 +516,17 @@ function validateBookingDates() {
   }
 
   const todayMs = getTodayUtcMs();
-  const startMs = hasCheckIn ? parseIsoUtcMs(checkInInput.value) : NaN;
-  const endMs = hasCheckOut ? parseIsoUtcMs(checkOutInput.value) : NaN;
+  const startDayMs = hasCheckIn ? parseIsoUtcMs(checkInInput.value) : NaN;
+  const endDayMs = hasCheckOut ? parseIsoUtcMs(checkOutInput.value) : NaN;
+  const startAtMs = hasCheckIn
+    ? buildUtcTimestampMs(checkInInput.value, startTimeInput?.value, 14)
+    : NaN;
+  const endAtMs = hasCheckOut
+    ? buildUtcTimestampMs(checkOutInput.value, endTimeInput?.value, 11)
+    : NaN;
 
   if (hasCheckIn) {
-    if (Number.isNaN(startMs) || startMs < todayMs) {
+    if (Number.isNaN(startDayMs) || startDayMs < todayMs) {
       const pastMsg = "Choose today or a future check-in date.";
       checkInInput.setCustomValidity(pastMsg);
       checkInInput.classList.add("is-date-conflict");
@@ -503,10 +536,10 @@ function validateBookingDates() {
 
     const startListingConflict = findRangeContainingDate(
       listingBookedRanges,
-      startMs,
+      startAtMs,
     );
     const startUserConflict = !startListingConflict
-      ? findRangeContainingDate(userBookedRanges, startMs)
+      ? findRangeContainingDate(userBookedRanges, startAtMs)
       : null;
     if (startListingConflict || startUserConflict) {
       const notice = formatRangeNotice(
@@ -525,11 +558,11 @@ function validateBookingDates() {
     return false;
   }
 
-  if (Number.isNaN(endMs)) {
+  if (Number.isNaN(endDayMs) || Number.isNaN(endAtMs)) {
     checkOutInput.setCustomValidity("Please choose valid dates.");
     return false;
   }
-  if (endMs <= startMs) {
+  if (endAtMs <= startAtMs) {
     checkOutInput.setCustomValidity("Check-out must be after check-in.");
     checkOutInput.classList.add("is-date-conflict");
     return false;
@@ -537,11 +570,11 @@ function validateBookingDates() {
 
   const rangeListingConflict = findOverlappingRange(
     listingBookedRanges,
-    startMs,
-    endMs,
+    startAtMs,
+    endAtMs,
   );
   const rangeUserConflict = !rangeListingConflict
-    ? findOverlappingRange(userBookedRanges, startMs, endMs)
+    ? findOverlappingRange(userBookedRanges, startAtMs, endAtMs)
     : null;
 
   if (rangeListingConflict || rangeUserConflict) {
@@ -560,39 +593,86 @@ function validateBookingDates() {
   return true;
 }
 
+function computeCheckoutQuote() {
+  if (!checkInInput || !checkOutInput || !estimateBox) return null;
+  const nightlyPrice = Number(estimateBox.dataset.nightlyPrice || 0);
+  if (!Number.isFinite(nightlyPrice) || nightlyPrice <= 0) return null;
+  const listingGstOverride =
+    estimateBox.dataset.gstRate === "0" ? { gstRate: 0 } : undefined;
+
+  const startAtMs = buildUtcTimestampMs(
+    checkInInput.value,
+    startTimeInput?.value,
+    14,
+  );
+  const endAtMs = buildUtcTimestampMs(
+    checkOutInput.value,
+    endTimeInput?.value,
+    11,
+  );
+  if (Number.isNaN(startAtMs) || Number.isNaN(endAtMs) || endAtMs <= startAtMs) {
+    return null;
+  }
+
+  if (window.StayPointPricing && typeof window.StayPointPricing.priceQuote === "function") {
+    return window.StayPointPricing.priceQuote({
+      listing: listingGstOverride,
+      nightlyRate: nightlyPrice,
+      startAt: new Date(startAtMs),
+      endAt: new Date(endAtMs),
+    });
+  }
+
+  const durationMs = endAtMs - startAtMs;
+  const nights = Math.max(1, Math.round(durationMs / (1000 * 60 * 60 * 24)));
+  const subtotal = Math.round(nights * nightlyPrice);
+  const gstRate =
+    listingGstOverride?.gstRate === 0
+      ? 0
+      : nightlyPrice <= 1000
+        ? 0
+        : nightlyPrice <= 7500
+          ? 0.05
+          : 0.18;
+  const gstPercent = Number((gstRate * 100).toFixed(2));
+  const gstAmount = Math.round(subtotal * gstRate);
+  return {
+    startAt: new Date(startAtMs),
+    endAt: new Date(endAtMs),
+    nights,
+    isCustomDuration: false,
+    durationLabel: `${nights} ${nights === 1 ? "night" : "nights"}`,
+    nightlyRate: nightlyPrice,
+    gstRate,
+    gstPercent,
+    gstLabel: gstRate > 0 ? `GST (${gstPercent}%)` : "GST (0% Exempt)",
+    subtotal,
+    gstAmount,
+    totalAmount: subtotal + gstAmount,
+  };
+}
+
 function updateBookingEstimate() {
   if (!checkInInput || !checkOutInput) return;
   const areDatesValid = validateBookingDates();
   if (!estimateBox) return;
 
-  const startMs = parseIsoUtcMs(checkInInput.value);
-  const endMs = parseIsoUtcMs(checkOutInput.value);
-  const nightlyPrice = Number(estimateBox.dataset.nightlyPrice || 0);
-
-  if (
-    !areDatesValid ||
-    Number.isNaN(startMs) ||
-    Number.isNaN(endMs) ||
-    !Number.isFinite(nightlyPrice) ||
-    nightlyPrice <= 0
-  ) {
+  const quote = areDatesValid ? computeCheckoutQuote() : null;
+  if (!quote) {
     estimateBox.hidden = true;
     return;
   }
 
-  const nights = Math.round((endMs - startMs) / (1000 * 60 * 60 * 24));
-  const subtotal = Math.round(nights * nightlyPrice);
-  const gst = Math.round(subtotal * 0.18);
-  const total = subtotal + gst;
-
   if (estimateNights) {
-    estimateNights.textContent = `${nights} ${nights === 1 ? "night" : "nights"} × ₹${nightlyPrice.toLocaleString("en-IN")}`;
+    estimateNights.textContent = `${quote.durationLabel} · ₹${quote.nightlyRate.toLocaleString("en-IN")}/night rate`;
   }
   if (estimateSubtotal)
-    estimateSubtotal.textContent = `₹ ${subtotal.toLocaleString("en-IN")}`;
-  if (estimateGst) estimateGst.textContent = `₹ ${gst.toLocaleString("en-IN")}`;
+    estimateSubtotal.textContent = `₹ ${quote.subtotal.toLocaleString("en-IN")}`;
+  if (estimateGstLabel)
+    estimateGstLabel.textContent = quote.gstLabel || "GST";
+  if (estimateGst) estimateGst.textContent = `₹ ${quote.gstAmount.toLocaleString("en-IN")}`;
   if (estimateTotal)
-    estimateTotal.textContent = `₹ ${total.toLocaleString("en-IN")}`;
+    estimateTotal.textContent = `₹ ${quote.totalAmount.toLocaleString("en-IN")}`;
   estimateBox.hidden = false;
 }
 
@@ -619,58 +699,40 @@ function renderBookingReviewGuestDetails(guestCount) {
   const guestNames = getGuestNameInputs();
   const guestAges = getGuestDemographicInputs("booking[guestAges][]");
   const guestGenders = getGuestGenderInputs();
-  const cards = Array.from({ length: guestCount }, (_, index) => {
-    const card = document.createElement("article");
-    card.className = "booking-review-guest-card";
-    const heading = document.createElement("strong");
-    heading.textContent = `Guest ${index + 1}`;
-    const details = document.createElement("dl");
-    details.className = "booking-review-guest-fields";
+  const rows = Array.from({ length: guestCount }, (_, index) => {
+    const item = document.createElement("div");
+    item.className = "booking-review-guest-row";
 
+    const name = guestNames[index]?.value.trim() || "—";
+    const ageVal = guestAges[index]?.value;
     const gender =
       guestGenders[index]?.selectedOptions[0]?.textContent?.trim() || "—";
-    const rows = [
-      ["Name", guestNames[index]?.value.trim() || "—"],
-      ["Age", guestAges[index]?.value || "—"],
-      ["Gender", gender],
-    ];
-    for (const [label, value] of rows) {
-      const row = document.createElement("div");
-      const term = document.createElement("dt");
-      term.textContent = label;
-      const description = document.createElement("dd");
-      description.textContent = value;
-      row.append(term, description);
-      details.append(row);
-    }
 
-    card.append(heading, details);
-    return card;
+    const left = document.createElement("span");
+    left.className = "booking-review-guest-name";
+    left.textContent = guestCount > 1 ? `${index + 1}. ${name}` : name;
+
+    const right = document.createElement("span");
+    right.className = "booking-review-guest-meta";
+    right.textContent = `${ageVal !== "" && ageVal !== undefined ? `${ageVal} yrs` : "—"}, ${gender}`;
+
+    item.append(left, right);
+    return item;
   });
-  guestList.replaceChildren(...cards);
+  guestList.replaceChildren(...rows);
 }
 
 function populateBookingReview() {
   const checkInValue = checkInInput?.value || "";
   const checkOutValue = checkOutInput?.value || "";
   const checkInMs = parseIsoUtcMs(checkInValue);
-  const checkOutMs = parseIsoUtcMs(checkOutValue);
-  const nightlyPrice = Number(estimateBox?.dataset.nightlyPrice || 0);
-  const nights = Math.round((checkOutMs - checkInMs) / (1000 * 60 * 60 * 24));
+  const quote = computeCheckoutQuote();
 
-  if (
-    Number.isNaN(checkInMs) ||
-    Number.isNaN(checkOutMs) ||
-    nights < 1 ||
-    !Number.isFinite(nightlyPrice) ||
-    nightlyPrice <= 0
-  ) {
+  if (Number.isNaN(checkInMs) || !quote) {
     return false;
   }
 
-  const subtotal = Math.round(nights * nightlyPrice);
-  const gst = Math.round(subtotal * 0.18);
-  const total = subtotal + gst;
+  const { subtotal, gstAmount: gst, gstLabel, totalAmount: total, durationLabel, isCustomDuration, startAt, endAt } = quote;
   const formatInr = (amount) => `₹ ${amount.toLocaleString("en-IN")}`;
   const guestCount = Number(guestCountInput?.value || 1);
   const daysUntilCheckIn = Math.round(
@@ -700,13 +762,19 @@ function populateBookingReview() {
     "reviewGuestCount",
     `${guestCount} ${guestCount === 1 ? "guest" : "guests"}`,
   );
-  setBookingReviewValue("reviewCheckIn", formatBookingReviewDate(checkInValue));
-  setBookingReviewValue("reviewCheckOut", formatBookingReviewDate(checkOutValue));
-  setBookingReviewValue(
-    "reviewNights",
-    `${nights} ${nights === 1 ? "night" : "nights"}`,
-  );
+  const checkInLabel =
+    isCustomDuration && window.StayPointPricing?.formatUtcDisplayDateTime
+      ? window.StayPointPricing.formatUtcDisplayDateTime(startAt)
+      : formatBookingReviewDate(checkInValue);
+  const checkOutLabel =
+    isCustomDuration && window.StayPointPricing?.formatUtcDisplayDateTime
+      ? window.StayPointPricing.formatUtcDisplayDateTime(endAt)
+      : formatBookingReviewDate(checkOutValue);
+  setBookingReviewValue("reviewCheckIn", checkInLabel);
+  setBookingReviewValue("reviewCheckOut", checkOutLabel);
+  setBookingReviewValue("reviewNights", durationLabel);
   setBookingReviewValue("reviewSubtotal", formatInr(subtotal));
+  setBookingReviewValue("reviewGstLabel", gstLabel || "GST");
   setBookingReviewValue("reviewGst", formatInr(gst));
   setBookingReviewValue("reviewTotal", formatInr(total));
   setBookingReviewValue("reviewCancellationEstimate", cancellationMessage);
@@ -735,7 +803,7 @@ guestCountInput?.addEventListener("change", renderGuestFields);
 if (checkInInput && checkOutInput) {
   const handleCheckInUpdate = () => {
     checkOutInput.min = checkInInput.value || defaultCheckOutMin;
-    if (checkOutInput.value && checkOutInput.value <= checkInInput.value) {
+    if (checkOutInput.value && checkOutInput.value < checkInInput.value) {
       checkOutInput.value = "";
     }
     updateBookingEstimate();
@@ -745,6 +813,10 @@ if (checkInInput && checkOutInput) {
   checkInInput.addEventListener("input", handleCheckInUpdate);
   checkOutInput.addEventListener("change", updateBookingEstimate);
   checkOutInput.addEventListener("input", updateBookingEstimate);
+  startTimeInput?.addEventListener("change", updateBookingEstimate);
+  startTimeInput?.addEventListener("input", updateBookingEstimate);
+  endTimeInput?.addEventListener("change", updateBookingEstimate);
+  endTimeInput?.addEventListener("input", updateBookingEstimate);
   updateBookingEstimate();
 }
 
@@ -820,11 +892,14 @@ if (bookingForm) {
         event.preventDefault();
         event.stopPropagation();
         bookingForm.classList.add("was-validated");
-        const firstInvalidField = bookingForm.querySelector(
+        const invalidFields = bookingForm.querySelectorAll(
           "input:invalid, select:invalid",
         );
+        invalidFields.forEach((field) => {
+          field.dataset.validationTouched = "true";
+        });
+        const firstInvalidField = invalidFields[0];
         if (firstInvalidField) {
-          firstInvalidField.dataset.validationTouched = "true";
           firstInvalidField.focus();
         }
       }
@@ -869,6 +944,7 @@ if (bookingForm) {
       submitButton.textContent = "Preparing payment...";
     }
 
+    const quote = computeCheckoutQuote();
     const bookingPayload = {
       guestNames: getGuestNameInputs().map((input) => input.value.trim()),
       guestName: getGuestNameInputs()[0]?.value?.trim() || "",
@@ -880,6 +956,10 @@ if (bookingForm) {
       guestPhone: guestPhoneInput?.value?.trim() || "",
       checkIn: checkInInput?.value || "",
       checkOut: checkOutInput?.value || "",
+      startTime: startTimeInput?.value || "14:00",
+      endTime: endTimeInput?.value || "11:00",
+      startAt: quote?.startAt ? quote.startAt.toISOString() : "",
+      endAt: quote?.endAt ? quote.endAt.toISOString() : "",
       guests: guestCountInput?.value || "1",
     };
 

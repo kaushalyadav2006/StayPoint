@@ -12,7 +12,13 @@
       ? listing.geometry.coordinates
       : [77.209, 28.6139];
   const basePrice = Number(listing.price || 0);
-  const gstInclPrice = Math.round(basePrice * 1.18);
+  const fallbackEditRate =
+    listing.gstRate === 0 ? 0 : basePrice <= 1000 ? 0 : basePrice <= 7500 ? 0.05 : 0.18;
+  const editQuote =
+    typeof priceQuote === "function"
+      ? priceQuote({ listing, nights: 1 })
+      : { totalAmount: basePrice + Math.round(basePrice * fallbackEditRate), gstSummaryLabel: fallbackEditRate > 0 ? `${Number((fallbackEditRate * 100).toFixed(2))}% GST` : "GST exempt (0%)" };
+  const gstInclPrice = editQuote.totalAmount;
 %>
 
 <main class="new-listing-page edit-listing-page">
@@ -272,6 +278,17 @@
                 />
               </div>
               <div class="invalid-feedback">Enter at least 1 room or unit.</div>
+            </div>
+
+            <div class="new-field">
+              <label for="gstRate">
+                GST rule
+                <span class="optional-label">Indian tariff slab</span>
+              </label>
+              <select id="gstRate" name="listing[gstRate]" class="form-select">
+                <option value="" <%= listing.gstRate !== 0 ? "selected" : "" %>>Auto by rate (0% / 5% / 18%)</option>
+                <option value="0" <%= listing.gstRate === 0 ? "selected" : "" %>>Tax-exempt / Unregistered host (0%)</option>
+              </select>
             </div>
           </div>
           <div id="suggestLiveStatus" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>

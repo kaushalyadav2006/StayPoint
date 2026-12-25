@@ -83,15 +83,38 @@ const getCurrentParams = () => {
     category: params.get("category") || "",
     country: countrySelect?.value || params.get("country") || "",
     sort: sortSelect?.value || params.get("sort") || "featured",
+    checkIn: params.get("checkIn") || "",
+    checkOut: params.get("checkOut") || "",
+    startTime: params.get("startTime") || "",
+    endTime: params.get("endTime") || "",
+    startAt: params.get("startAt") || "",
+    endAt: params.get("endAt") || "",
   };
 };
 
-const buildQueryString = ({ q, category, country, sort }) => {
+const buildQueryString = ({
+  q,
+  category,
+  country,
+  sort,
+  checkIn,
+  checkOut,
+  startTime,
+  endTime,
+  startAt,
+  endAt,
+}) => {
   const params = new URLSearchParams();
   if (q) params.set("q", q);
   if (category) params.set("category", category);
   if (country) params.set("country", country);
   if (sort && sort !== "featured") params.set("sort", sort);
+  if (startAt) params.set("startAt", startAt);
+  if (endAt) params.set("endAt", endAt);
+  if (checkIn) params.set("checkIn", checkIn);
+  if (checkOut) params.set("checkOut", checkOut);
+  if (startTime) params.set("startTime", startTime);
+  if (endTime) params.set("endTime", endTime);
   const str = params.toString();
   return str ? `?${str}` : "";
 };
@@ -168,7 +191,18 @@ document.addEventListener("click", async (event) => {
   let nextState;
 
   if (clearButton) {
-    nextState = { q: "", category: "", country: "", sort: current.sort };
+    nextState = {
+      q: "",
+      category: "",
+      country: "",
+      sort: current.sort,
+      checkIn: current.checkIn,
+      checkOut: current.checkOut,
+      startTime: current.startTime,
+      endTime: current.endTime,
+      startAt: current.startAt,
+      endAt: current.endAt,
+    };
   } else {
     const clickedCategory =
       filter?.dataset.category ||
@@ -177,10 +211,8 @@ document.addEventListener("click", async (event) => {
       "";
     const toggledCategory = current.category === clickedCategory ? "" : clickedCategory;
     nextState = {
-      q: current.q,
+      ...current,
       category: toggledCategory,
-      country: current.country,
-      sort: current.sort,
     };
   }
 

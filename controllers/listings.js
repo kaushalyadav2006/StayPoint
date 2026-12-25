@@ -11,7 +11,10 @@ const {
   getUserActiveBookingForListing,
   canGuestCancelBooking,
   getTodayUtc,
+  resolveStayInterval,
+  getListingIdsUnavailableForInterval,
 } = require("./bookings.js");
+const { priceQuote } = require("../utils/bookingPricing.js");
 const mapToken = process.env.MAP_TOKEN;
 const geocodingClient = mbxGeocoding({ accessToken: mapToken });
 
@@ -54,6 +57,74 @@ function buildDefaultCategory(title, location) {
     [cleanTitle, cleanLocation].filter(Boolean).join(" · ").slice(0, 80) ||
     "Stay"
   );
+}
+
+function padTwo(value) {
+  return String(value).padStart(2, "0");
+}
+
+function toUtcDateString(date) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "";
+  return `${date.getUTCFullYear()}-${padTwo(date.getUTCMonth() + 1)}-${padTwo(date.getUTCDate())}`;
+}
+
+function toUtcTimeString(date) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "";
+  return `${padTwo(date.getUTCHours())}:${padTwo(date.getUTCMinutes())}`;
+}
+
+function resolveSearchIntervalFromQuery(query = {}) {
+  const hasAny =
+    query.startAt || query.endAt || query.checkIn || query.checkOut;
+  if (!hasAny) {
+    return {
+      hasInterval: false,
+      startAt: null,
+      endAt: null,
+      startAtIso: "",
+      endAtIso: "",
+      checkIn: "",
+      checkOut: "",
+      startTime: "",
+      endTime: "",
+    };
+  }
+  const interval = resolveStayInterval({
+    checkIn: query.checkIn,
+    checkOut: query.checkOut,
+    startAt: query.startAt,
+    endAt: query.endAt,
+    startTime: query.startTime,
+    endTime: query.endTime,
+  });
+  if (
+    !interval.startAt ||
+    !interval.endAt ||
+    interval.endAt <= interval.startAt
+  ) {
+    return {
+      hasInterval: false,
+      startAt: null,
+      endAt: null,
+      startAtIso: "",
+      endAtIso: "",
+      checkIn: String(query.checkIn || "").trim(),
+      checkOut: String(query.checkOut || "").trim(),
+      startTime: String(query.startTime || "").trim(),
+      endTime: String(query.endTime || "").trim(),
+    };
+  }
+  return {
+    hasInterval: true,
+    startAt: interval.startAt,
+    endAt: interval.endAt,
+    startAtIso: interval.startAt.toISOString(),
+    endAtIso: interval.endAt.toISOString(),
+    checkIn: toUtcDateString(interval.checkInDate || interval.startAt),
+    checkOut: toUtcDateString(interval.checkOutDate || interval.endAt),
+    startTime: toUtcTimeString(interval.startAt),
+    endTime: toUtcTimeString(interval.endAt),
+  };
 }
 
 function escapeRegex(value) {
@@ -324,8 +395,10 @@ module.exports.showListing = async (req, res) => {
     return res.redirect("/listings");
   }
   if (!listing.slug) await listing.save();
+  const querySuffixIndex = req.originalUrl ? req.originalUrl.indexOf("?") : -1;
+  const querySuffix = querySuffixIndex >= 0 ? req.originalUrl.slice(querySuffixIndex) : "";
   if (id !== listing.slug) {
-    return res.redirect(301, `/listings/${listing.slug}`);
+    return res.redirect(301, `/listings/${listing.slug}${querySuffix}`);
   }
   await listing.populate([
     { path: "reviews", populate: { path: "author" } },
@@ -339,6 +412,15 @@ module.exports.showListing = async (req, res) => {
       : Promise.resolve(null),
   ]);
 
+  const initialSearchInterval = resolveSearchIntervalFromQuery(req.query);
+  const listingAllInQuote = initialSearchInterval.hasInterval
+    ? priceQuote({
+        listing,
+        startAt: initialSearchInterval.startAt,
+        endAt: initialSearchInterval.endAt,
+      })
+    : priceQuote({ listing, nights: 1 });
+
   res.render("listings/show.ejs", {
     listing,
     reviews: listing.reviews,
@@ -348,6 +430,8 @@ module.exports.showListing = async (req, res) => {
     userBookedRanges,
     userListingBooking,
     canCancelUserListingBooking: canGuestCancelBooking(userListingBooking),
+    initialSearchInterval,
+    listingAllInQuote,
   });
 };
 
@@ -374,12 +458,16 @@ function buildSanitizedListingFields(bodyListing, { totalRooms, location, countr
     longitude: _lng,
     latitude: _lat,
     coordsPinned: _pinned,
+    gstRate: rawGstRate,
     ...rest
   } = bodyListing || {};
+  const normalizedGstRate =
+    rawGstRate === 0 || rawGstRate === "0" ? 0 : null;
   return {
     ...rest,
     ...(location !== undefined ? { location } : {}),
     ...(country !== undefined ? { country } : {}),
+    gstRate: normalizedGstRate,
     totalRooms,
     hostEmail: String(bodyListing?.hostEmail || "")
       .trim()
@@ -734,7 +822,45 @@ module.exports.index = async (req, res) => {
     ...new Set(rawCountries.map((item) => (item || "").trim()).filter(Boolean)),
   ].sort((a, b) => a.localeCompare(b));
 
-  if (q && !category && !country && allListings.length === 0) {
+  const searchInterval = resolveSearchIntervalFromQuery(req.query);
+  let filteredListings = allListings;
+  if (searchInterval.hasInterval && allListings.length > 0) {
+    const unavailableIds = await getListingIdsUnavailableForInterval(
+      allListings.map((l) => l._id),
+      searchInterval.startAt,
+      searchInterval.endAt,
+    );
+    filteredListings = allListings.filter(
+      (listing) => !unavailableIds.has(String(listing._id)),
+    );
+  }
+
+  const listingQuotes = {};
+  for (const listing of filteredListings) {
+    listingQuotes[String(listing._id)] = searchInterval.hasInterval
+      ? priceQuote({
+          listing,
+          startAt: searchInterval.startAt,
+          endAt: searchInterval.endAt,
+        })
+      : priceQuote({ listing, nights: 1 });
+  }
+
+  if (sort === "price-asc") {
+    filteredListings.sort(
+      (a, b) =>
+        (listingQuotes[String(a._id)]?.totalAmount || 0) -
+        (listingQuotes[String(b._id)]?.totalAmount || 0),
+    );
+  } else if (sort === "price-desc") {
+    filteredListings.sort(
+      (a, b) =>
+        (listingQuotes[String(b._id)]?.totalAmount || 0) -
+        (listingQuotes[String(a._id)]?.totalAmount || 0),
+    );
+  }
+
+  if (q && !category && !country && !searchInterval.hasInterval && filteredListings.length === 0) {
     req.flash(
       "error",
       "No listings found for this location. Try a different search.",
@@ -742,11 +868,13 @@ module.exports.index = async (req, res) => {
     return res.redirect("/listings");
   }
   res.render("listings/index.ejs", {
-    allListings,
+    allListings: filteredListings,
     q,
     category,
     country,
     countries,
     sort,
+    searchInterval,
+    listingQuotes,
   });
 };

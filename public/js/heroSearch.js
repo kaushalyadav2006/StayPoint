@@ -9,6 +9,8 @@
   const whenSummary = document.getElementById("heroWhenSummary");
   const checkInInput = document.getElementById("heroCheckIn");
   const checkOutInput = document.getElementById("heroCheckOut");
+  const startTimeInput = document.getElementById("heroStartTime");
+  const endTimeInput = document.getElementById("heroEndTime");
   const clearDatesBtn = document.getElementById("heroClearDates");
 
   const whoToggle = document.getElementById("heroWhoTrigger");
@@ -29,6 +31,8 @@
         JSON.stringify({
           checkIn: checkInInput?.value || "",
           checkOut: checkOutInput?.value || "",
+          startTime: startTimeInput?.value || "14:00",
+          endTime: endTimeInput?.value || "11:00",
           guests: guestCount,
         }),
       );
@@ -43,19 +47,28 @@
       if (!raw) return;
       const saved = JSON.parse(raw);
       const minDate = checkInInput?.min || "";
-      if (saved.checkIn && (!minDate || saved.checkIn >= minDate) && checkInInput) {
-        checkInInput.value = saved.checkIn;
-        if (checkOutInput) {
-          checkOutInput.min = saved.checkIn;
+      const hasServerDates = Boolean(checkInInput?.value || checkOutInput?.value);
+      if (!hasServerDates) {
+        if (saved.checkIn && (!minDate || saved.checkIn >= minDate) && checkInInput) {
+          checkInInput.value = saved.checkIn;
+          if (checkOutInput) {
+            checkOutInput.min = saved.checkIn;
+          }
         }
-      }
-      if (
-        saved.checkOut &&
-        checkInInput?.value &&
-        saved.checkOut > checkInInput.value &&
-        checkOutInput
-      ) {
-        checkOutInput.value = saved.checkOut;
+        if (
+          saved.checkOut &&
+          checkInInput?.value &&
+          saved.checkOut >= checkInInput.value &&
+          checkOutInput
+        ) {
+          checkOutInput.value = saved.checkOut;
+        }
+        if (saved.startTime && startTimeInput) {
+          startTimeInput.value = saved.startTime;
+        }
+        if (saved.endTime && endTimeInput) {
+          endTimeInput.value = saved.endTime;
+        }
       }
       if (Number.isInteger(saved.guests) && saved.guests >= 0 && saved.guests <= 50) {
         guestCount = saved.guests;
@@ -96,8 +109,13 @@
     if (!whenSummary || !checkInInput || !checkOutInput) return;
     const start = checkInInput.value;
     const end = checkOutInput.value;
+    const st = startTimeInput?.value || "14:00";
+    const et = endTimeInput?.value || "11:00";
+    const hasCustomClock = st !== "14:00" || et !== "11:00" || (start && start === end);
     if (start && end) {
-      whenSummary.textContent = `${formatShortDate(start)} – ${formatShortDate(end)}`;
+      whenSummary.textContent = hasCustomClock
+        ? `${formatShortDate(start)} ${st} – ${formatShortDate(end)} ${et}`
+        : `${formatShortDate(start)} – ${formatShortDate(end)}`;
       whenSummary.classList.add("has-value");
     } else if (start) {
       whenSummary.textContent = `From ${formatShortDate(start)}`;
@@ -137,13 +155,15 @@
   checkInInput?.addEventListener("change", () => {
     if (!checkOutInput) return;
     checkOutInput.min = checkInInput.value || defaultCheckOutMin;
-    if (checkOutInput.value && checkOutInput.value <= checkInInput.value) {
+    if (checkOutInput.value && checkOutInput.value < checkInInput.value) {
       checkOutInput.value = "";
     }
     syncDatesSummary();
   });
 
   checkOutInput?.addEventListener("change", syncDatesSummary);
+  startTimeInput?.addEventListener("change", syncDatesSummary);
+  endTimeInput?.addEventListener("change", syncDatesSummary);
 
   clearDatesBtn?.addEventListener("click", () => {
     if (checkInInput) checkInInput.value = "";
@@ -151,6 +171,8 @@
       checkOutInput.value = "";
       checkOutInput.min = defaultCheckOutMin;
     }
+    if (startTimeInput) startTimeInput.value = "14:00";
+    if (endTimeInput) endTimeInput.value = "11:00";
     syncDatesSummary();
   });
 
@@ -171,8 +193,21 @@
 
   heroForm.addEventListener("submit", () => {
     if (whereInput) whereInput.value = whereInput.value.trim();
+    const hasDates = Boolean(checkInInput?.value && checkOutInput?.value);
+    if (!hasDates) {
+      if (checkInInput && !checkInInput.value) checkInInput.disabled = true;
+      if (checkOutInput && !checkOutInput.value) checkOutInput.disabled = true;
+      if (startTimeInput) startTimeInput.disabled = true;
+      if (endTimeInput) endTimeInput.disabled = true;
+    }
     closePanels();
     saveTripPrefs();
+  });
+
+  window.addEventListener("pageshow", () => {
+    [checkInInput, checkOutInput, startTimeInput, endTimeInput].forEach((el) => {
+      if (el) el.disabled = false;
+    });
   });
 
   document.addEventListener("click", (event) => {

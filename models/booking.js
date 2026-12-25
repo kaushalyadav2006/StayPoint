@@ -67,10 +67,31 @@ const bookingSchema = new Schema(
       type: Date,
       required: true,
     },
+    startAt: {
+      type: Date,
+      required: true,
+    },
+    endAt: {
+      type: Date,
+      required: true,
+    },
     guests: {
       type: Number,
       required: true,
       min: 1,
+    },
+    subtotal: {
+      type: Number,
+      min: 0,
+    },
+    gstRate: {
+      type: Number,
+      min: 0,
+      max: 1,
+    },
+    gstAmount: {
+      type: Number,
+      min: 0,
     },
     totalAmount: {
       type: Number,
@@ -79,8 +100,14 @@ const bookingSchema = new Schema(
     },
     status: {
       type: String,
-      enum: ["awaiting_payment", "pending", "confirmed", "declined", "cancelled"],
+      enum: ["held", "awaiting_payment", "pending", "confirmed", "declined", "cancelled"],
       default: "pending",
+    },
+    heldAt: {
+      type: Date,
+    },
+    holdExpiresAt: {
+      type: Date,
     },
     confirmedAt: {
       type: Date,
@@ -146,6 +173,34 @@ const bookingSchema = new Schema(
     hostNotificationSentAt: {
       type: Date,
     },
+    extensionCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    roomChangeNotice: {
+      type: Boolean,
+      default: false,
+    },
+    extensions: [
+      {
+        holdId: { type: Schema.Types.ObjectId, ref: "BookingExtensionHold" },
+        oldEndAt: { type: Date, required: true },
+        newEndAt: { type: Date, required: true },
+        oldCheckOut: { type: Date },
+        newCheckOut: { type: Date },
+        extensionType: { type: String },
+        durationLabel: { type: String },
+        subtotal: { type: Number, min: 0 },
+        gstRate: { type: Number, min: 0, max: 1 },
+        gstAmount: { type: Number, min: 0 },
+        amount: { type: Number, min: 1 },
+        roomReassignmentRequired: { type: Boolean, default: false },
+        razorpayOrderId: { type: String, trim: true },
+        razorpayPaymentId: { type: String, trim: true },
+        paidAt: { type: Date },
+      },
+    ],
   },
   { timestamps: true },
 );
@@ -157,20 +212,65 @@ function normalizeToUtcMidnight(value) {
   );
 }
 
+function toValidDate(value) {
+  if (value === undefined || value === null || value === "") return null;
+  const parsed = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function buildDefaultStayTimestamp(dateValue, hourUtc) {
+  const utcDay = normalizeToUtcMidnight(dateValue);
+  if (!utcDay) return null;
+  return new Date(
+    Date.UTC(
+      utcDay.getUTCFullYear(),
+      utcDay.getUTCMonth(),
+      utcDay.getUTCDate(),
+      hourUtc,
+      0,
+      0,
+      0,
+    ),
+  );
+}
+
 bookingSchema.pre("validate", function () {
-  const normalizedCheckIn = normalizeToUtcMidnight(this.checkIn);
-  const normalizedCheckOut = normalizeToUtcMidnight(this.checkOut);
+  const rawStartAt = toValidDate(this.startAt);
+  const rawEndAt = toValidDate(this.endAt);
+  const rawCheckIn = toValidDate(this.checkIn);
+  const rawCheckOut = toValidDate(this.checkOut);
+
+  const normalizedCheckIn = normalizeToUtcMidnight(rawCheckIn || rawStartAt);
+  const normalizedCheckOut = normalizeToUtcMidnight(rawCheckOut || rawEndAt);
 
   if (normalizedCheckIn) this.checkIn = normalizedCheckIn;
   if (normalizedCheckOut) this.checkOut = normalizedCheckOut;
 
-  if (normalizedCheckIn && normalizedCheckOut && normalizedCheckOut <= normalizedCheckIn) {
+  const resolvedStartAt = rawStartAt || buildDefaultStayTimestamp(normalizedCheckIn, 14);
+  const resolvedEndAt = rawEndAt || buildDefaultStayTimestamp(normalizedCheckOut, 11);
+
+  if (resolvedStartAt) this.startAt = resolvedStartAt;
+  if (resolvedEndAt) this.endAt = resolvedEndAt;
+
+  if (resolvedStartAt && resolvedEndAt && resolvedEndAt <= resolvedStartAt) {
+    this.invalidate("endAt", "End time must be after start time.");
+  }
+  if (
+    !rawStartAt &&
+    !rawEndAt &&
+    normalizedCheckIn &&
+    normalizedCheckOut &&
+    normalizedCheckOut <= normalizedCheckIn
+  ) {
     this.invalidate("checkOut", "Check-out date must be after check-in date.");
   }
 });
 
 bookingSchema.index({ listing: 1, status: 1, checkIn: 1, checkOut: 1 });
+bookingSchema.index({ listing: 1, status: 1, startAt: 1, endAt: 1 });
 bookingSchema.index({ guest: 1, status: 1, checkIn: 1, checkOut: 1 });
+bookingSchema.index({ guest: 1, status: 1, startAt: 1, endAt: 1 });
+bookingSchema.index({ status: 1, holdExpiresAt: 1 });
 bookingSchema.index({ razorpayOrderId: 1 }, { sparse: true });
 bookingSchema.index({ razorpayPaymentId: 1 }, { sparse: true });
 

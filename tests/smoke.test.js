@@ -2,6 +2,7 @@ const assert = require("assert");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const zlib = require("zlib");
 const ejs = require("ejs");
 const mongoose = require("mongoose");
 const { bookingSchema } = require("../schema.js");
@@ -14,7 +15,7 @@ const Booking = require("../models/booking.js");
 const Listing = require("../models/listing.js");
 const User = require("../models/user.js");
 const {
-  computeBookingBreakdown,
+  priceQuote,
   computeGuestCancellationDetails,
   computeRefundDetails,
 } = require("../utils/bookingPricing.js");
@@ -48,19 +49,138 @@ async function run() {
   assert.strictEqual(canSwitchAccountMode({ role: "guest" }, "host"), false);
   assert.strictEqual(canSwitchAccountMode({ role: "host" }, "admin"), false);
 
-  // 1. Booking pricing & cancellation fee calculations
+  // 1. Booking pricing & cancellation fee calculations (Indian Hotel GST slabs)
   const checkIn = new Date("2027-06-10T00:00:00.000Z");
   const checkOut = new Date("2027-06-13T00:00:00.000Z");
-  const breakdown = computeBookingBreakdown({
+  const breakdown = priceQuote({
     checkIn,
     checkOut,
-    totalAmount: 14160,
-    listing: { price: 4000 },
+    listing: { price: 4000 }, // ₹1,001–₹7,500 => 5% GST
   });
   assert.strictEqual(breakdown.nights, 3);
+  assert.strictEqual(breakdown.isCustomDuration, false);
+  assert.strictEqual(breakdown.durationLabel, "3 nights");
+  assert.strictEqual(breakdown.gstRate, 0.05);
+  assert.strictEqual(breakdown.gstPercent, 5);
+  assert.strictEqual(breakdown.gstLabel, "GST (5%)");
   assert.strictEqual(breakdown.subtotal, 12000);
-  assert.strictEqual(breakdown.gstAmount, 2160);
-  assert.strictEqual(breakdown.totalAmount, 14160);
+  assert.strictEqual(breakdown.gstAmount, 600);
+  assert.strictEqual(breakdown.totalAmount, 12600);
+
+  // All 3 Indian hotel tariff slabs + tax-exempt override + snapshot immutability
+  const budgetSlabQuote = priceQuote({ listing: { price: 900 }, nights: 2 });
+  assert.strictEqual(budgetSlabQuote.gstRate, 0);
+  assert.strictEqual(budgetSlabQuote.gstPercent, 0);
+  assert.strictEqual(budgetSlabQuote.gstAmount, 0);
+  assert.strictEqual(budgetSlabQuote.totalAmount, 1800);
+
+  const luxurySlabQuote = priceQuote({ listing: { price: 8000 }, nights: 2 });
+  assert.strictEqual(luxurySlabQuote.gstRate, 0.18);
+  assert.strictEqual(luxurySlabQuote.gstPercent, 18);
+  assert.strictEqual(luxurySlabQuote.subtotal, 16000);
+  assert.strictEqual(luxurySlabQuote.gstAmount, 2880);
+  assert.strictEqual(luxurySlabQuote.totalAmount, 18880);
+
+  const exemptOverrideQuote = priceQuote({
+    listing: { price: 4000, gstRate: 0 },
+    nights: 2,
+  });
+  assert.strictEqual(exemptOverrideQuote.gstRate, 0);
+  assert.strictEqual(exemptOverrideQuote.gstAmount, 0);
+  assert.strictEqual(exemptOverrideQuote.totalAmount, 8000);
+
+  const snapshotQuote = priceQuote({
+    listing: { price: 9000 }, // host changed listing later, booking preserves old snapshot
+    startAt: "2027-06-10T14:00:00.000Z",
+    endAt: "2027-06-12T11:00:00.000Z",
+    subtotal: 8000,
+    gstRate: 0.05,
+    gstAmount: 400,
+    totalAmount: 8400,
+  });
+  assert.strictEqual(snapshotQuote.gstRate, 0.05);
+  assert.strictEqual(snapshotQuote.subtotal, 8000);
+  assert.strictEqual(snapshotQuote.gstAmount, 400);
+  assert.strictEqual(snapshotQuote.totalAmount, 8400);
+
+  // Custom sub-day and cross-day durations via unified priceQuote()
+  const sixHourQuote = priceQuote({
+    listing: { price: 4000 },
+    startAt: "2027-06-10T10:00:00.000Z",
+    endAt: "2027-06-10T16:00:00.000Z",
+  });
+  assert.strictEqual(sixHourQuote.isCustomDuration, true);
+  assert.strictEqual(sixHourQuote.durationLabel, "6 hours");
+  assert.strictEqual(sixHourQuote.gstRate, 0.05);
+  assert.strictEqual(sixHourQuote.subtotal, 1000);
+  assert.strictEqual(sixHourQuote.gstAmount, 50);
+  assert.strictEqual(sixHourQuote.totalAmount, 1050);
+
+  const thirtyHourQuote = priceQuote({
+    listing: { price: 4000 },
+    checkIn: "2027-06-10",
+    checkOut: "2027-06-11",
+    startTime: "10:00",
+    endTime: "16:00",
+  });
+  assert.strictEqual(thirtyHourQuote.isCustomDuration, true);
+  assert.strictEqual(thirtyHourQuote.durationLabel, "1 day 6 hrs");
+  assert.strictEqual(thirtyHourQuote.gstRate, 0.05);
+  assert.strictEqual(thirtyHourQuote.subtotal, 5000);
+  assert.strictEqual(thirtyHourQuote.gstAmount, 250);
+  assert.strictEqual(thirtyHourQuote.totalAmount, 5250);
+
+  // 36h (1.5 days) => 1 full day + 50% half-day extension = 1.5x, labeled "1 day 12 hrs"
+  const thirtySixHourQuote = priceQuote({
+    listing: { price: 1000 },
+    startAt: "2027-06-10T10:00:00.000Z",
+    endAt: "2027-06-11T22:00:00.000Z",
+  });
+  assert.strictEqual(thirtySixHourQuote.durationLabel, "1 day 12 hrs");
+  assert.strictEqual(thirtySixHourQuote.billableUnits, 1.5);
+  assert.strictEqual(thirtySixHourQuote.subtotal, 1500);
+  assert.strictEqual(thirtySixHourQuote.totalAmount, 1500);
+
+  // 92h (3d 20h, >12h remainder => 4x) & overnight 16h floor (>= 1x)
+  const ninetyTwoHourQuote = priceQuote({
+    listing: { price: 1000 },
+    startAt: "2027-06-10T10:00:00.000Z",
+    endAt: "2027-06-14T06:00:00.000Z",
+  });
+  assert.strictEqual(ninetyTwoHourQuote.durationLabel, "3 days 20 hrs");
+  assert.strictEqual(ninetyTwoHourQuote.billableUnits, 4);
+  assert.strictEqual(ninetyTwoHourQuote.totalAmount, 4000);
+
+  const overnightFloorQuote = priceQuote({
+    listing: { price: 4000 },
+    startAt: "2027-06-10T22:00:00.000Z",
+    endAt: "2027-06-11T08:00:00.000Z",
+  });
+  assert.strictEqual(overnightFloorQuote.durationLabel, "10 hours");
+  assert.strictEqual(overnightFloorQuote.billableUnits, 1);
+  assert.strictEqual(overnightFloorQuote.subtotal, 4000);
+
+  const sameDaySchemaValidation = bookingSchema.validate({
+    booking: {
+      guestNames: ["Smoke Test"],
+      guestAges: [28],
+      guestGenders: ["male"],
+      guestEmail: "smoke@example.com",
+      guestPhone: "9876543210",
+      checkIn: "2027-06-10",
+      checkOut: "2027-06-10",
+      startTime: "10:00",
+      endTime: "16:00",
+      startAt: "2027-06-10T10:00:00.000Z",
+      endAt: "2027-06-10T16:00:00.000Z",
+      guests: 1,
+    },
+  });
+  assert.strictEqual(
+    sameDaySchemaValidation.error,
+    undefined,
+    "Expected bookingSchema to allow same-day custom duration when startAt < endAt",
+  );
 
   const refundBreakdown = computeRefundDetails({
     totalAmount: 1180,
@@ -74,6 +194,7 @@ async function run() {
   const cancellationBooking = {
     checkIn: new Date("2027-06-08T00:00:00.000Z"),
     checkOut: new Date("2027-06-09T00:00:00.000Z"),
+    gstRate: 0.18,
     totalAmount: 1180,
     listing: { price: 1000 },
   };
@@ -166,6 +287,38 @@ async function run() {
   assert.strictEqual(sampleBooking.paymentStatus, "unpaid");
   assert.strictEqual(sampleBooking.cancellationFee, 0);
   assert.strictEqual(sampleBooking.hostNotificationSent, false);
+  assert.strictEqual(
+    sampleBooking.startAt.toISOString(),
+    "2027-06-10T14:00:00.000Z",
+  );
+  assert.strictEqual(
+    sampleBooking.endAt.toISOString(),
+    "2027-06-13T11:00:00.000Z",
+  );
+  const customIntervalBooking = new Booking({
+    listing: new mongoose.Types.ObjectId(),
+    guest: new mongoose.Types.ObjectId(),
+    guestName: "Interval Guest",
+    guestNames: ["Interval Guest"],
+    guestDetails: [{ name: "Interval Guest", age: 27, gender: "female" }],
+    guestEmail: "interval@example.com",
+    guestPhone: "9876543210",
+    checkIn: new Date("2027-06-15T00:00:00.000Z"),
+    checkOut: new Date("2027-06-15T00:00:00.000Z"),
+    startAt: new Date("2027-06-15T10:00:00.000Z"),
+    endAt: new Date("2027-06-15T18:00:00.000Z"),
+    guests: 1,
+    totalAmount: 1180,
+  });
+  await customIntervalBooking.validate();
+  assert.strictEqual(
+    customIntervalBooking.startAt.toISOString(),
+    "2027-06-15T10:00:00.000Z",
+  );
+  assert.strictEqual(
+    customIntervalBooking.endAt.toISOString(),
+    "2027-06-15T18:00:00.000Z",
+  );
   assert.deepStrictEqual(
     bookingController.normalizeBookingGuestNames(
       { guestNames: [" Guest One ", "Guest Two"] },
@@ -766,6 +919,10 @@ async function run() {
   assert(userRoutes.includes("GET /privacy"));
   assert(userRoutes.includes("GET /terms"));
   assert(userRoutes.some((r) => r.includes("/bookings/:id/receipt")));
+  assert(userRoutes.includes("POST /bookings/:id/extensions/check"));
+  assert(userRoutes.includes("POST /bookings/:id/extensions/hold"));
+  assert(userRoutes.includes("POST /bookings/:id/extensions/:holdId/verify"));
+  assert(userRoutes.includes("POST /bookings/:id/extensions/:holdId/fail"));
   assert(userRoutes.includes("POST /forgot/request-otp"));
   assert(userRoutes.includes("POST /forgot/verify-otp"));
   assert(userRoutes.includes("POST /profile/become-host"));
@@ -967,6 +1124,7 @@ async function run() {
     "views/legal.ejs",
     "views/listings/_booking-cancellation-policy.ejs",
     "views/listings/_booking-review-dialog.ejs",
+    "views/listings/index.ejs",
     "views/listings/show.ejs",
     "views/users/booking-details.ejs",
     "views/users/bookings.ejs",
@@ -1089,6 +1247,174 @@ async function run() {
   assert(reviewDialogHtml.includes("7 or more calendar days"));
   assert(reviewDialogHtml.includes("50% of the stay subtotal"));
   assert(reviewDialogHtml.includes("No-show"));
+
+  // 8. Search, checkout, email, booking details, and PDF receipt always show identical priceQuote total
+  const parityListing = {
+    _id: new mongoose.Types.ObjectId(),
+    slug: "parity-villa",
+    title: "Parity Villa",
+    location: "Goa",
+    country: "India",
+    category: "Rooms",
+    price: 4000,
+    images: [{ url: "https://example.com/stay.jpg" }],
+    reviews: [],
+    owner: { _id: new mongoose.Types.ObjectId(), username: "Host" },
+  };
+  const parityStartAt = new Date("2027-06-10T10:00:00.000Z");
+  const parityEndAt = new Date("2027-06-11T16:00:00.000Z");
+  const parityQuote = priceQuote({
+    listing: parityListing,
+    startAt: parityStartAt,
+    endAt: parityEndAt,
+  });
+  const searchHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/listings/index.ejs"),
+    {
+      layout: () => "",
+      allListings: [parityListing],
+      q: "Goa",
+      category: "",
+      country: "",
+      countries: ["India"],
+      sort: "featured",
+      searchInterval: {
+        hasInterval: true,
+        startAt: parityStartAt,
+        endAt: parityEndAt,
+        startAtIso: parityStartAt.toISOString(),
+        endAtIso: parityEndAt.toISOString(),
+        checkIn: "2027-06-10",
+        checkOut: "2027-06-11",
+        startTime: "10:00",
+        endTime: "16:00",
+      },
+      listingQuotes: { [String(parityListing._id)]: parityQuote },
+      priceQuote,
+    },
+  );
+  assert(searchHtml.includes("listing-price tax-enabled"));
+  assert(searchHtml.includes("5,250"));
+  assert(searchHtml.includes("GST (5%)"));
+  assert(searchHtml.includes("1 day 6 hrs"));
+
+  const showHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/listings/show.ejs"),
+    {
+      layout: () => "",
+      listing: parityListing,
+      reviews: [],
+      bookedRanges: [],
+      availabilityRanges: [],
+      totalRooms: 1,
+      userBookedRanges: [],
+      userListingBooking: null,
+      canCancelUserListingBooking: false,
+      currUser: { _id: new mongoose.Types.ObjectId(), username: "guest" },
+      initialSearchInterval: {
+        hasInterval: true,
+        checkIn: "2027-06-10",
+        checkOut: "2027-06-11",
+        startTime: "10:00",
+        endTime: "16:00",
+      },
+      priceQuote,
+    },
+  );
+  assert(showHtml.includes("4,200"));
+  assert(showHtml.includes("GST (5%)"));
+  assert(showHtml.includes('id="startTime"'));
+  assert(showHtml.includes('value="10:00"'));
+  assert(showHtml.includes('value="16:00"'));
+
+  const parityBooking = {
+    _id: new mongoose.Types.ObjectId(),
+    listing: parityListing,
+    guestName: "Smoke Test",
+    guestNames: ["Smoke Test"],
+    guestDetails: [{ name: "Smoke Test", age: 29, gender: "male" }],
+    guestEmail: "smoke@example.com",
+    guestPhone: "9876543210",
+    checkIn: new Date("2027-06-10T00:00:00.000Z"),
+    checkOut: new Date("2027-06-11T00:00:00.000Z"),
+    startAt: parityStartAt,
+    endAt: parityEndAt,
+    createdAt: new Date("2027-06-01T00:00:00.000Z"),
+    confirmedAt: new Date("2027-06-01T00:00:00.000Z"),
+    status: "confirmed",
+    paymentStatus: "paid",
+    subtotal: parityQuote.subtotal,
+    gstRate: parityQuote.gstRate,
+    gstAmount: parityQuote.gstAmount,
+    totalAmount: parityQuote.totalAmount,
+    guests: 1,
+    razorpayPaymentId: "pay_parity_1",
+  };
+  const parityMail = mailerService.buildBookingConfirmationEmailContent(parityBooking);
+  assert(parityMail.text.includes("5,250"));
+  assert(parityMail.html.includes("5,250"));
+  assert(parityMail.text.includes("GST (5%)"));
+  assert(parityMail.text.includes("1 day 6 hrs"));
+
+  const parityDetailsHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/users/booking-details.ejs"),
+    {
+      layout: () => "",
+      booking: parityBooking,
+      isListingHost: false,
+      canCancelBooking: false,
+      cancellationPreview: null,
+      razorpayConfigured: false,
+      priceQuote,
+    },
+  );
+  assert(parityDetailsHtml.includes("5,250"));
+  assert(parityDetailsHtml.includes("GST (5%)"));
+  assert(parityDetailsHtml.includes("1 day 6 hrs"));
+
+  const extendableDetailsHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/users/booking-details.ejs"),
+    {
+      layout: () => "",
+      booking: parityBooking,
+      isListingHost: false,
+      canCancelBooking: true,
+      canExtendBooking: true,
+      activeExtensionHold: null,
+      cancellationPreview: null,
+      razorpayConfigured: true,
+      priceQuote,
+    },
+  );
+  assert(extendableDetailsHtml.includes('id="bookingExtensionBox"'));
+  assert(extendableDetailsHtml.includes("Extend by +6 hours"));
+  assert(extendableDetailsHtml.includes("Extend by +1 night"));
+  assert(extendableDetailsHtml.includes("/js/bookingExtension.js"));
+
+  const parityPdf = await generatePaymentReceiptPdf(parityBooking);
+  assert(Buffer.isBuffer(parityPdf) && parityPdf.subarray(0, 5).toString("utf8") === "%PDF-");
+  const rawPdf = parityPdf.toString("latin1");
+  const streamChunks = [];
+  for (const match of rawPdf.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+    try {
+      const buf = Buffer.from(match[1], "latin1");
+      streamChunks.push(zlib.inflateSync(buf).toString("latin1"));
+    } catch {
+      streamChunks.push(match[1]);
+    }
+  }
+  const decodedPdf = `${rawPdf}\n${streamChunks.join("\n")}`;
+  // Rejoin kerned PDF TJ runs (<...> or (...)) before decoding hex strings
+  const unkerned = decodedPdf
+    .replace(/>[\s\d.-]*</g, "")
+    .replace(/\)[\s\d.-]*\(/g, "");
+  const hexDecoded = unkerned.replace(/<([0-9a-fA-F]+)>/g, (_, hex) =>
+    Buffer.from(hex, "hex").toString("latin1"),
+  );
+  const fullPdfSearchable = `${decodedPdf}\n${unkerned}\n${hexDecoded}`;
+  assert(fullPdfSearchable.includes("5,250"));
+  assert(fullPdfSearchable.includes("GST (5%)"));
+  assert(fullPdfSearchable.includes("1 day 6 hrs"));
   const forgotTemplate = ejs.compile(
     fs.readFileSync(path.join(__dirname, "..", "views/users/forgot.ejs"), "utf8"),
   );

@@ -136,6 +136,29 @@ router.get(
   isGuest,
   wrapAsync(bookingController.downloadBookingReceipt),
 );
+router.post(
+  "/bookings/:id/extensions/check",
+  isGuest,
+  wrapAsync(bookingController.checkBookingExtension),
+);
+router.post(
+  "/bookings/:id/extensions/hold",
+  paymentLimiter,
+  isGuest,
+  wrapAsync(bookingController.createBookingExtensionHold),
+);
+router.post(
+  "/bookings/:id/extensions/:holdId/verify",
+  paymentLimiter,
+  isGuest,
+  wrapAsync(bookingController.verifyBookingExtensionPayment),
+);
+router.post(
+  "/bookings/:id/extensions/:holdId/fail",
+  paymentLimiter,
+  isGuest,
+  wrapAsync(bookingController.failOrCancelBookingExtensionHold),
+);
 router
   .route("/bookings/:id/cancel")
   .post(isGuest, wrapAsync(bookingController.cancelBooking))

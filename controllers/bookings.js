@@ -1,14 +1,28 @@
+const crypto = require("crypto");
 const mongoose = require("mongoose");
 const Booking = require("../models/booking.js");
+const BookingExtensionHold = require("../models/bookingExtensionHold.js");
 const Listing = require("../models/listing.js");
 const User = require("../models/user.js");
 const razorpayService = require("../utils/razorpay.js");
 const mailerService = require("../utils/mailer.js");
 const { generatePaymentReceiptPdf } = require("../utils/receiptPdf.js");
 const {
+  priceQuote,
   computeGuestCancellationDetails,
   formatBookingRef,
 } = require("../utils/bookingPricing.js");
+const {
+  EXTENSION_HOLD_DURATION_MS,
+  logExtensionEvent,
+  getListingTurnoverBufferMs,
+  resolveExtensionTarget,
+  computeExtensionQuote,
+  buildPartialExtensionSuggestion,
+  buildNearbyStaysFallback,
+  expireStaleExtensionHolds,
+  runWithOptionalTransaction,
+} = require("../utils/bookingExtensions.js");
 
 const INACTIVE_BOOKING_STATUSES = [
   "awaiting_payment",
@@ -16,6 +30,9 @@ const INACTIVE_BOOKING_STATUSES = [
   "declined",
   "rejected",
 ];
+const DEFAULT_CHECKIN_HOUR_UTC = 14;
+const DEFAULT_CHECKOUT_HOUR_UTC = 11;
+const HOLD_DURATION_MS = 15 * 60 * 1000;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE_10_DIGIT_REGEX = /^\d{10}$/;
 const GUEST_GENDERS = new Set([
@@ -122,6 +139,141 @@ function parseUtcDateOnly(value) {
   return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
 }
 
+function parseUtcTimestamp(value) {
+  if (typeof value !== "string" && !(value instanceof Date)) return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : new Date(value.getTime());
+  }
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (dateOnly) {
+    return parseUtcDateOnly(trimmed);
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function parseUtcTimeParts(timeStr, fallbackHour, fallbackMinute = 0) {
+  if (typeof timeStr === "string") {
+    const match = /^(\d{2}):(\d{2})$/.exec(timeStr.trim());
+    if (match) {
+      const hour = Number(match[1]);
+      const minute = Number(match[2]);
+      if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+        return { hour, minute };
+      }
+    }
+  }
+  return { hour: fallbackHour, minute: fallbackMinute };
+}
+
+function buildTimestampAtUtcClock(utcDay, timeStr, fallbackHour) {
+  if (!(utcDay instanceof Date) || Number.isNaN(utcDay.getTime())) return null;
+  const { hour, minute } = parseUtcTimeParts(timeStr, fallbackHour, 0);
+  return new Date(
+    Date.UTC(
+      utcDay.getUTCFullYear(),
+      utcDay.getUTCMonth(),
+      utcDay.getUTCDate(),
+      hour,
+      minute,
+      0,
+      0,
+    ),
+  );
+}
+
+function resolveStayInterval({
+  checkIn,
+  checkOut,
+  startAt,
+  endAt,
+  startTime,
+  endTime,
+} = {}) {
+  const parsedStartAt = parseUtcTimestamp(startAt);
+  const parsedEndAt = parseUtcTimestamp(endAt);
+  const checkInDate =
+    parseUtcDateOnly(checkIn) || (parsedStartAt ? parseUtcDateOnly(parsedStartAt) : null);
+  const checkOutDate =
+    parseUtcDateOnly(checkOut) || (parsedEndAt ? parseUtcDateOnly(parsedEndAt) : null);
+
+  const resolvedStartAt =
+    parsedStartAt ||
+    buildTimestampAtUtcClock(checkInDate, startTime, DEFAULT_CHECKIN_HOUR_UTC);
+  const resolvedEndAt =
+    parsedEndAt ||
+    buildTimestampAtUtcClock(checkOutDate, endTime, DEFAULT_CHECKOUT_HOUR_UTC);
+
+  return {
+    checkInDate,
+    checkOutDate,
+    startAt: resolvedStartAt,
+    endAt: resolvedEndAt,
+  };
+}
+
+function resolveBookingStartAt(booking) {
+  if (!booking) return null;
+  return parseUtcTimestamp(booking.startAt) || parseUtcTimestamp(booking.checkIn);
+}
+
+function resolveBookingEndAt(booking) {
+  if (!booking) return null;
+  return parseUtcTimestamp(booking.endAt) || parseUtcTimestamp(booking.checkOut);
+}
+
+function buildActiveInventoryFilter(
+  now = new Date(),
+  { includePending = true } = {},
+) {
+  const activeStatuses = includePending
+    ? ["confirmed", "pending", "requested"]
+    : ["confirmed", "requested"];
+  return {
+    $or: [
+      { status: { $in: activeStatuses } },
+      { status: "held", holdExpiresAt: { $gt: now } },
+    ],
+  };
+}
+
+function buildIntervalOverlapFilter(startAt, endAt) {
+  return {
+    $or: [
+      { startAt: { $lt: endAt }, endAt: { $gt: startAt } },
+      {
+        startAt: { $exists: false },
+        checkIn: { $lt: endAt },
+        checkOut: { $gt: startAt },
+      },
+    ],
+  };
+}
+
+function buildIntervalEndAfterFilter(cutoff) {
+  return {
+    $or: [
+      { endAt: { $gt: cutoff } },
+      { endAt: { $exists: false }, checkOut: { $gt: cutoff } },
+    ],
+  };
+}
+
+async function expireStaleListingHolds(listingId, now = new Date()) {
+  if (!listingId || !mongoose.isValidObjectId(listingId)) return;
+  await Booking.updateMany(
+    {
+      listing: listingId,
+      status: "held",
+      paymentStatus: "unpaid",
+      holdExpiresAt: { $lte: now },
+    },
+    { $set: { status: "cancelled" } },
+  );
+}
+
 function getTodayUtc() {
   const now = new Date();
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -146,15 +298,24 @@ function formatDisplayUtcDate(date) {
 function serializeBookedRanges(bookings) {
   return bookings
     .map((booking) => {
-      const start = parseUtcDateOnly(booking.checkIn);
-      const end = parseUtcDateOnly(booking.checkOut);
-      if (!start || !end || end <= start) return null;
+      const start = parseUtcDateOnly(booking.checkIn || booking.startAt);
+      const end = parseUtcDateOnly(booking.checkOut || booking.endAt);
+      const startAt = resolveBookingStartAt(booking);
+      const endAt = resolveBookingEndAt(booking);
+      if (!start || !end || !startAt || !endAt || endAt <= startAt) return null;
       return {
         start: formatIsoUtcDate(start),
         end: formatIsoUtcDate(end),
+        startAt: startAt.toISOString(),
+        endAt: endAt.toISOString(),
         startLabel: formatDisplayUtcDate(start),
         endLabel: formatDisplayUtcDate(end),
-        status: booking.status === "confirmed" ? "confirmed" : "pending",
+        status:
+          booking.status === "confirmed"
+            ? "confirmed"
+            : booking.status === "held"
+              ? "held"
+              : "pending",
       };
     })
     .filter(Boolean);
@@ -165,13 +326,17 @@ function getListingCapacity(listing) {
 }
 
 function getPeakConcurrentBookings(overlappingBookings, rangeStart, rangeEnd) {
-  const rangeStartMs = rangeStart.getTime();
-  const rangeEndMs = rangeEnd.getTime();
+  const startBoundary = parseUtcTimestamp(rangeStart);
+  const endBoundary = parseUtcTimestamp(rangeEnd);
+  if (!startBoundary || !endBoundary || endBoundary <= startBoundary) return 0;
+
+  const rangeStartMs = startBoundary.getTime();
+  const rangeEndMs = endBoundary.getTime();
   const events = [];
 
   for (const booking of overlappingBookings) {
-    const start = parseUtcDateOnly(booking.checkIn);
-    const end = parseUtcDateOnly(booking.checkOut);
+    const start = resolveBookingStartAt(booking);
+    const end = resolveBookingEndAt(booking);
     if (!start || !end) continue;
     const clampedStart = Math.max(start.getTime(), rangeStartMs);
     const clampedEnd = Math.min(end.getTime(), rangeEndMs);
@@ -180,7 +345,7 @@ function getPeakConcurrentBookings(overlappingBookings, rangeStart, rangeEnd) {
     events.push({ time: clampedEnd, delta: -1 });
   }
 
-  // Process check-outs (-1) before check-ins (+1) on identical days for same-day turnover.
+  // Process check-outs (-1) before check-ins (+1) on identical timestamps for same-day turnover.
   events.sort((a, b) => a.time - b.time || a.delta - b.delta);
 
   let current = 0;
@@ -201,21 +366,22 @@ function hasAvailableRoomCapacity(overlappingBookings, totalRooms, startDate, en
 
 function buildCapacitySegments(bookings, totalRooms) {
   const rooms = getListingCapacity({ totalRooms });
-  const todayMs = getTodayUtc().getTime();
+  const nowMs = Date.now();
   const intervals = [];
   const boundarySet = new Set();
 
   for (const booking of bookings) {
-    const rawStart = parseUtcDateOnly(booking.checkIn);
-    const rawEnd = parseUtcDateOnly(booking.checkOut);
+    const rawStart = resolveBookingStartAt(booking);
+    const rawEnd = resolveBookingEndAt(booking);
     if (!rawStart || !rawEnd || rawEnd <= rawStart) continue;
-    const startMs = Math.max(rawStart.getTime(), todayMs);
+    const startMs = Math.max(rawStart.getTime(), nowMs);
     const endMs = rawEnd.getTime();
     if (endMs <= startMs) continue;
     intervals.push({
       startMs,
       endMs,
       confirmed: booking.status === "confirmed",
+      held: booking.status === "held",
     });
     boundarySet.add(startMs);
     boundarySet.add(endMs);
@@ -233,16 +399,23 @@ function buildCapacitySegments(bookings, totalRooms) {
 
     let occupiedCount = 0;
     let confirmedCount = 0;
+    let heldCount = 0;
     for (const item of intervals) {
       if (item.startMs < segEnd && item.endMs > segStart) {
         occupiedCount += 1;
         if (item.confirmed) confirmedCount += 1;
+        if (item.held) heldCount += 1;
       }
     }
     if (occupiedCount === 0) continue;
 
     const isSoldOut = occupiedCount >= rooms;
-    const status = confirmedCount >= rooms || confirmedCount > 0 ? "confirmed" : "pending";
+    const status =
+      confirmedCount >= rooms || confirmedCount > 0
+        ? "confirmed"
+        : heldCount > 0
+          ? "held"
+          : "pending";
     const prev = segments[segments.length - 1];
     if (
       prev &&
@@ -269,6 +442,8 @@ function buildCapacitySegments(bookings, totalRooms) {
     return {
       start: formatIsoUtcDate(startDate),
       end: formatIsoUtcDate(endDate),
+      startAt: startDate.toISOString(),
+      endAt: endDate.toISOString(),
       startLabel: formatDisplayUtcDate(startDate),
       endLabel: formatDisplayUtcDate(endDate),
       occupiedCount: seg.occupiedCount,
@@ -283,7 +458,12 @@ function buildCapacitySegments(bookings, totalRooms) {
 function canGuestCancelBooking(booking) {
   if (!booking) return false;
   const status = booking.status || "pending";
-  if (status === "awaiting_payment" || status === "pending" || status === "requested") {
+  if (
+    status === "held" ||
+    status === "awaiting_payment" ||
+    status === "pending" ||
+    status === "requested"
+  ) {
     return true;
   }
   if (status === "confirmed") {
@@ -307,39 +487,89 @@ async function checkBookingAvailability({
   guestId,
   checkIn,
   checkOut,
+  startAt,
+  endAt,
+  startTime,
+  endTime,
   excludeBookingId,
+  excludeExtensionHoldId,
+  statusFilter,
+  now = new Date(),
 }) {
-  const startDate = parseUtcDateOnly(checkIn);
-  const endDate = parseUtcDateOnly(checkOut);
-  if (!listing || !startDate || !endDate || endDate <= startDate) {
+  const interval = resolveStayInterval({
+    checkIn,
+    checkOut,
+    startAt,
+    endAt,
+    startTime,
+    endTime,
+  });
+  if (
+    !listing ||
+    !interval.startAt ||
+    !interval.endAt ||
+    interval.endAt <= interval.startAt
+  ) {
     return { available: false, reason: "invalid-booking" };
   }
 
-  const overlapQuery = {
-    status: { $nin: INACTIVE_BOOKING_STATUSES },
-    checkIn: { $lt: endDate },
-    checkOut: { $gt: startDate },
-  };
-  if (excludeBookingId) overlapQuery._id = { $ne: excludeBookingId };
+  await expireStaleExtensionHolds(listing._id, now);
 
-  const [guestConflict, overlappingBookings] = await Promise.all([
-    Booking.findOne({ ...overlapQuery, guest: guestId }).select("_id"),
-    Booking.find({
-      ...overlapQuery,
-      listing: listing._id,
-    })
-      .select("checkIn checkOut")
-      .lean(),
-  ]);
-  if (guestConflict) {
+  const activeFilter = statusFilter || buildActiveInventoryFilter(now);
+  const baseOverlapQuery = {
+    $and: [
+      activeFilter,
+      buildIntervalOverlapFilter(interval.startAt, interval.endAt),
+    ],
+  };
+  if (excludeBookingId) {
+    baseOverlapQuery._id = { $ne: excludeBookingId };
+  }
+
+  const activeHoldFilter = {
+    status: { $in: ["PENDING", "PAYMENT_PROCESSING"] },
+    expiresAt: { $gt: now },
+    oldEndAt: { $lt: interval.endAt },
+    newEndAt: { $gt: interval.startAt },
+  };
+  if (excludeExtensionHoldId) {
+    activeHoldFilter._id = { $ne: excludeExtensionHoldId };
+  }
+
+  const [guestConflict, guestHoldConflict, overlappingBookings, overlappingHolds] =
+    await Promise.all([
+      Booking.findOne({ ...baseOverlapQuery, guest: guestId }).select("_id"),
+      BookingExtensionHold.findOne({
+        ...activeHoldFilter,
+        guestId,
+      }).select("_id"),
+      Booking.find({
+        ...baseOverlapQuery,
+        listing: listing._id,
+      })
+        .select("checkIn checkOut startAt endAt")
+        .lean(),
+      BookingExtensionHold.find({
+        ...activeHoldFilter,
+        listingId: listing._id,
+      })
+        .select("oldEndAt newEndAt")
+        .lean(),
+    ]);
+  if (guestConflict || guestHoldConflict) {
     return { available: false, reason: "guest-overlap" };
   }
 
+  const combinedIntervals = [
+    ...overlappingBookings,
+    ...overlappingHolds.map((h) => ({ startAt: h.oldEndAt, endAt: h.newEndAt })),
+  ];
+
   const available = hasAvailableRoomCapacity(
-    overlappingBookings,
+    combinedIntervals,
     listing.totalRooms,
-    startDate,
-    endDate,
+    interval.startAt,
+    interval.endAt,
   );
   return {
     available,
@@ -352,15 +582,34 @@ async function getListingAvailability(listingId, totalRooms = 1) {
   if (!mongoose.isValidObjectId(listingId)) {
     return { totalRooms: rooms, availabilityRanges: [], soldOutRanges: [] };
   }
-  const bookings = await Booking.find({
-    listing: listingId,
-    status: { $nin: INACTIVE_BOOKING_STATUSES },
-    checkOut: { $gt: getTodayUtc() },
-  })
-    .select("checkIn checkOut status")
-    .sort({ checkIn: 1 })
-    .lean();
-  const availabilityRanges = buildCapacitySegments(bookings, rooms);
+  const now = new Date();
+  await expireStaleExtensionHolds(listingId, now);
+  const [bookings, extensionHolds] = await Promise.all([
+    Booking.find({
+      listing: listingId,
+      $and: [buildActiveInventoryFilter(now), buildIntervalEndAfterFilter(now)],
+    })
+      .select("checkIn checkOut startAt endAt status")
+      .sort({ startAt: 1, checkIn: 1 })
+      .lean(),
+    BookingExtensionHold.find({
+      listingId,
+      status: { $in: ["PENDING", "PAYMENT_PROCESSING"] },
+      expiresAt: { $gt: now },
+      newEndAt: { $gt: now },
+    })
+      .select("oldEndAt newEndAt")
+      .lean(),
+  ]);
+  const combined = [
+    ...bookings,
+    ...extensionHolds.map((h) => ({
+      startAt: h.oldEndAt,
+      endAt: h.newEndAt,
+      status: "held",
+    })),
+  ];
+  const availabilityRanges = buildCapacitySegments(combined, rooms);
   return {
     totalRooms: rooms,
     availabilityRanges,
@@ -375,13 +624,13 @@ async function getUpcomingBookedRanges(listingId, totalRooms = 1) {
 
 async function getUserUpcomingBookedRanges(userId) {
   if (!userId || !mongoose.isValidObjectId(userId)) return [];
+  const now = new Date();
   const bookings = await Booking.find({
     guest: userId,
-    status: { $nin: INACTIVE_BOOKING_STATUSES },
-    checkOut: { $gt: getTodayUtc() },
+    $and: [buildActiveInventoryFilter(now), buildIntervalEndAfterFilter(now)],
   })
-    .select("checkIn checkOut status")
-    .sort({ checkIn: 1 })
+    .select("checkIn checkOut startAt endAt status")
+    .sort({ startAt: 1, checkIn: 1 })
     .lean();
   return serializeBookedRanges(bookings);
 }
@@ -394,20 +643,27 @@ async function getUserActiveBookingForListing(listingId, userId) {
   ) {
     return null;
   }
+  const now = new Date();
   return Booking.findOne({
     listing: listingId,
     guest: userId,
-    status: { $nin: INACTIVE_BOOKING_STATUSES },
-    checkOut: { $gt: getTodayUtc() },
+    $and: [
+      { status: { $nin: [...INACTIVE_BOOKING_STATUSES, "held"] } },
+      buildIntervalEndAfterFilter(now),
+    ],
   })
-    .sort({ checkIn: 1, createdAt: -1 })
+    .sort({ startAt: 1, checkIn: 1, createdAt: -1 })
     .lean();
 }
 
 module.exports.INACTIVE_BOOKING_STATUSES = INACTIVE_BOOKING_STATUSES;
+module.exports.HOLD_DURATION_MS = HOLD_DURATION_MS;
 module.exports.normalizeBookingGuestNames = normalizeBookingGuestNames;
 module.exports.normalizeBookingGuestDetails = normalizeBookingGuestDetails;
 module.exports.parseUtcDateOnly = parseUtcDateOnly;
+module.exports.parseUtcTimestamp = parseUtcTimestamp;
+module.exports.resolveStayInterval = resolveStayInterval;
+module.exports.buildActiveInventoryFilter = buildActiveInventoryFilter;
 module.exports.getTodayUtc = getTodayUtc;
 module.exports.getListingCapacity = getListingCapacity;
 module.exports.getPeakConcurrentBookings = getPeakConcurrentBookings;
@@ -420,6 +676,10 @@ module.exports.canGuestCancelBooking = canGuestCancelBooking;
 module.exports.canHostDeclineBooking = canHostDeclineBooking;
 module.exports.processPaidBookingRefund = processPaidBookingRefund;
 module.exports.notifyPaidBookingOutcome = notifyPaidBookingOutcome;
+module.exports.acquireRoomHold = acquireRoomHold;
+module.exports.releaseRoomHold = releaseRoomHold;
+module.exports.confirmBookingHold = finalizePaidBooking;
+module.exports.finalizePaidBooking = finalizePaidBooking;
 
 module.exports.renderHostBookings = async (req, res) => {
   const listings = await Listing.find({ owner: req.user._id })
@@ -446,7 +706,7 @@ module.exports.renderHostBookings = async (req, res) => {
       ? { $in: ["pending", "requested"] }
       : statusFilter === "confirmed"
         ? "confirmed"
-        : { $ne: "awaiting_payment" },
+        : { $nin: ["awaiting_payment", "held"] },
   };
 
   const bookings = targetIds.length
@@ -571,93 +831,353 @@ async function claimPaidBookingRefund(bookingId, allowedStatuses) {
   );
 }
 
+const LISTING_LOCK_TTL_MS = 10 * 1000;
+const LISTING_LOCK_RETRY_MS = 15;
+const LISTING_LOCK_TIMEOUT_MS = 15 * 1000;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function acquireListingBookingLock(listingId) {
+  if (!listingId || !mongoose.isValidObjectId(listingId)) {
+    return { listing: null, lockToken: null };
+  }
+
+  const lockToken = crypto.randomUUID();
+  const deadline = Date.now() + LISTING_LOCK_TIMEOUT_MS;
+  let verifiedExists = false;
+
+  while (Date.now() < deadline) {
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + LISTING_LOCK_TTL_MS);
+    const lockedListing = await Listing.findOneAndUpdate(
+      {
+        _id: listingId,
+        $or: [
+          { bookingLockExpiresAt: { $exists: false } },
+          { bookingLockExpiresAt: null },
+          { bookingLockExpiresAt: { $lte: now } },
+        ],
+      },
+      {
+        $set: {
+          bookingLockToken: lockToken,
+          bookingLockExpiresAt: expiresAt,
+        },
+      },
+      { returnDocument: "after" },
+    );
+
+    if (lockedListing) {
+      return { listing: lockedListing, lockToken };
+    }
+
+    if (!verifiedExists) {
+      const exists = await Listing.exists({ _id: listingId });
+      if (!exists) {
+        return { listing: null, lockToken: null };
+      }
+      verifiedExists = true;
+    }
+
+    await sleep(LISTING_LOCK_RETRY_MS + Math.floor(Math.random() * 15));
+  }
+
+  throw new Error("Timed out waiting for listing booking lock.");
+}
+
+async function releaseListingBookingLock(listingId, lockToken) {
+  if (!listingId || !lockToken) return;
+  await Listing.updateOne(
+    { _id: listingId, bookingLockToken: lockToken },
+    { $unset: { bookingLockToken: 1, bookingLockExpiresAt: 1 } },
+  ).catch((err) => {
+    console.error("Failed to release listing booking lock:", err);
+  });
+}
+
+async function acquireRoomHold({
+  listingId,
+  userId,
+  bookingPayload,
+  existingBookingId = null,
+  holdDurationMs = HOLD_DURATION_MS,
+} = {}) {
+  const validation = await validateBookingCreationInput({
+    listingId,
+    userId,
+    bookingPayload,
+    skipAvailabilityCheck: true,
+  });
+  if (!validation.ok) {
+    return validation;
+  }
+
+  const { listing, data } = validation;
+  const { lockToken } = await acquireListingBookingLock(listing._id);
+  try {
+    const now = new Date();
+    await expireStaleListingHolds(listing._id, now);
+
+    const availability = await checkBookingAvailability({
+      listing,
+      guestId: userId,
+      checkIn: data.checkIn,
+      checkOut: data.checkOut,
+      startAt: data.startAt,
+      endAt: data.endAt,
+      excludeBookingId: existingBookingId,
+      statusFilter: buildActiveInventoryFilter(now),
+      now,
+    });
+
+    if (!availability.available) {
+      return {
+        ok: false,
+        statusCode: 409,
+        message:
+          availability.reason === "guest-overlap"
+            ? "You already have an active booking or hold during these dates."
+            : "Sorry, all rooms for this property are currently held or booked for the selected interval.",
+        redirectUrl: `/listings/${listingId}#booking`,
+        listing,
+        data,
+      };
+    }
+
+    const holdExpiresAt = new Date(now.getTime() + holdDurationMs);
+    let heldBooking;
+    if (existingBookingId) {
+      heldBooking = await Booking.findOneAndUpdate(
+        {
+          _id: existingBookingId,
+          guest: userId,
+          paymentStatus: "unpaid",
+          status: { $in: ["awaiting_payment", "held"] },
+        },
+        {
+          $set: {
+            guestName: data.guestName,
+            guestNames: data.guestNames,
+            guestDetails: data.guestDetails,
+            guestEmail: data.guestEmail,
+            guestPhone: data.guestPhone,
+            checkIn: data.checkIn,
+            checkOut: data.checkOut,
+            startAt: data.startAt,
+            endAt: data.endAt,
+            guests: data.guests,
+            subtotal: data.subtotal,
+            gstRate: data.gstRate,
+            gstAmount: data.gstAmount,
+            totalAmount: data.totalAmount,
+            status: "held",
+            heldAt: now,
+            holdExpiresAt,
+          },
+        },
+        { returnDocument: "after" },
+      );
+      if (!heldBooking) {
+        return {
+          ok: false,
+          statusCode: 409,
+          message: "Booking is no longer eligible for a room hold.",
+          redirectUrl: `/bookings/${existingBookingId}`,
+          listing,
+          data,
+        };
+      }
+    } else {
+      heldBooking = await Booking.create({
+        listing: listing._id,
+        guest: userId,
+        guestName: data.guestName,
+        guestNames: data.guestNames,
+        guestDetails: data.guestDetails,
+        guestEmail: data.guestEmail,
+        guestPhone: data.guestPhone,
+        checkIn: data.checkIn,
+        checkOut: data.checkOut,
+        startAt: data.startAt,
+        endAt: data.endAt,
+        guests: data.guests,
+        subtotal: data.subtotal,
+        gstRate: data.gstRate,
+        gstAmount: data.gstAmount,
+        totalAmount: data.totalAmount,
+        status: "held",
+        paymentStatus: "unpaid",
+        heldAt: now,
+        holdExpiresAt,
+      });
+    }
+
+    return {
+      ok: true,
+      booking: heldBooking,
+      listing,
+      data,
+    };
+  } finally {
+    await releaseListingBookingLock(listing._id, lockToken);
+  }
+}
+
+async function releaseRoomHold(bookingId) {
+  if (!bookingId || !mongoose.isValidObjectId(bookingId)) return null;
+  return Booking.findOneAndUpdate(
+    {
+      _id: bookingId,
+      status: "held",
+      paymentStatus: "unpaid",
+    },
+    {
+      $set: { status: "cancelled" },
+      $unset: { holdExpiresAt: 1 },
+    },
+    { returnDocument: "after" },
+  );
+}
+
 async function finalizePaidBooking(booking) {
-  const currentBooking = await Booking.findById(booking._id);
-  if (!currentBooking) {
+  const initialBooking = await Booking.findById(booking._id);
+  if (!initialBooking) {
     throw new Error("Booking not found while finalizing payment.");
   }
-  if (currentBooking.status === "confirmed") {
+  if (initialBooking.status === "confirmed") {
     return { confirmed: true, refunded: false, notify: false };
   }
   if (
-    currentBooking.status === "cancelled" &&
-    currentBooking.paymentStatus === "refunded"
+    initialBooking.status === "cancelled" &&
+    initialBooking.paymentStatus === "refunded"
   ) {
     return { confirmed: false, refunded: true, notify: false };
   }
   if (
-    currentBooking.status !== "pending" ||
-    currentBooking.paymentStatus !== "paid"
+    initialBooking.paymentStatus !== "paid" ||
+    !["held", "pending", "awaiting_payment", "cancelled"].includes(initialBooking.status)
   ) {
     throw new Error("Booking is not ready for payment finalization.");
   }
 
-  const listingId = currentBooking.listing?._id || currentBooking.listing;
-  const listing = await Listing.findById(listingId);
-  const availability = await checkBookingAvailability({
-    listing,
-    guestId: currentBooking.guest?._id || currentBooking.guest,
-    checkIn: currentBooking.checkIn,
-    checkOut: currentBooking.checkOut,
-    excludeBookingId: currentBooking._id,
-  });
+  const listingId = initialBooking.listing?._id || initialBooking.listing;
+  const { listing, lockToken } = await acquireListingBookingLock(listingId);
 
-  if (availability.available) {
-    const confirmedAt = currentBooking.confirmedAt || new Date();
-    const confirmedBooking = await Booking.findOneAndUpdate(
-      {
-        _id: currentBooking._id,
-        status: "pending",
-        paymentStatus: "paid",
-        refundPendingAt: { $exists: false },
-      },
-      {
-        $set: { status: "confirmed", confirmedAt },
-        $unset: { refundPendingAt: 1 },
-      },
-      { new: true },
-    );
-    if (confirmedBooking) {
-      return { confirmed: true, refunded: false, notify: true };
+  let refundClaim = null;
+  let refundReason = "No rooms available after payment";
+  try {
+    const currentBooking = await Booking.findById(initialBooking._id);
+    if (!currentBooking) {
+      throw new Error("Booking not found while finalizing payment.");
     }
-    const latestBooking = await Booking.findById(currentBooking._id);
-    if (latestBooking?.status === "confirmed") {
+    if (currentBooking.status === "confirmed") {
       return { confirmed: true, refunded: false, notify: false };
     }
     if (
-      latestBooking?.status === "cancelled" &&
-      latestBooking.paymentStatus === "refunded"
+      currentBooking.status === "cancelled" &&
+      currentBooking.paymentStatus === "refunded"
     ) {
       return { confirmed: false, refunded: true, notify: false };
     }
-    return { confirmed: false, refunded: false, processing: true, notify: false };
-  }
-
-  const refundClaim = await claimPaidBookingRefund(currentBooking._id, [
-    "pending",
-  ]);
-  if (!refundClaim) {
-    const latestBooking = await Booking.findById(currentBooking._id);
     if (
-      latestBooking?.status === "cancelled" &&
-      latestBooking.paymentStatus === "refunded"
+      currentBooking.paymentStatus !== "paid" ||
+      !["held", "pending", "awaiting_payment", "cancelled"].includes(currentBooking.status)
     ) {
-      return { confirmed: false, refunded: true, notify: false };
+      throw new Error("Booking is not ready for payment finalization.");
     }
-    if (latestBooking?.status === "confirmed") {
-      return { confirmed: true, refunded: false, notify: false };
+
+    const now = new Date();
+    await expireStaleListingHolds(listingId, now);
+
+    const canConfirmHeldOrPending = currentBooking.status !== "cancelled";
+    const availability = canConfirmHeldOrPending
+      ? await checkBookingAvailability({
+          listing,
+          guestId: currentBooking.guest?._id || currentBooking.guest,
+          checkIn: currentBooking.checkIn,
+          checkOut: currentBooking.checkOut,
+          startAt: currentBooking.startAt,
+          endAt: currentBooking.endAt,
+          excludeBookingId: currentBooking._id,
+          statusFilter: buildActiveInventoryFilter(now, { includePending: false }),
+          now,
+        })
+      : { available: false, reason: "hold-expired" };
+
+    if (availability.available) {
+      const confirmedAt = currentBooking.confirmedAt || new Date();
+      const confirmedBooking = await Booking.findOneAndUpdate(
+        {
+          _id: currentBooking._id,
+          status: { $in: ["held", "pending", "awaiting_payment"] },
+          paymentStatus: "paid",
+          refundPendingAt: { $exists: false },
+        },
+        {
+          $set: { status: "confirmed", confirmedAt },
+          $unset: { refundPendingAt: 1, holdExpiresAt: 1 },
+        },
+        { returnDocument: "after" },
+      );
+      if (confirmedBooking) {
+        return { confirmed: true, refunded: false, notify: true };
+      }
+      const latestBooking = await Booking.findById(currentBooking._id);
+      if (latestBooking?.status === "confirmed") {
+        return { confirmed: true, refunded: false, notify: false };
+      }
+      if (
+        latestBooking?.status === "cancelled" &&
+        latestBooking.paymentStatus === "refunded"
+      ) {
+        return { confirmed: false, refunded: true, notify: false };
+      }
+      return { confirmed: false, refunded: false, processing: true, notify: false };
     }
-    return { confirmed: false, refunded: false, processing: true, notify: false };
+
+    if (currentBooking.status === "cancelled") {
+      refundReason = "Room hold expired before payment verification";
+    }
+
+    // Claim refund once while holding the lock, then release the lock before Razorpay I/O.
+    refundClaim = await claimPaidBookingRefund(currentBooking._id, [
+      "held",
+      "pending",
+      "awaiting_payment",
+      "cancelled",
+    ]);
+    if (!refundClaim) {
+      const latestBooking = await Booking.findById(currentBooking._id);
+      if (
+        latestBooking?.status === "cancelled" &&
+        latestBooking.paymentStatus === "refunded"
+      ) {
+        return { confirmed: false, refunded: true, notify: false };
+      }
+      if (latestBooking?.status === "confirmed") {
+        return { confirmed: true, refunded: false, notify: false };
+      }
+      return { confirmed: false, refunded: false, processing: true, notify: false };
+    }
+  } finally {
+    await releaseListingBookingLock(listingId, lockToken);
   }
 
-  await processPaidBookingRefund(
-    refundClaim,
-    "No rooms available after payment",
-  );
-  refundClaim.status = "cancelled";
-  refundClaim.set("refundPendingAt", undefined);
-  await refundClaim.save();
-  return { confirmed: false, refunded: true, notify: true };
+  try {
+    await processPaidBookingRefund(refundClaim, refundReason);
+    refundClaim.status = "cancelled";
+    refundClaim.set("refundPendingAt", undefined);
+    refundClaim.set("holdExpiresAt", undefined);
+    await refundClaim.save();
+    return { confirmed: false, refunded: true, notify: true };
+  } catch (err) {
+    await Booking.findByIdAndUpdate(refundClaim._id, {
+      $unset: { refundPendingAt: 1 },
+    }).catch(() => {});
+    throw err;
+  }
 }
 
 async function notifyPaidBookingOutcome(booking, outcome) {
@@ -696,7 +1216,7 @@ module.exports.updateBookingStatus = async (req, res) => {
     return res.redirect(redirectTarget);
   }
 
-  if (booking.status === "awaiting_payment") {
+  if (booking.status === "awaiting_payment" || booking.status === "held") {
     req.flash(
       "error",
       "Payment has not been completed for this booking yet.",
@@ -726,20 +1246,24 @@ module.exports.updateBookingStatus = async (req, res) => {
 
   if (status === "confirmed") {
     const totalRooms = getListingCapacity(booking.listing);
+    const now = new Date();
+    const targetStart = resolveBookingStartAt(booking);
+    const targetEnd = resolveBookingEndAt(booking);
     const overlappingConfirmed = await Booking.find({
       _id: { $ne: booking._id },
       listing: booking.listing._id,
-      status: { $nin: INACTIVE_BOOKING_STATUSES },
-      checkIn: { $lt: booking.checkOut },
-      checkOut: { $gt: booking.checkIn },
+      $and: [
+        buildActiveInventoryFilter(now),
+        buildIntervalOverlapFilter(targetStart, targetEnd),
+      ],
     })
-      .select("checkIn checkOut")
+      .select("checkIn checkOut startAt endAt")
       .lean();
 
     const peakConfirmed = getPeakConcurrentBookings(
       overlappingConfirmed,
-      parseUtcDateOnly(booking.checkIn),
-      parseUtcDateOnly(booking.checkOut),
+      targetStart,
+      targetEnd,
     );
 
     if (peakConfirmed >= totalRooms) {
@@ -763,7 +1287,12 @@ module.exports.updateBookingStatus = async (req, res) => {
   res.redirect(redirectTarget);
 };
 
-async function validateBookingCreationInput({ listingId, userId, bookingPayload }) {
+async function validateBookingCreationInput({
+  listingId,
+  userId,
+  bookingPayload,
+  skipAvailabilityCheck = false,
+}) {
   const {
     guestName,
     guestNames,
@@ -773,6 +1302,10 @@ async function validateBookingCreationInput({ listingId, userId, bookingPayload 
     guestPhone,
     checkIn,
     checkOut,
+    startAt,
+    endAt,
+    startTime,
+    endTime,
     guests,
   } = bookingPayload || {};
 
@@ -805,14 +1338,24 @@ async function validateBookingCreationInput({ listingId, userId, bookingPayload 
     };
   }
 
-  const startDate = parseUtcDateOnly(checkIn);
-  const endDate = parseUtcDateOnly(checkOut);
+  const interval = resolveStayInterval({
+    checkIn,
+    checkOut,
+    startAt,
+    endAt,
+    startTime,
+    endTime,
+  });
+  const startDate = interval.checkInDate;
+  const endDate = interval.checkOutDate;
   const todayUtc = getTodayUtc();
   if (
     !startDate ||
     !endDate ||
+    !interval.startAt ||
+    !interval.endAt ||
     startDate < todayUtc ||
-    endDate <= startDate
+    interval.endAt <= interval.startAt
   ) {
     return {
       ok: false,
@@ -892,9 +1435,13 @@ async function validateBookingCreationInput({ listingId, userId, bookingPayload 
     };
   }
 
-  const nights = Math.round((endDate - startDate) / (1000 * 60 * 60 * 24));
-  const subtotal = Math.round(nights * nightlyPrice);
-  const totalAmount = subtotal + Math.round(subtotal * 0.18);
+  const quote = priceQuote({
+    listing,
+    nightlyRate: nightlyPrice,
+    startAt: interval.startAt,
+    endAt: interval.endAt,
+  });
+  const totalAmount = quote.totalAmount;
   const data = {
     guestName: normalizedGuestDetails[0].name,
     guestNames: normalizedGuestDetails.map(({ name }) => name),
@@ -903,28 +1450,37 @@ async function validateBookingCreationInput({ listingId, userId, bookingPayload 
     guestPhone: normalizedGuestPhone,
     checkIn: startDate,
     checkOut: endDate,
+    startAt: interval.startAt,
+    endAt: interval.endAt,
     guests: guestCount,
+    subtotal: quote.subtotal,
+    gstRate: quote.gstRate,
+    gstAmount: quote.gstAmount,
     totalAmount,
   };
-  const availability = await checkBookingAvailability({
-    listing,
-    guestId: userId,
-    checkIn: startDate,
-    checkOut: endDate,
-  });
-
-  if (!availability.available) {
-    return {
-      ok: false,
-      statusCode: 409,
-      message:
-        availability.reason === "guest-overlap"
-          ? "You already have an active booking during these dates."
-          : "Sorry, all rooms for this property are fully booked for the selected dates.",
-      redirectUrl: `/listings/${listingId}#booking`,
+  if (!skipAvailabilityCheck) {
+    const availability = await checkBookingAvailability({
       listing,
-      data,
-    };
+      guestId: userId,
+      checkIn: startDate,
+      checkOut: endDate,
+      startAt: interval.startAt,
+      endAt: interval.endAt,
+    });
+
+    if (!availability.available) {
+      return {
+        ok: false,
+        statusCode: 409,
+        message:
+          availability.reason === "guest-overlap"
+            ? "You already have an active booking during these dates."
+            : "Sorry, all rooms for this property are fully booked for the selected dates.",
+        redirectUrl: `/listings/${listingId}#booking`,
+        listing,
+        data,
+      };
+    }
   }
 
   return {
@@ -953,28 +1509,6 @@ function prunePendingCheckouts(session) {
 
 module.exports.createPreBookingPaymentOrder = async (req, res) => {
   const { id } = req.params;
-  const validation = await validateBookingCreationInput({
-    listingId: id,
-    userId: req.user._id,
-    bookingPayload: req.body?.booking,
-  });
-
-  if (!validation.ok) {
-    return res
-      .status(validation.statusCode)
-      .json({ ok: false, message: validation.message });
-  }
-
-  const { listing, data } = validation;
-  const amountInPaise = Math.round(Number(data.totalAmount) * 100);
-  if (!Number.isFinite(amountInPaise) || amountInPaise < 100) {
-    return res.status(400).json({
-      ok: false,
-      message:
-        "Invalid booking amount (minimum payable amount is INR 1 / 100 paise).",
-    });
-  }
-
   if (!razorpayService.isRazorpayConfigured()) {
     return res.status(503).json({
       ok: false,
@@ -983,21 +1517,48 @@ module.exports.createPreBookingPaymentOrder = async (req, res) => {
     });
   }
 
+  const holdResult = await acquireRoomHold({
+    listingId: id,
+    userId: req.user._id,
+    bookingPayload: req.body?.booking,
+  });
+
+  if (!holdResult.ok) {
+    return res
+      .status(holdResult.statusCode)
+      .json({ ok: false, message: holdResult.message });
+  }
+
+  const { booking: heldBooking, listing, data } = holdResult;
+  const amountInPaise = Math.round(Number(data.totalAmount) * 100);
+  if (!Number.isFinite(amountInPaise) || amountInPaise < 100) {
+    await releaseRoomHold(heldBooking._id);
+    return res.status(400).json({
+      ok: false,
+      message:
+        "Invalid booking amount (minimum payable amount is INR 1 / 100 paise).",
+    });
+  }
+
   let order;
   try {
     order = await razorpayService.createRazorpayOrder({
       amountInPaise,
-      receipt: `sp_${formatBookingRef(listing._id)}_${String(Date.now()).slice(-6)}`,
+      receipt: `sp_${formatBookingRef(heldBooking._id)}`,
       notes: {
+        bookingId: String(heldBooking._id),
         listingId: String(listing._id),
         guestId: String(req.user._id),
         checkIn: formatIsoUtcDate(data.checkIn),
         checkOut: formatIsoUtcDate(data.checkOut),
+        startAt: data.startAt.toISOString(),
+        endAt: data.endAt.toISOString(),
         guests: String(data.guests),
         totalAmount: String(data.totalAmount),
       },
     });
   } catch (err) {
+    await releaseRoomHold(heldBooking._id);
     const statusCode = Number(err?.statusCode);
     const description =
       err?.error?.description ||
@@ -1015,25 +1576,13 @@ module.exports.createPreBookingPaymentOrder = async (req, res) => {
     });
   }
 
-  await Booking.create({
-    listing: listing._id,
-    guest: req.user._id,
-    guestName: data.guestName,
-    guestNames: data.guestNames,
-    guestDetails: data.guestDetails,
-    guestEmail: data.guestEmail,
-    guestPhone: data.guestPhone,
-    checkIn: data.checkIn,
-    checkOut: data.checkOut,
-    guests: data.guests,
-    totalAmount: data.totalAmount,
-    status: "awaiting_payment",
-    paymentStatus: "unpaid",
-    razorpayOrderId: order.id,
-  });
+  heldBooking.razorpayOrderId = order.id;
+  heldBooking.holdExpiresAt = new Date(Date.now() + HOLD_DURATION_MS);
+  await heldBooking.save();
 
   const pendingMap = prunePendingCheckouts(req.session);
   pendingMap[order.id] = {
+    bookingId: String(heldBooking._id),
     listingId: String(listing._id),
     guestId: String(req.user._id),
     guestName: data.guestName,
@@ -1044,6 +1593,8 @@ module.exports.createPreBookingPaymentOrder = async (req, res) => {
     guestPhone: data.guestPhone,
     checkIn: formatIsoUtcDate(data.checkIn),
     checkOut: formatIsoUtcDate(data.checkOut),
+    startAt: data.startAt.toISOString(),
+    endAt: data.endAt.toISOString(),
     guests: data.guests,
     totalAmount: data.totalAmount,
     createdAt: Date.now(),
@@ -1055,6 +1606,8 @@ module.exports.createPreBookingPaymentOrder = async (req, res) => {
     ok: true,
     keyId,
     orderId: order.id,
+    bookingId: String(heldBooking._id),
+    holdExpiresAt: heldBooking.holdExpiresAt.toISOString(),
     amount: order.amount,
     currency: order.currency || "INR",
     listingTitle: listing.title || "StayPoint Stay",
@@ -1104,7 +1657,7 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
     }
     if (
       existingPaidBooking.paymentStatus === "paid" &&
-      existingPaidBooking.status === "pending"
+      ["held", "pending", "awaiting_payment"].includes(existingPaidBooking.status)
     ) {
       const booking = await Booking.findById(existingPaidBooking._id);
       let outcome;
@@ -1173,19 +1726,6 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
     });
   }
 
-  const pendingMap = prunePendingCheckouts(req.session);
-  const draft = pendingMap[orderId];
-  if (
-    !draft ||
-    draft.listingId !== String(id) ||
-    draft.guestId !== String(req.user._id)
-  ) {
-    return res.status(400).json({
-      ok: false,
-      message: "Checkout session expired or does not match this listing.",
-    });
-  }
-
   const isSignatureValid = razorpayService.verifyRazorpaySignature({
     orderId,
     paymentId,
@@ -1199,98 +1739,78 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
     });
   }
 
-  // Re-check room capacity and guest overlap immediately before creating the paid booking.
-  const revalidation = await validateBookingCreationInput({
-    listingId: id,
-    userId: req.user._id,
-    bookingPayload: draft,
-  });
+  const pendingMap = prunePendingCheckouts(req.session);
+  const draft = pendingMap[orderId];
 
-  if (!revalidation.listing || !revalidation.data) {
-    let refund;
-    try {
-      refund = await razorpayService.refundRazorpayPayment({
-        paymentId,
-        amountInPaise: Math.round(Number(draft.totalAmount) * 100),
-        notes: {
-          listingId: String(id),
-          reason: "Dates became unavailable before payment confirmation",
-        },
-      });
-    } catch (refundErr) {
-      console.error("Concurrent conflict refund failed:", refundErr);
-      return res.status(409).json({
-        ok: false,
-        message: `${revalidation.message} Please contact support with Payment ID ${paymentId} for a refund.`,
-      });
-    }
-
-    await Booking.findOneAndUpdate(
-      {
-        razorpayOrderId: orderId,
-        guest: req.user._id,
-        status: "awaiting_payment",
-        paymentStatus: "unpaid",
-      },
-      {
-        $set: {
-          status: "cancelled",
-          paymentStatus: "refunded",
-          razorpayPaymentId: paymentId,
-          razorpaySignature: signature,
-          paidAt: new Date(),
-          refundedAt: new Date(),
-          refundAmount: draft.totalAmount,
-          refundId: refund?.id,
-        },
-      },
-    );
-    delete pendingMap[orderId];
-    return res.status(409).json({
-      ok: false,
-      message: `${revalidation.message} Your Razorpay payment has been automatically refunded.`,
-    });
-  }
-
-  const { listing, data } = revalidation;
-  const paidBookingFields = {
-    guestName: data.guestName,
-    guestNames: data.guestNames,
-    guestDetails: data.guestDetails,
-    guestEmail: data.guestEmail,
-    guestPhone: data.guestPhone,
-    checkIn: data.checkIn,
-    checkOut: data.checkOut,
-    guests: data.guests,
-    totalAmount: data.totalAmount,
-    status: "pending",
-    paymentStatus: "paid",
-    razorpayPaymentId: paymentId,
-    razorpaySignature: signature,
-    paidAt: new Date(),
-  };
-  let createdBooking = await Booking.findOneAndUpdate(
+  // Atomically claim the payment on the held booking (no separate refund path).
+  let bookingToFinalize = await Booking.findOneAndUpdate(
     {
       razorpayOrderId: orderId,
+      listing: id,
       guest: req.user._id,
-      status: "awaiting_payment",
       paymentStatus: "unpaid",
+      status: { $in: ["held", "awaiting_payment", "pending", "cancelled"] },
     },
-    { $set: paidBookingFields },
-    { new: true },
+    {
+      $set: {
+        paymentStatus: "paid",
+        razorpayPaymentId: paymentId,
+        razorpaySignature: signature,
+        paidAt: new Date(),
+      },
+      $unset: { lastPaymentFailure: 1 },
+    },
+    { returnDocument: "after" },
   );
-  if (!createdBooking) {
-    createdBooking = await Booking.findOne({
+
+  if (!bookingToFinalize) {
+    bookingToFinalize = await Booking.findOne({
       razorpayOrderId: orderId,
-      razorpayPaymentId: paymentId,
+      listing: id,
+      guest: req.user._id,
     });
   }
-  if (!createdBooking) {
-    createdBooking = await Booking.create({
-      listing: listing._id,
-      guest: req.user._id,
-      ...paidBookingFields,
-      razorpayOrderId: orderId,
+
+  if (!bookingToFinalize && draft && draft.listingId === String(id) && draft.guestId === String(req.user._id)) {
+    const fallbackValidation = await validateBookingCreationInput({
+      listingId: id,
+      userId: req.user._id,
+      bookingPayload: draft,
+      skipAvailabilityCheck: true,
+    });
+    if (fallbackValidation.ok) {
+      const { listing, data } = fallbackValidation;
+      bookingToFinalize = await Booking.create({
+        listing: listing._id,
+        guest: req.user._id,
+        guestName: data.guestName,
+        guestNames: data.guestNames,
+        guestDetails: data.guestDetails,
+        guestEmail: data.guestEmail,
+        guestPhone: data.guestPhone,
+        checkIn: data.checkIn,
+        checkOut: data.checkOut,
+        startAt: data.startAt,
+        endAt: data.endAt,
+        guests: data.guests,
+        subtotal: data.subtotal,
+        gstRate: data.gstRate,
+        gstAmount: data.gstAmount,
+        totalAmount: data.totalAmount,
+        status: "pending",
+        paymentStatus: "paid",
+        razorpayOrderId: orderId,
+        razorpayPaymentId: paymentId,
+        razorpaySignature: signature,
+        paidAt: new Date(),
+      });
+    }
+  }
+
+  if (!bookingToFinalize) {
+    return res.status(400).json({
+      ok: false,
+      message: "Checkout session expired or does not match this listing.",
     });
   }
 
@@ -1298,10 +1818,10 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
 
   let outcome;
   try {
-    outcome = await finalizePaidBooking(createdBooking);
+    outcome = await finalizePaidBooking(bookingToFinalize);
   } catch (err) {
     console.error("Unable to finalize pre-booking payment:", {
-      bookingId: String(createdBooking._id),
+      bookingId: String(bookingToFinalize._id),
       paymentId,
       error: err?.error || err?.message || err,
     });
@@ -1311,7 +1831,8 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
       message: `Payment succeeded but booking confirmation or refund could not be completed. Contact support with Payment ID ${paymentId}.`,
     });
   }
-  const emailResults = await notifyPaidBookingOutcome(createdBooking, outcome);
+  const emailResults = await notifyPaidBookingOutcome(bookingToFinalize, outcome);
+  const listingDoc = await Listing.findById(bookingToFinalize.listing).select("title").lean();
 
   return res.json({
     ok: true,
@@ -1326,25 +1847,47 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
         ? "paid"
         : "refunded",
     paymentId,
-    bookingId: String(createdBooking._id),
-    receiptUrl: `/bookings/${createdBooking._id}/receipt`,
-    redirectUrl: `/bookings/${createdBooking._id}`,
+    bookingId: String(bookingToFinalize._id),
+    receiptUrl: `/bookings/${bookingToFinalize._id}/receipt`,
+    redirectUrl: `/bookings/${bookingToFinalize._id}`,
     emailSent: Array.isArray(emailResults)
       ? Boolean(emailResults[0]?.sent)
       : Boolean(emailResults?.sent),
     message: outcome.confirmed
-      ? `Payment received and booking confirmed for ${listing.title}.`
+      ? `Payment received and booking confirmed for ${listingDoc?.title || "your stay"}.`
       : outcome.processing
         ? "Your payment is confirmed and the availability check is still processing."
-        : "No rooms were available, so your payment was refunded.",
+        : "Your room hold expired or rooms were unavailable, so your payment was refunded.",
   });
 };
 
 module.exports.recordPreBookingPaymentFailure = async (req, res) => {
-  const { orderId } = req.body || {};
-  // Keep draft intact if user dismissed/failed so they can retry, or acknowledge telemetry cleanly.
+  const { orderId, reason, code, paymentId } = req.body || {};
   if (orderId && req.session?.pendingBookingCheckouts?.[orderId]) {
     req.session.pendingBookingCheckouts[orderId].lastFailureAt = Date.now();
+  }
+  if (orderId) {
+    const cleanOrderId = String(orderId).trim();
+    const heldBooking = await Booking.findOne({
+      razorpayOrderId: cleanOrderId,
+      guest: req.user._id,
+      status: "held",
+      paymentStatus: "unpaid",
+    });
+    if (heldBooking) {
+      heldBooking.lastPaymentFailure = {
+        reason: String(reason || "Payment was cancelled or failed.").slice(0, 240),
+        code: String(code || "PAYMENT_FAILED").slice(0, 80),
+        orderId: cleanOrderId,
+        paymentId: String(paymentId || "").slice(0, 80),
+        failedAt: new Date(),
+      };
+      if (code === "CHECKOUT_DISMISSED") {
+        heldBooking.status = "cancelled";
+        heldBooking.holdExpiresAt = undefined;
+      }
+      await heldBooking.save();
+    }
   }
   return res.json({ ok: true });
 };
@@ -1373,7 +1916,12 @@ module.exports.createBooking = async (req, res) => {
     guestPhone: data.guestPhone,
     checkIn: data.checkIn,
     checkOut: data.checkOut,
+    startAt: data.startAt,
+    endAt: data.endAt,
     guests: data.guests,
+    subtotal: data.subtotal,
+    gstRate: data.gstRate,
+    gstAmount: data.gstAmount,
     totalAmount: data.totalAmount,
     status: "awaiting_payment",
     paymentStatus: "unpaid",
@@ -1417,10 +1965,39 @@ module.exports.renderBookingDetails = async (req, res) => {
   }
 
   const canCancelBooking = isBookingGuest && canGuestCancelBooking(booking);
+  const listingIdForHold = booking.listing?._id || booking.listing;
+  const now = new Date();
+  if (listingIdForHold) {
+    await expireStaleExtensionHolds(listingIdForHold, now);
+  }
+  const extensionTarget6h = resolveExtensionTarget({
+    booking,
+    type: "hours_6",
+    now,
+  });
+  const canExtendBooking = Boolean(
+    isBookingGuest &&
+      booking.listing &&
+      extensionTarget6h.ok,
+  );
+  const activeExtensionHold =
+    canExtendBooking
+      ? await BookingExtensionHold.findOne({
+          bookingId: booking._id,
+          guestId: req.user._id,
+          status: { $in: ["PENDING", "PAYMENT_PROCESSING"] },
+          expiresAt: { $gt: now },
+        })
+          .sort({ createdAt: -1 })
+          .lean()
+      : null;
+
   res.render("users/booking-details.ejs", {
     booking,
     isListingHost,
     canCancelBooking,
+    canExtendBooking,
+    activeExtensionHold,
     cancellationPreview:
       canCancelBooking && booking.paymentStatus === "paid"
         ? computeGuestCancellationDetails(booking)
@@ -1489,6 +2066,35 @@ module.exports.createBookingPaymentOrder = async (req, res) => {
     });
   }
 
+  const listingDoc = await Listing.findById(booking.listing?._id || booking.listing);
+  if (booking.status === "awaiting_payment" || booking.status === "held") {
+    const holdResult = await acquireRoomHold({
+      listingId: booking.listing?._id || booking.listing,
+      userId: req.user._id,
+      bookingPayload: {
+        guestName: booking.guestName,
+        guestNames: booking.guestNames?.length ? booking.guestNames : [booking.guestName],
+        guestAges: (booking.guestDetails || []).map((g) => g.age),
+        guestGenders: (booking.guestDetails || []).map((g) => g.gender),
+        guestEmail: booking.guestEmail,
+        guestPhone: booking.guestPhone,
+        checkIn: booking.checkIn,
+        checkOut: booking.checkOut,
+        startAt: booking.startAt,
+        endAt: booking.endAt,
+        guests: booking.guests,
+      },
+      existingBookingId: booking._id,
+    });
+    if (!holdResult.ok) {
+      return res
+        .status(holdResult.statusCode)
+        .json({ ok: false, message: holdResult.message });
+    }
+  } else if (!listingDoc) {
+    return res.status(404).json({ ok: false, message: "Listing not found." });
+  }
+
   let order;
   try {
     order = await razorpayService.createRazorpayOrder({
@@ -1500,6 +2106,7 @@ module.exports.createBookingPaymentOrder = async (req, res) => {
       },
     });
   } catch (err) {
+    await releaseRoomHold(booking._id);
     const statusCode = Number(err?.statusCode);
     const description =
       err?.error?.description ||
@@ -1517,8 +2124,12 @@ module.exports.createBookingPaymentOrder = async (req, res) => {
     });
   }
 
-  booking.razorpayOrderId = order.id;
-  await booking.save();
+  await Booking.findByIdAndUpdate(booking._id, {
+    $set: {
+      razorpayOrderId: order.id,
+      holdExpiresAt: new Date(Date.now() + HOLD_DURATION_MS),
+    },
+  });
 
   const { keyId } = razorpayService.getRazorpayCredentials();
 
@@ -1579,7 +2190,7 @@ module.exports.verifyBookingPayment = async (req, res) => {
 
   if (booking.paymentStatus === "paid") {
     if (booking.razorpayPaymentId === String(paymentId).trim()) {
-      if (booking.status === "pending") {
+      if (["held", "pending", "awaiting_payment"].includes(booking.status)) {
         const outcome = await finalizePaidBooking(booking);
         await notifyPaidBookingOutcome(booking, outcome);
         return res.json({
@@ -1669,16 +2280,15 @@ module.exports.verifyBookingPayment = async (req, res) => {
     });
   }
 
-  // Atomically mark unpaid -> paid so concurrent verify requests cannot double-pay.
+  // Atomically mark unpaid -> paid while preserving hold/status for finalizePaidBooking.
   const updatedBooking = await Booking.findOneAndUpdate(
     {
       _id: booking._id,
       paymentStatus: "unpaid",
-      status: { $nin: ["cancelled", "declined"] },
+      status: { $in: ["held", "awaiting_payment", "pending"] },
     },
     {
       $set: {
-        status: "pending",
         paymentStatus: "paid",
         razorpayOrderId: String(orderId).trim(),
         razorpayPaymentId: String(paymentId).trim(),
@@ -1687,7 +2297,7 @@ module.exports.verifyBookingPayment = async (req, res) => {
       },
       $unset: { lastPaymentFailure: 1 },
     },
-    { new: true },
+    { returnDocument: "after" },
   );
 
   if (!updatedBooking) {
@@ -1837,6 +2447,52 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
       return res.json({ ok: true, ignored: true, reason: "missing-payment-id" });
     }
 
+    let extensionHold =
+      notes.purpose === "booking_extension" &&
+      notes.extensionHoldId &&
+      mongoose.isValidObjectId(notes.extensionHoldId)
+        ? await BookingExtensionHold.findById(notes.extensionHoldId)
+        : null;
+    if (!extensionHold && orderId) {
+      extensionHold = await BookingExtensionHold.findOne({
+        razorpayOrderId: orderId,
+      });
+    }
+    if (extensionHold) {
+      const extResult = await finalizeExtensionHoldPayment({
+        holdId: extensionHold._id,
+        orderId,
+        paymentId,
+        verifiedAmountPaise: paymentEntity.amount || orderEntity.amount || null,
+        source: "webhook",
+      });
+      if (!extResult.ok) {
+        if (extResult.statusCode && extResult.statusCode >= 500) {
+          return res.status(extResult.statusCode).json({
+            ok: false,
+            message: extResult.message,
+          });
+        }
+        return res.json({
+          ok: true,
+          reconciled: false,
+          type: "booking_extension",
+          reason: extResult.message,
+          event: eventName,
+        });
+      }
+      return res.json({
+        ok: true,
+        reconciled: true,
+        alreadyPaid: Boolean(extResult.alreadyPaid),
+        refunded: Boolean(extResult.refunded),
+        type: "booking_extension",
+        holdId: String(extensionHold._id),
+        bookingId: String(extensionHold.bookingId),
+        event: eventName,
+      });
+    }
+
     let booking = orderId
       ? await Booking.findOne({ razorpayOrderId: orderId })
       : null;
@@ -1846,16 +2502,18 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
 
     if (booking) {
       let paidBooking = null;
-      if (booking.paymentStatus === "unpaid" && !["cancelled", "declined"].includes(booking.status)) {
+      if (
+        booking.paymentStatus === "unpaid" &&
+        ["held", "awaiting_payment", "pending", "cancelled"].includes(booking.status)
+      ) {
         paidBooking = await Booking.findOneAndUpdate(
           {
             _id: booking._id,
             paymentStatus: "unpaid",
-            status: { $nin: ["cancelled", "declined"] },
+            status: { $in: ["held", "awaiting_payment", "pending", "cancelled"] },
           },
           {
             $set: {
-              status: "pending",
               paymentStatus: "paid",
               razorpayOrderId: orderId || booking.razorpayOrderId,
               razorpayPaymentId: paymentId,
@@ -1863,11 +2521,12 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
             },
             $unset: { lastPaymentFailure: 1 },
           },
-          { new: true },
+          { returnDocument: "after" },
         );
-      } else if (booking.paymentStatus === "paid" && booking.status === "pending") {
-        paidBooking = booking;
-      } else if (booking.paymentStatus === "paid" && booking.status === "confirmed") {
+      } else if (
+        booking.paymentStatus === "paid" &&
+        ["held", "pending", "awaiting_payment", "confirmed", "cancelled"].includes(booking.status)
+      ) {
         paidBooking = booking;
       }
 
@@ -1920,12 +2579,15 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
         validateBookingCreationInput({
           listingId: notes.listingId,
           userId: new mongoose.Types.ObjectId(notes.guestId),
+          skipAvailabilityCheck: true,
           bookingPayload: {
             guestName: guestUserFallbackName(paymentEntity),
             guestEmail: paymentEntity.email || "",
             guestPhone: normalizeWebhookPhone(paymentEntity.contact),
             checkIn: notes.checkIn,
             checkOut: notes.checkOut,
+            startAt: notes.startAt,
+            endAt: notes.endAt,
             guests: notes.guests || "1",
           },
         }),
@@ -1942,7 +2604,12 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
           guestPhone: guestUser.phone || check.data.guestPhone || "0000000000",
           checkIn: check.data.checkIn,
           checkOut: check.data.checkOut,
+          startAt: check.data.startAt,
+          endAt: check.data.endAt,
           guests: check.data.guests,
+          subtotal: check.data.subtotal,
+          gstRate: check.data.gstRate,
+          gstAmount: check.data.gstAmount,
           totalAmount: check.data.totalAmount,
           status: "pending",
           paymentStatus: "paid",
@@ -2047,6 +2714,54 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
       await booking.save();
     }
     return res.json({ ok: true, reconciled: true, event: eventName });
+  }
+
+  if (eventName === "payment.failed") {
+    const paymentEntity = payload.payment?.entity || {};
+    const orderEntity = payload.order?.entity || {};
+    const orderId = String(paymentEntity.order_id || orderEntity.id || "").trim();
+    const notes = {
+      ...(orderEntity.notes || {}),
+      ...(paymentEntity.notes || {}),
+    };
+    if (orderId) {
+      const extHold = await BookingExtensionHold.findOneAndUpdate(
+        {
+          razorpayOrderId: orderId,
+          status: { $in: ["PENDING", "PAYMENT_PROCESSING"] },
+          $or: [
+            { razorpayPaymentId: { $exists: false } },
+            { razorpayPaymentId: null },
+            { razorpayPaymentId: "" },
+          ],
+        },
+        {
+          $set: {
+            status: "CANCELLED",
+            cancelledAt: new Date(),
+            failureReason: String(
+              paymentEntity.error_description || "Webhook payment failed",
+            ).slice(0, 200),
+          },
+        },
+        { returnDocument: "after" },
+      );
+      if (extHold) {
+        logExtensionEvent("hold_cancelled_webhook_failed", {
+          holdId: String(extHold._id),
+          bookingId: String(extHold.bookingId),
+          orderId,
+        });
+        return res.json({
+          ok: true,
+          cancelledHold: true,
+          type: "booking_extension",
+          holdId: String(extHold._id),
+          event: eventName,
+        });
+      }
+    }
+    return res.json({ ok: true, received: true, event: eventName, notes });
   }
 
   return res.json({ ok: true, received: true, event: eventName });
@@ -2160,7 +2875,7 @@ module.exports.cancelBooking = async (req, res) => {
 
   const redirectTarget = resolveCancelRedirectTarget(req, booking);
 
-  if (booking.status === "awaiting_payment") {
+  if (booking.status === "awaiting_payment" || booking.status === "held") {
     req.flash(
       "error",
       "Payment has not been completed for this booking yet.",
@@ -2239,3 +2954,1019 @@ module.exports.cancelBooking = async (req, res) => {
   req.flash("success", successMessage);
   res.redirect(redirectTarget);
 };
+
+function applyBufferToExtensionIntervals(intervals, oldEndAt, bufferMs) {
+  const oldEndMs = oldEndAt.getTime();
+  return intervals.map((item) => {
+    const startAt = resolveBookingStartAt(item) || new Date(item.startAt);
+    const endAt = resolveBookingEndAt(item) || new Date(item.endAt);
+    if (!startAt || !endAt) return item;
+    if (bufferMs > 0 && startAt.getTime() >= oldEndMs) {
+      return {
+        startAt: new Date(Math.max(oldEndMs, startAt.getTime() - bufferMs)),
+        endAt,
+      };
+    }
+    return { startAt, endAt };
+  });
+}
+
+async function evaluateExtensionUnderLock({
+  booking,
+  listing,
+  type = "hours_6",
+  endAt = null,
+  excludeExtensionHoldId = null,
+  now = new Date(),
+}) {
+  const target = resolveExtensionTarget({ booking, type, endAt, now });
+  if (!target.ok) {
+    return target;
+  }
+
+  const { oldEndAt, newEndAt } = target;
+  await Promise.all([
+    expireStaleListingHolds(listing._id, now),
+    expireStaleExtensionHolds(listing._id, now),
+  ]);
+
+  const activeHoldFilter = {
+    listingId: listing._id,
+    status: { $in: ["PENDING", "PAYMENT_PROCESSING"] },
+    expiresAt: { $gt: now },
+    oldEndAt: { $lt: newEndAt },
+    newEndAt: { $gt: oldEndAt },
+  };
+  if (excludeExtensionHoldId) {
+    activeHoldFilter._id = { $ne: excludeExtensionHoldId };
+  }
+
+  const [otherBookings, otherHolds] = await Promise.all([
+    Booking.find({
+      _id: { $ne: booking._id },
+      listing: listing._id,
+      $and: [
+        buildActiveInventoryFilter(now),
+        buildIntervalOverlapFilter(oldEndAt, newEndAt),
+      ],
+    })
+      .select("checkIn checkOut startAt endAt")
+      .lean(),
+    BookingExtensionHold.find(activeHoldFilter)
+      .select("oldEndAt newEndAt")
+      .lean(),
+  ]);
+
+  const rawIntervals = [
+    ...otherBookings.map((b) => ({
+      startAt: resolveBookingStartAt(b),
+      endAt: resolveBookingEndAt(b),
+    })),
+    ...otherHolds.map((h) => ({
+      startAt: h.oldEndAt,
+      endAt: h.newEndAt,
+    })),
+  ].filter((item) => item.startAt && item.endAt && item.endAt > item.startAt);
+
+  const bufferMs = getListingTurnoverBufferMs(listing);
+  const bufferedIntervals = applyBufferToExtensionIntervals(
+    rawIntervals,
+    oldEndAt,
+    bufferMs,
+  );
+  const rooms = getListingCapacity(listing);
+  const available = hasAvailableRoomCapacity(
+    bufferedIntervals,
+    rooms,
+    oldEndAt,
+    newEndAt,
+  );
+
+  if (!available) {
+    const partialSuggestion = buildPartialExtensionSuggestion({
+      listing,
+      booking,
+      intervals: rawIntervals,
+      totalRooms: rooms,
+      oldEndAt,
+      requestedEndAt: newEndAt,
+      bufferMs,
+    });
+    if (partialSuggestion) {
+      const partialEndAt = new Date(partialSuggestion.endAt);
+      const overlappingPartial = bufferedIntervals.filter(
+        (i) => i.startAt < partialEndAt && i.endAt > oldEndAt,
+      ).length;
+      const partialRoomChange = rooms > 1 && overlappingPartial > 0;
+      partialSuggestion.roomChangeRequired = partialRoomChange;
+      partialSuggestion.roomChangeNotice = partialRoomChange
+        ? "Room change may apply for the extended duration."
+        : null;
+    }
+
+    const nearbyStays = buildNearbyStaysFallback({
+      listing,
+      oldEndAt,
+      newEndAt,
+    });
+
+    return {
+      ok: false,
+      statusCode: 409,
+      available: false,
+      code: "EXTENSION_UNAVAILABLE",
+      message: "No rooms are available for the full requested extension.",
+      oldEndAt,
+      newEndAt,
+      partialSuggestion,
+      nearbyStays,
+    };
+  }
+
+  const quote = computeExtensionQuote({
+    listing,
+    booking,
+    oldEndAt,
+    newEndAt,
+  });
+  const overlappingOthers = bufferedIntervals.filter(
+    (i) => i.startAt < newEndAt && i.endAt > oldEndAt,
+  ).length;
+  const roomChangeRequired = rooms > 1 && overlappingOthers > 0;
+
+  return {
+    ok: true,
+    available: true,
+    target,
+    quote,
+    roomChangeRequired,
+    roomChangeNotice: roomChangeRequired
+      ? "Room change may apply for the extended duration."
+      : null,
+  };
+}
+
+module.exports.checkBookingExtension = async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(400).json({ ok: false, message: "Invalid booking ID." });
+  }
+
+  const booking = await Booking.findById(id);
+  if (!booking) {
+    return res.status(404).json({ ok: false, message: "Booking not found." });
+  }
+  const guestId = booking.guest?._id || booking.guest;
+  if (!guestId || !guestId.equals(req.user._id)) {
+    return res.status(403).json({
+      ok: false,
+      message: "You can only extend your own booking.",
+    });
+  }
+
+  const listingId = booking.listing?._id || booking.listing;
+  const { type = "hours_6", endAt = null } = req.body || {};
+
+  const { listing, lockToken } = await acquireListingBookingLock(listingId);
+  if (!listing) {
+    return res.status(404).json({ ok: false, message: "Listing not found." });
+  }
+
+  let evaluation;
+  try {
+    evaluation = await evaluateExtensionUnderLock({
+      booking,
+      listing,
+      type,
+      endAt,
+    });
+  } finally {
+    await releaseListingBookingLock(listing._id, lockToken);
+  }
+
+  if (!evaluation.ok) {
+    logExtensionEvent("availability_unavailable", {
+      bookingId: String(booking._id),
+      listingId: String(listing._id),
+      type,
+      hasPartialSuggestion: Boolean(evaluation.partialSuggestion),
+    });
+    return res.status(evaluation.statusCode || 409).json({
+      ok: false,
+      available: false,
+      code: evaluation.code || "EXTENSION_UNAVAILABLE",
+      message: evaluation.message,
+      oldEndAt: evaluation.oldEndAt ? evaluation.oldEndAt.toISOString() : null,
+      newEndAt: evaluation.newEndAt ? evaluation.newEndAt.toISOString() : null,
+      partialSuggestion: evaluation.partialSuggestion || null,
+      nearbyStays: evaluation.nearbyStays || null,
+    });
+  }
+
+  const { target, quote, roomChangeRequired, roomChangeNotice } = evaluation;
+  logExtensionEvent("availability_ok", {
+    bookingId: String(booking._id),
+    listingId: String(listing._id),
+    type: target.extensionType,
+    amount: quote.totalAmount,
+    roomChangeRequired,
+  });
+
+  return res.json({
+    ok: true,
+    available: true,
+    bookingId: String(booking._id),
+    listingId: String(listing._id),
+    extensionType: target.extensionType,
+    oldEndAt: target.oldEndAt.toISOString(),
+    newEndAt: target.newEndAt.toISOString(),
+    durationLabel: quote.durationLabel,
+    subtotal: quote.subtotal,
+    gstRate: quote.gstRate,
+    gstPercent: quote.gstPercent,
+    gstLabel: quote.gstLabel,
+    gstAmount: quote.gstAmount,
+    totalAmount: quote.totalAmount,
+    roomChangeRequired,
+    roomChangeNotice,
+  });
+};
+
+module.exports.createBookingExtensionHold = async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(400).json({ ok: false, message: "Invalid booking ID." });
+  }
+  if (!razorpayService.isRazorpayConfigured()) {
+    return res.status(503).json({
+      ok: false,
+      message:
+        "Razorpay API keys are not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.",
+    });
+  }
+
+  const booking = await Booking.findById(id);
+  if (!booking) {
+    return res.status(404).json({ ok: false, message: "Booking not found." });
+  }
+  const guestId = booking.guest?._id || booking.guest;
+  if (!guestId || !guestId.equals(req.user._id)) {
+    return res.status(403).json({
+      ok: false,
+      message: "You can only extend your own booking.",
+    });
+  }
+
+  const listingId = booking.listing?._id || booking.listing;
+  const { type = "hours_6", endAt = null } = req.body || {};
+
+  let hold = null;
+  let evaluation = null;
+  let listingDoc = null;
+
+  const { listing, lockToken } = await acquireListingBookingLock(listingId);
+  if (!listing) {
+    return res.status(404).json({ ok: false, message: "Listing not found." });
+  }
+  listingDoc = listing;
+
+  try {
+    const now = new Date();
+    evaluation = await evaluateExtensionUnderLock({
+      booking,
+      listing,
+      type,
+      endAt,
+      now,
+    });
+
+    if (!evaluation.ok) {
+      logExtensionEvent("hold_rejected_unavailable", {
+        bookingId: String(booking._id),
+        listingId: String(listing._id),
+        type,
+      });
+      return res.status(evaluation.statusCode || 409).json({
+        ok: false,
+        available: false,
+        code: evaluation.code || "EXTENSION_UNAVAILABLE",
+        message: evaluation.message,
+        oldEndAt: evaluation.oldEndAt ? evaluation.oldEndAt.toISOString() : null,
+        newEndAt: evaluation.newEndAt ? evaluation.newEndAt.toISOString() : null,
+        partialSuggestion: evaluation.partialSuggestion || null,
+        nearbyStays: evaluation.nearbyStays || null,
+      });
+    }
+
+    const { target, quote, roomChangeRequired } = evaluation;
+    const expiresAt = new Date(now.getTime() + EXTENSION_HOLD_DURATION_MS);
+
+    hold = await BookingExtensionHold.create({
+      bookingId: booking._id,
+      listingId: listing._id,
+      guestId: req.user._id,
+      oldEndAt: target.oldEndAt,
+      newEndAt: target.newEndAt,
+      oldCheckOut: target.oldCheckOut,
+      newCheckOut: target.newCheckOut,
+      extensionType: target.extensionType,
+      durationLabel: quote.durationLabel,
+      subtotal: quote.subtotal,
+      gstRate: quote.gstRate,
+      gstAmount: quote.gstAmount,
+      amount: quote.totalAmount,
+      roomReassignmentRequired: roomChangeRequired,
+      status: "PENDING",
+      expiresAt,
+    });
+
+    logExtensionEvent("hold_created", {
+      holdId: String(hold._id),
+      bookingId: String(booking._id),
+      listingId: String(listing._id),
+      amount: hold.amount,
+      expiresAt: expiresAt.toISOString(),
+    });
+  } finally {
+    await releaseListingBookingLock(listing._id, lockToken);
+  }
+
+  const amountInPaise = Math.round(Number(hold.amount) * 100);
+  if (!Number.isFinite(amountInPaise) || amountInPaise < 100) {
+    await BookingExtensionHold.findByIdAndUpdate(hold._id, {
+      $set: {
+        status: "CANCELLED",
+        cancelledAt: new Date(),
+        failureReason: "Invalid extension amount below INR 1",
+      },
+    });
+    return res.status(400).json({
+      ok: false,
+      message: "Invalid extension amount (minimum payable amount is INR 1).",
+    });
+  }
+
+  let order;
+  try {
+    order = await razorpayService.createRazorpayOrder({
+      amountInPaise,
+      receipt: `ext_${formatBookingRef(hold._id)}`,
+      notes: {
+        purpose: "booking_extension",
+        extensionHoldId: String(hold._id),
+        bookingId: String(booking._id),
+        listingId: String(listingDoc._id),
+        guestId: String(req.user._id),
+        oldEndAt: hold.oldEndAt.toISOString(),
+        newEndAt: hold.newEndAt.toISOString(),
+        amount: String(hold.amount),
+      },
+    });
+  } catch (err) {
+    await BookingExtensionHold.findByIdAndUpdate(hold._id, {
+      $set: {
+        status: "CANCELLED",
+        cancelledAt: new Date(),
+        failureReason: String(
+          err?.error?.description || err?.message || "Razorpay order creation failed",
+        ).slice(0, 200),
+      },
+    }).catch(() => {});
+    logExtensionEvent("hold_released_order_failed", {
+      holdId: String(hold._id),
+      bookingId: String(booking._id),
+      error: err?.error?.description || err?.message || "order-failed",
+    });
+    const statusCode = Number(err?.statusCode);
+    return res.status(statusCode === 401 ? 401 : 502).json({
+      ok: false,
+      message:
+        err?.error?.description ||
+        err?.message ||
+        "Unable to create Razorpay order for extension.",
+    });
+  }
+
+  const updatedHold = await BookingExtensionHold.findOneAndUpdate(
+    { _id: hold._id, status: "PENDING" },
+    { $set: { razorpayOrderId: order.id, status: "PAYMENT_PROCESSING" } },
+    { returnDocument: "after" },
+  );
+
+  const { quote, roomChangeRequired, roomChangeNotice } = evaluation;
+  return res.json({
+    ok: true,
+    holdId: String(hold._id),
+    bookingId: String(booking._id),
+    orderId: order.id,
+    amount: hold.amount,
+    amountInPaise: order.amount,
+    currency: order.currency || "INR",
+    keyId: razorpayService.getRazorpayKeyId(),
+    expiresAt: (updatedHold?.expiresAt || hold.expiresAt).toISOString(),
+    durationLabel: quote.durationLabel,
+    subtotal: quote.subtotal,
+    gstAmount: quote.gstAmount,
+    gstLabel: quote.gstLabel,
+    roomChangeRequired,
+    roomChangeNotice,
+    prefill: {
+      name: booking.guestName || req.user.username || "",
+      email: booking.guestEmail || req.user.email || "",
+      contact: booking.guestPhone || "",
+    },
+    listing: {
+      title: listingDoc.title || "StayPoint Stay",
+      location: [listingDoc.location, listingDoc.country].filter(Boolean).join(", "),
+    },
+  });
+};
+
+async function finalizeExtensionHoldPayment({
+  holdId = null,
+  orderId = null,
+  paymentId,
+  signature = null,
+  verifiedAmountPaise = null,
+  source = "verify",
+}) {
+  if (!paymentId) {
+    return { ok: false, statusCode: 400, message: "Missing Razorpay payment ID." };
+  }
+
+  let hold =
+    holdId && mongoose.isValidObjectId(holdId)
+      ? await BookingExtensionHold.findById(holdId)
+      : null;
+  if (!hold && orderId) {
+    hold = await BookingExtensionHold.findOne({ razorpayOrderId: orderId });
+  }
+  if (!hold) {
+    return { ok: false, statusCode: 404, message: "Extension hold not found." };
+  }
+
+  if (orderId && hold.razorpayOrderId && orderId !== hold.razorpayOrderId) {
+    return {
+      ok: false,
+      statusCode: 400,
+      message: "Razorpay order does not match this extension hold.",
+    };
+  }
+
+  const expectedAmountPaise = Math.round(Number(hold.amount) * 100);
+  if (
+    verifiedAmountPaise !== null &&
+    verifiedAmountPaise !== undefined &&
+    Math.round(Number(verifiedAmountPaise)) !== expectedAmountPaise
+  ) {
+    return {
+      ok: false,
+      statusCode: 400,
+      message: "Paid amount does not match the extension hold total.",
+    };
+  }
+
+  if (hold.status === "PAID") {
+    if (hold.razorpayPaymentId === paymentId) {
+      const existingBooking = await Booking.findById(hold.bookingId);
+      return {
+        ok: true,
+        alreadyPaid: true,
+        extended: true,
+        hold,
+        booking: existingBooking,
+      };
+    }
+    return {
+      ok: false,
+      statusCode: 409,
+      message: "Extension hold was already paid with another payment ID.",
+    };
+  }
+
+  const duplicatePaymentHold = await BookingExtensionHold.findOne({
+    razorpayPaymentId: paymentId,
+    _id: { $ne: hold._id },
+  }).select("_id");
+  if (duplicatePaymentHold) {
+    return {
+      ok: false,
+      statusCode: 409,
+      message: "This Razorpay payment ID was already applied to another extension.",
+    };
+  }
+
+  // Atomically attach razorpayPaymentId before lock so expiry worker cannot discard captured payment.
+  const claimedHold = await BookingExtensionHold.findOneAndUpdate(
+    {
+      _id: hold._id,
+      status: { $in: ["PENDING", "PAYMENT_PROCESSING", "EXPIRED"] },
+      $or: [
+        { razorpayPaymentId: { $exists: false } },
+        { razorpayPaymentId: null },
+        { razorpayPaymentId: "" },
+        { razorpayPaymentId: paymentId },
+      ],
+    },
+    {
+      $set: {
+        razorpayPaymentId: paymentId,
+        ...(signature ? { razorpaySignature: signature } : {}),
+        ...(hold.status === "PENDING" ? { status: "PAYMENT_PROCESSING" } : {}),
+      },
+    },
+    { returnDocument: "after" },
+  );
+
+  if (!claimedHold) {
+    const latestHold = await BookingExtensionHold.findById(hold._id);
+    if (latestHold?.status === "PAID" && latestHold.razorpayPaymentId === paymentId) {
+      return {
+        ok: true,
+        alreadyPaid: true,
+        extended: true,
+        hold: latestHold,
+        booking: await Booking.findById(latestHold.bookingId),
+      };
+    }
+    return {
+      ok: false,
+      statusCode: 409,
+      message: "Extension hold is no longer eligible for finalization.",
+    };
+  }
+
+  let refundNeeded = false;
+  let refundReason = "";
+  let finalizedResult = null;
+
+  const { listing, lockToken } = await acquireListingBookingLock(claimedHold.listingId);
+  if (!listing) {
+    return { ok: false, statusCode: 404, message: "Listing not found." };
+  }
+
+  try {
+    const now = new Date();
+    const currentHold = await BookingExtensionHold.findById(claimedHold._id);
+    const booking = await Booking.findById(claimedHold.bookingId);
+    if (!currentHold || !booking) {
+      return { ok: false, statusCode: 404, message: "Booking or hold not found." };
+    }
+
+    if (
+      currentHold.status === "PAID" ||
+      booking.extensions?.some(
+        (ext) =>
+          String(ext.holdId) === String(currentHold._id) ||
+          ext.razorpayPaymentId === paymentId,
+      )
+    ) {
+      return {
+        ok: true,
+        alreadyPaid: true,
+        extended: true,
+        hold: currentHold,
+        booking,
+      };
+    }
+
+    if (currentHold.status === "CANCELLED") {
+      refundNeeded = true;
+      refundReason = "Extension hold was cancelled before payment finalization";
+    } else if (booking.status !== "confirmed" || booking.paymentStatus !== "paid") {
+      refundNeeded = true;
+      refundReason = "Original booking is no longer active for extension";
+    } else {
+      await Promise.all([
+        expireStaleListingHolds(listing._id, now),
+        expireStaleExtensionHolds(listing._id, now),
+      ]);
+
+      // Re-check capacity across [oldEndAt, newEndAt) excluding current booking and this hold.
+      const [otherBookings, otherHolds] = await Promise.all([
+        Booking.find({
+          _id: { $ne: booking._id },
+          listing: listing._id,
+          $and: [
+            buildActiveInventoryFilter(now, { includePending: false }),
+            buildIntervalOverlapFilter(currentHold.oldEndAt, currentHold.newEndAt),
+          ],
+        })
+          .select("checkIn checkOut startAt endAt")
+          .lean(),
+        BookingExtensionHold.find({
+          _id: { $ne: currentHold._id },
+          listingId: listing._id,
+          status: { $in: ["PENDING", "PAYMENT_PROCESSING"] },
+          expiresAt: { $gt: now },
+          oldEndAt: { $lt: currentHold.newEndAt },
+          newEndAt: { $gt: currentHold.oldEndAt },
+        })
+          .select("oldEndAt newEndAt")
+          .lean(),
+      ]);
+
+      const rawIntervals = [
+        ...otherBookings.map((b) => ({
+          startAt: resolveBookingStartAt(b),
+          endAt: resolveBookingEndAt(b),
+        })),
+        ...otherHolds.map((h) => ({
+          startAt: h.oldEndAt,
+          endAt: h.newEndAt,
+        })),
+      ].filter((item) => item.startAt && item.endAt && item.endAt > item.startAt);
+
+      const bufferMs = getListingTurnoverBufferMs(listing);
+      const bufferedIntervals = applyBufferToExtensionIntervals(
+        rawIntervals,
+        currentHold.oldEndAt,
+        bufferMs,
+      );
+
+      const hasCapacity = hasAvailableRoomCapacity(
+        bufferedIntervals,
+        listing.totalRooms,
+        currentHold.oldEndAt,
+        currentHold.newEndAt,
+      );
+
+      if (!hasCapacity) {
+        refundNeeded = true;
+        refundReason = "Extension hold expired and capacity was booked by another guest";
+      } else {
+        const paidAt = new Date();
+        const existingSubtotal =
+          booking.subtotal !== undefined && booking.subtotal !== null
+            ? Number(booking.subtotal)
+            : priceQuote(booking).subtotal;
+        const existingGstAmount =
+          booking.gstAmount !== undefined && booking.gstAmount !== null
+            ? Number(booking.gstAmount)
+            : priceQuote(booking).gstAmount;
+        const nextTotalAmount = Number(booking.totalAmount || 0) + Number(currentHold.amount);
+        const nextSubtotal = existingSubtotal + Number(currentHold.subtotal);
+        const nextGstAmount = existingGstAmount + Number(currentHold.gstAmount);
+
+        const extensionRecord = {
+          holdId: currentHold._id,
+          oldEndAt: currentHold.oldEndAt,
+          newEndAt: currentHold.newEndAt,
+          oldCheckOut: currentHold.oldCheckOut,
+          newCheckOut: currentHold.newCheckOut,
+          extensionType: currentHold.extensionType,
+          durationLabel: currentHold.durationLabel,
+          subtotal: currentHold.subtotal,
+          gstRate: currentHold.gstRate,
+          gstAmount: currentHold.gstAmount,
+          amount: currentHold.amount,
+          roomReassignmentRequired: Boolean(currentHold.roomReassignmentRequired),
+          razorpayOrderId: currentHold.razorpayOrderId,
+          razorpayPaymentId: paymentId,
+          paidAt,
+        };
+
+        const txResult = await runWithOptionalTransaction(async (session) => {
+          const opts = session ? { session, returnDocument: "after" } : { returnDocument: "after" };
+          const markedPaidHold = await BookingExtensionHold.findOneAndUpdate(
+            {
+              _id: currentHold._id,
+              status: { $in: ["PENDING", "PAYMENT_PROCESSING", "EXPIRED"] },
+            },
+            {
+              $set: {
+                status: "PAID",
+                paidAt,
+                razorpayPaymentId: paymentId,
+                ...(signature ? { razorpaySignature: signature } : {}),
+              },
+            },
+            opts,
+          );
+          if (!markedPaidHold) {
+            return null;
+          }
+
+          const updatedBooking = await Booking.findOneAndUpdate(
+            {
+              _id: booking._id,
+              "extensions.holdId": { $ne: currentHold._id },
+            },
+            {
+              $set: {
+                endAt: currentHold.newEndAt,
+                checkOut: currentHold.newCheckOut,
+                totalAmount: nextTotalAmount,
+                subtotal: nextSubtotal,
+                gstAmount: nextGstAmount,
+                roomChangeNotice: Boolean(
+                  booking.roomChangeNotice || currentHold.roomReassignmentRequired,
+                ),
+              },
+              $inc: { extensionCount: 1 },
+              $push: { extensions: extensionRecord },
+            },
+            opts,
+          );
+          return { markedPaidHold, updatedBooking };
+        });
+
+        if (txResult?.markedPaidHold && txResult?.updatedBooking) {
+          logExtensionEvent("extension_confirmed", {
+            holdId: String(currentHold._id),
+            bookingId: String(booking._id),
+            listingId: String(listing._id),
+            source,
+            amount: currentHold.amount,
+            newEndAt: currentHold.newEndAt.toISOString(),
+          });
+          finalizedResult = {
+            ok: true,
+            alreadyPaid: false,
+            extended: true,
+            hold: txResult.markedPaidHold,
+            booking: txResult.updatedBooking,
+          };
+        }
+      }
+    }
+  } finally {
+    await releaseListingBookingLock(listing._id, lockToken);
+  }
+
+  if (finalizedResult) {
+    return finalizedResult;
+  }
+
+  if (refundNeeded) {
+    let refundRes = null;
+    try {
+      refundRes = await razorpayService.refundRazorpayPayment({
+        paymentId,
+        amountInPaise: expectedAmountPaise,
+        notes: {
+          purpose: "booking_extension_refund",
+          extensionHoldId: String(claimedHold._id),
+          bookingId: String(claimedHold.bookingId),
+          reason: refundReason,
+        },
+      });
+    } catch (refundErr) {
+      console.error("Extension automatic refund failed:", {
+        holdId: String(claimedHold._id),
+        paymentId,
+        error: refundErr?.error || refundErr?.message || refundErr,
+      });
+      return {
+        ok: false,
+        statusCode: 502,
+        message: "Extension capacity was lost and automatic refund failed; retry required.",
+      };
+    }
+
+    await BookingExtensionHold.findByIdAndUpdate(claimedHold._id, {
+      $set: {
+        status: "CANCELLED",
+        cancelledAt: new Date(),
+        refundId: refundRes?.id || `rfnd_${paymentId}`,
+        failureReason: refundReason,
+      },
+    });
+    logExtensionEvent("extension_refunded_capacity_lost", {
+      holdId: String(claimedHold._id),
+      bookingId: String(claimedHold.bookingId),
+      paymentId,
+      refundId: refundRes?.id || null,
+    });
+    return {
+      ok: false,
+      refunded: true,
+      statusCode: 409,
+      message: `${refundReason}. Your extension payment has been refunded and your original booking remains active.`,
+    };
+  }
+
+  const fallbackHold = await BookingExtensionHold.findById(claimedHold._id);
+  if (fallbackHold?.status === "PAID") {
+    return {
+      ok: true,
+      alreadyPaid: true,
+      extended: true,
+      hold: fallbackHold,
+      booking: await Booking.findById(fallbackHold.bookingId),
+    };
+  }
+  return {
+    ok: false,
+    statusCode: 409,
+    message: "Unable to finalize extension hold.",
+  };
+}
+
+module.exports.verifyBookingExtensionPayment = async (req, res) => {
+  const { id, holdId } = req.params;
+  if (!mongoose.isValidObjectId(id) || !mongoose.isValidObjectId(holdId)) {
+    return res.status(400).json({ ok: false, message: "Invalid extension link." });
+  }
+
+  const { razorpay_order_id, razorpay_payment_id, razorpay_signature } =
+    req.body || {};
+  const orderId = String(razorpay_order_id || "").trim();
+  const paymentId = String(razorpay_payment_id || "").trim();
+  const signature = String(razorpay_signature || "").trim();
+
+  if (!orderId || !paymentId || !signature) {
+    return res.status(400).json({
+      ok: false,
+      message: "Incomplete Razorpay payment confirmation data.",
+    });
+  }
+
+  const hold = await BookingExtensionHold.findById(holdId);
+  if (!hold || String(hold.bookingId) !== String(id)) {
+    return res.status(404).json({ ok: false, message: "Extension hold not found." });
+  }
+  if (!hold.guestId || !hold.guestId.equals(req.user._id)) {
+    return res.status(403).json({
+      ok: false,
+      message: "You do not have permission to verify this extension payment.",
+    });
+  }
+
+  if (hold.status === "PAID" && hold.razorpayPaymentId === paymentId) {
+    const existingBooking = await Booking.findById(id).lean();
+    return res.json({
+      ok: true,
+      alreadyPaid: true,
+      bookingId: String(id),
+      holdId: String(hold._id),
+      newEndAt: existingBooking?.endAt || hold.newEndAt,
+      totalAmount: existingBooking?.totalAmount,
+      roomChangeRequired: Boolean(hold.roomReassignmentRequired),
+    });
+  }
+
+  const isSignatureValid = razorpayService.verifyRazorpaySignature({
+    orderId,
+    paymentId,
+    signature,
+  });
+  if (!isSignatureValid) {
+    return res.status(400).json({
+      ok: false,
+      message: "Payment verification failed: invalid Razorpay signature.",
+    });
+  }
+
+  const result = await finalizeExtensionHoldPayment({
+    holdId: hold._id,
+    orderId,
+    paymentId,
+    signature,
+    source: "verify",
+  });
+
+  if (!result.ok) {
+    return res.status(result.statusCode || 400).json({
+      ok: false,
+      refunded: Boolean(result.refunded),
+      message: result.message,
+    });
+  }
+
+  if (!result.alreadyPaid) {
+    mailerService.sendBookingConfirmationEmail(result.booking._id).catch((err) => {
+      console.error("Extension confirmation email failed:", err?.message || err);
+    });
+  }
+
+  return res.json({
+    ok: true,
+    alreadyPaid: Boolean(result.alreadyPaid),
+    bookingId: String(result.booking._id),
+    holdId: String(result.hold._id),
+    newEndAt: result.booking.endAt.toISOString(),
+    totalAmount: result.booking.totalAmount,
+    roomChangeRequired: Boolean(result.hold.roomReassignmentRequired),
+    roomChangeNotice: result.hold.roomReassignmentRequired
+      ? "Room change may apply for the extended duration."
+      : null,
+  });
+};
+
+module.exports.failOrCancelBookingExtensionHold = async (req, res) => {
+  const { id, holdId } = req.params;
+  if (!mongoose.isValidObjectId(id) || !mongoose.isValidObjectId(holdId)) {
+    return res.status(400).json({ ok: false, message: "Invalid extension link." });
+  }
+
+  const hold = await BookingExtensionHold.findById(holdId);
+  if (!hold || String(hold.bookingId) !== String(id)) {
+    return res.status(404).json({ ok: false, message: "Extension hold not found." });
+  }
+  if (!hold.guestId || !hold.guestId.equals(req.user._id)) {
+    return res.status(403).json({ ok: false, message: "Permission denied." });
+  }
+
+  if (hold.status === "PAID") {
+    return res.status(409).json({
+      ok: false,
+      message: "Paid extension hold cannot be cancelled via failure telemetry.",
+    });
+  }
+
+  const { reason = "Payment abandoned or failed" } = req.body || {};
+  const cancelledHold = await BookingExtensionHold.findOneAndUpdate(
+    {
+      _id: hold._id,
+      status: { $in: ["PENDING", "PAYMENT_PROCESSING"] },
+      $or: [
+        { razorpayPaymentId: { $exists: false } },
+        { razorpayPaymentId: null },
+        { razorpayPaymentId: "" },
+      ],
+    },
+    {
+      $set: {
+        status: "CANCELLED",
+        cancelledAt: new Date(),
+        failureReason: String(reason).slice(0, 200),
+      },
+    },
+    { returnDocument: "after" },
+  );
+
+  if (cancelledHold) {
+    logExtensionEvent("hold_released_client_abort", {
+      holdId: String(cancelledHold._id),
+      bookingId: String(id),
+      reason: cancelledHold.failureReason,
+    });
+  }
+
+  return res.json({
+    ok: true,
+    released: Boolean(cancelledHold),
+    status: cancelledHold ? cancelledHold.status : hold.status,
+  });
+};
+
+module.exports.getListingIdsUnavailableForInterval = async function (
+  listingIds,
+  startAt,
+  endAt,
+  now = new Date(),
+) {
+  if (!Array.isArray(listingIds) || !listingIds.length || !startAt || !endAt) {
+    return new Set();
+  }
+  await expireStaleExtensionHolds(null, now);
+  const [bookings, holds, listings] = await Promise.all([
+    Booking.find({
+      listing: { $in: listingIds },
+      $and: [
+        buildActiveInventoryFilter(now),
+        buildIntervalOverlapFilter(startAt, endAt),
+      ],
+    })
+      .select("listing checkIn checkOut startAt endAt")
+      .lean(),
+    BookingExtensionHold.find({
+      listingId: { $in: listingIds },
+      status: { $in: ["PENDING", "PAYMENT_PROCESSING"] },
+      expiresAt: { $gt: now },
+      oldEndAt: { $lt: endAt },
+      newEndAt: { $gt: startAt },
+    })
+      .select("listingId oldEndAt newEndAt")
+      .lean(),
+    Listing.find({ _id: { $in: listingIds } })
+      .select("_id totalRooms")
+      .lean(),
+  ]);
+
+  const intervalsByListing = new Map();
+  for (const b of bookings) {
+    const key = String(b.listing);
+    if (!intervalsByListing.has(key)) intervalsByListing.set(key, []);
+    intervalsByListing.get(key).push(b);
+  }
+  for (const h of holds) {
+    const key = String(h.listingId);
+    if (!intervalsByListing.has(key)) intervalsByListing.set(key, []);
+    intervalsByListing.get(key).push({ startAt: h.oldEndAt, endAt: h.newEndAt });
+  }
+
+  const unavailableIds = new Set();
+  for (const l of listings) {
+    const key = String(l._id);
+    const listIntervals = intervalsByListing.get(key) || [];
+    if (!hasAvailableRoomCapacity(listIntervals, l.totalRooms, startAt, endAt)) {
+      unavailableIds.add(key);
+    }
+  }
+  return unavailableIds;
+};
+
+module.exports.evaluateExtensionUnderLock = evaluateExtensionUnderLock;
+module.exports.finalizeExtensionHoldPayment = finalizeExtensionHoldPayment;

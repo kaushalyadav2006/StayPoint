@@ -149,7 +149,7 @@
             <div>
               <strong>Location &amp; pricing</strong
               ><small
-                >Pin coordinates &amp; 18% GST calculate automatically.</small
+                >Pin coordinates &amp; Indian GST slabs calculate automatically.</small
               >
             </div>
           </div>
@@ -264,6 +264,16 @@
               <div class="invalid-feedback">
                 Enter at least 1 room or unit.
               </div>
+            </div>
+            <div class="new-field">
+              <label for="gstRate"
+                >GST rule
+                <span class="optional-label">Indian tariff slab</span></label
+              >
+              <select id="gstRate" name="listing[gstRate]" class="form-select">
+                <option value="" selected>Auto by rate (0% / 5% / 18%)</option>
+                <option value="0">Tax-exempt / Unregistered host (0%)</option>
+              </select>
             </div>
             <div class="new-field">
               <label for="hostEmail"

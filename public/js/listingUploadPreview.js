@@ -24,6 +24,7 @@
 
   const titleInput = document.getElementById("title");
   const priceInput = document.getElementById("price");
+  const gstRateSelect = document.getElementById("gstRate");
   const locationInput = document.getElementById("location");
   const countryInput = document.getElementById("country");
   const categorySelect = document.getElementById("category");
@@ -214,9 +215,31 @@
     if (previewPrice && previewGstPrice) {
       const numeric = Number(priceInput?.value);
       const base = Number.isFinite(numeric) && numeric > 0 ? Math.round(numeric) : 1200;
-      const total = Math.round(base * 1.18);
+      const gstOverride = gstRateSelect?.value === "0" ? 0 : null;
+      const quote =
+        window.StayPointPricing && typeof window.StayPointPricing.priceQuote === "function"
+          ? window.StayPointPricing.priceQuote({
+              nightlyRate: base,
+              gstRate: gstOverride,
+              nights: 1,
+            })
+          : (() => {
+              const rate =
+                gstOverride === 0
+                  ? 0
+                  : base <= 1000
+                    ? 0
+                    : base <= 7500
+                      ? 0.05
+                      : 0.18;
+              const pct = Number((rate * 100).toFixed(2));
+              return {
+                totalAmount: base + Math.round(base * rate),
+                gstSummaryLabel: rate > 0 ? `${pct}% GST` : "GST exempt (0%)",
+              };
+            })();
       previewPrice.textContent = `₹ ${base.toLocaleString("en-IN")}`;
-      previewGstPrice.textContent = `₹ ${total.toLocaleString("en-IN")} incl. GST`;
+      previewGstPrice.textContent = `₹ ${quote.totalAmount.toLocaleString("en-IN")} (${quote.gstSummaryLabel})`;
     }
   }
 
@@ -450,6 +473,7 @@
     input?.addEventListener("input", updateLiveCardPreview);
   });
   categorySelect?.addEventListener("change", updateLiveCardPreview);
+  gstRateSelect?.addEventListener("change", updateLiveCardPreview);
   updateLiveCardPreview();
 
   if (photoDropScope && previewGrid) {

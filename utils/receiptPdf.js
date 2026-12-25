@@ -1,8 +1,9 @@
 const PDFDocument = require("pdfkit");
 const {
-  computeBookingBreakdown,
+  priceQuote,
   computeRefundDetails,
   formatUtcDisplayDate,
+  formatUtcDisplayDateTime,
   formatBookingRef,
 } = require("./bookingPricing.js");
 const getListingMapUrl = require("./listingMapUrl.js");
@@ -21,8 +22,7 @@ function generatePaymentReceiptPdf(booking) {
     doc.on("error", reject);
 
     const listing = booking.listing || {};
-    const { nights, subtotal, gstAmount, totalAmount } =
-      computeBookingBreakdown(booking);
+    const { durationLabel, subtotal, gstAmount, gstLabel, totalAmount } = priceQuote(booking);
     const { cancellationFee, refundAmount } = computeRefundDetails(booking);
     const bookingRef = formatBookingRef(booking._id);
     const paymentStatusLabel = String(booking.paymentStatus || "unpaid").toUpperCase();
@@ -135,9 +135,9 @@ function generatePaymentReceiptPdf(booking) {
     const rows = [
       ["Property", listing.title || "StayPoint Property"],
       ["Location", locationText],
-      ["Check-in", formatUtcDisplayDate(booking.checkIn)],
-      ["Check-out", formatUtcDisplayDate(booking.checkOut)],
-      ["Duration & Guests", `${nights} ${nights === 1 ? "night" : "nights"} · ${booking.guests} ${booking.guests === 1 ? "guest" : "guests"}`],
+      ["Check-in", booking.startAt ? formatUtcDisplayDateTime(booking.startAt) : formatUtcDisplayDate(booking.checkIn)],
+      ["Check-out", booking.endAt ? formatUtcDisplayDateTime(booking.endAt) : formatUtcDisplayDate(booking.checkOut)],
+      ["Duration & Guests", `${durationLabel} · ${booking.guests} ${booking.guests === 1 ? "guest" : "guests"}`],
       ["Guest Name", booking.guestName || booking.guest?.username || "Guest"],
       ["Registered Email", booking.guest?.email || booking.guestEmail || "-"],
       ["Guest Phone", booking.guestPhone || "-"],
@@ -196,7 +196,7 @@ function generatePaymentReceiptPdf(booking) {
       .fillColor("#555555")
       .font("Helvetica")
       .fontSize(10.5)
-      .text(`Stay charges (${nights} ${nights === 1 ? "night" : "nights"})`, 48, y)
+      .text(`Stay charges (${durationLabel})`, 48, y)
       .text(formatInr(subtotal), 340, y, { align: "right", width: 207 });
 
     y += 20;
@@ -204,7 +204,7 @@ function generatePaymentReceiptPdf(booking) {
       .fillColor("#555555")
       .font("Helvetica")
       .fontSize(10.5)
-      .text("GST (18%)", 48, y)
+      .text(gstLabel || "GST", 48, y)
       .text(formatInr(gstAmount), 340, y, { align: "right", width: 207 });
 
     if (isRefunded) {

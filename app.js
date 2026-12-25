@@ -32,6 +32,11 @@ const wrapAsync = require("./utils/wrapAsync.js");
 const { isHostUser } = require("./middleware.js");
 const { resolveActiveAccountMode } = require("./utils/accountMode.js");
 const bookingController = require("./controllers/bookings.js");
+const { priceQuote } = require("./utils/bookingPricing.js");
+const {
+  startExtensionHoldCleanupWorker,
+  stopExtensionHoldCleanupWorker,
+} = require("./utils/bookingExtensions.js");
 
 const listingRouter = require("./routes/listing.js");
 const reviewRouter = require("./routes/review.js");
@@ -131,6 +136,9 @@ app.use(express.json());
 app.use(methodOverride("_method"));
 app.engine("ejs", ejsMate);
 app.use(express.static(path.join(__dirname, "public")));
+app.get("/js/bookingPricing.js", (req, res) => {
+  res.sendFile(path.join(__dirname, "utils/bookingPricing.js"));
+});
 
 app.get("/favicon.ico", (req, res) => {
   res.redirect(302, "/staypoint-logo.svg");
@@ -195,6 +203,7 @@ app.use((req, res, next) => {
     req.session.accountMode = res.locals.activeAccountMode;
   }
   res.locals.mapToken = process.env.MAP_TOKEN || "";
+  res.locals.priceQuote = priceQuote;
   next();
 });
 
@@ -222,6 +231,7 @@ let server;
 async function startServer() {
   await mongoose.connect(mongoUrl);
   console.log("Connected to db");
+  startExtensionHoldCleanupWorker();
   server = app.listen(port, () => {
     console.log(`Server is listening on port ${port}`);
   });
@@ -231,6 +241,7 @@ async function startServer() {
 async function shutdown(signal) {
   console.log(`Received ${signal}. Shutting down gracefully...`);
   try {
+    stopExtensionHoldCleanupWorker();
     if (server) {
       await new Promise((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));

@@ -23,12 +23,54 @@
     : listing?.image?.url
       ? [listing.image]
       : [];
-  const checkInDate = new Date(booking.checkIn);
-  const checkOutDate = new Date(booking.checkOut);
-  const nights = Math.max(
+  const checkInDate = new Date(booking.startAt || booking.checkIn);
+  const checkOutDate = new Date(booking.endAt || booking.checkOut);
+  const fallbackNights = Math.max(
     1,
     Math.round((checkOutDate - checkInDate) / (1000 * 60 * 60 * 24)),
   );
+  const quote =
+    typeof priceQuote === "function"
+      ? priceQuote(booking)
+      : (() => {
+          const listingNightlyFallback = Number(listing?.price || 0);
+          const fallbackRate =
+            booking.gstRate !== undefined && booking.gstRate !== null
+              ? Number(booking.gstRate)
+              : listing?.gstRate === 0
+                ? 0
+                : listingNightlyFallback <= 1000
+                  ? 0
+                  : listingNightlyFallback <= 7500
+                    ? 0.05
+                    : 0.18;
+          const fallbackPercent = Number((fallbackRate * 100).toFixed(2));
+          const subtotalFallback =
+            booking.subtotal !== undefined && booking.subtotal !== null
+              ? Math.round(Number(booking.subtotal))
+              : listingNightlyFallback > 0
+                ? Math.round(fallbackNights * listingNightlyFallback)
+                : Math.round(Number(booking.totalAmount || 0) / (1 + fallbackRate));
+          const gstFallback =
+            booking.gstAmount !== undefined && booking.gstAmount !== null
+              ? Math.round(Number(booking.gstAmount))
+              : Math.max(0, Number(booking.totalAmount || 0) - subtotalFallback);
+          return {
+            nights: fallbackNights,
+            durationLabel: `${fallbackNights} ${fallbackNights === 1 ? "night" : "nights"}`,
+            isCustomDuration: false,
+            startAt: checkInDate,
+            endAt: checkOutDate,
+            nightlyRate: listingNightlyFallback,
+            gstRate: fallbackRate,
+            gstPercent: fallbackPercent,
+            gstLabel: fallbackRate > 0 ? `GST (${fallbackPercent}%)` : "GST (0% Exempt)",
+            subtotal: subtotalFallback,
+            gstAmount: gstFallback,
+            totalAmount: Number(booking.totalAmount || 0),
+          };
+        })();
+  const durationLabel = quote.durationLabel;
   const formatLongUtcDate = (d) =>
     d.toLocaleDateString("en-IN", {
       weekday: "short",
@@ -37,6 +79,13 @@
       year: "numeric",
       timeZone: "UTC",
     });
+  const formatUtcDateTime = (d) => {
+    const dt = new Date(d);
+    if (Number.isNaN(dt.getTime())) return "";
+    const hours = String(dt.getUTCHours()).padStart(2, "0");
+    const mins = String(dt.getUTCMinutes()).padStart(2, "0");
+    return `${formatLongUtcDate(dt)}, ${hours}:${mins} UTC`;
+  };
   const formatShortUtcDate = (d) =>
     d.toLocaleDateString("en-IN", { timeZone: "UTC" });
   const formatTimestampDate = (d) =>
@@ -46,8 +95,12 @@
       year: "numeric",
     });
 
-  const checkInLong = formatLongUtcDate(checkInDate);
-  const checkOutLong = formatLongUtcDate(checkOutDate);
+  const checkInLong = quote.isCustomDuration
+    ? formatUtcDateTime(quote.startAt || checkInDate)
+    : formatLongUtcDate(checkInDate);
+  const checkOutLong = quote.isCustomDuration
+    ? formatUtcDateTime(quote.endAt || checkOutDate)
+    : formatLongUtcDate(checkOutDate);
   const checkInShort = formatShortUtcDate(checkInDate);
   const checkOutShort = formatShortUtcDate(checkOutDate);
   const bookedOnLabel = formatTimestampDate(booking.createdAt);
@@ -57,11 +110,8 @@
   const bookingRef = String(booking._id).slice(-8).toUpperCase();
 
   const listingNightly = Number(listing?.price || 0);
-  const subtotal =
-    listingNightly > 0
-      ? Math.round(nights * listingNightly)
-      : Math.round(booking.totalAmount / 1.18);
-  const gstAmount = Math.max(0, Number(booking.totalAmount) - subtotal);
+  const subtotal = quote.subtotal;
+  const gstAmount = quote.gstAmount;
   const cancellationFee = Math.min(
     Number(booking.totalAmount) || 0,
     Math.max(0, Math.round(Number(booking.cancellationFee) || 0)),
@@ -79,7 +129,7 @@
         ? "Declined"
         : status === "cancelled"
           ? "Cancelled"
-          : status === "awaiting_payment"
+          : status === "awaiting_payment" || status === "held"
             ? "Awaiting payment"
             : "Pending review";
 %>
@@ -149,17 +199,17 @@
           <div class="booking-price-summary">
             <% if (listingNightly > 0) { %>
               <div>
-                <span>&#8377; <%= listingNightly.toLocaleString("en-IN") %> &times; <%= nights %> <%= nights === 1 ? "night" : "nights" %></span>
+                <span>&#8377; <%= listingNightly.toLocaleString("en-IN") %>/night &middot; <%= durationLabel %></span>
                 <strong>&#8377; <%= subtotal.toLocaleString("en-IN") %></strong>
               </div>
             <% } else { %>
               <div>
-                <span>Stay subtotal (<%= nights %> <%= nights === 1 ? "night" : "nights" %>)</span>
+                <span>Stay subtotal (<%= durationLabel %>)</span>
                 <strong>&#8377; <%= subtotal.toLocaleString("en-IN") %></strong>
               </div>
             <% } %>
             <div>
-              <span>GST (18%)</span>
+              <span><%= quote.gstLabel || "GST" %></span>
               <strong>&#8377; <%= gstAmount.toLocaleString("en-IN") %></strong>
             </div>
             <% if (paymentStatus === "refunded") { %>
@@ -209,11 +259,11 @@
           </div>
           <div class="booking-price-summary">
             <div>
-              <span>Stay subtotal (<%= nights %> <%= nights === 1 ? "night" : "nights" %>)</span>
+              <span>Stay subtotal (<%= durationLabel %>)</span>
               <strong>&#8377; <%= subtotal.toLocaleString("en-IN") %></strong>
             </div>
             <div>
-              <span>GST (18%)</span>
+              <span><%= quote.gstLabel || "GST" %></span>
               <strong>&#8377; <%= gstAmount.toLocaleString("en-IN") %></strong>
             </div>
             <% if (paymentStatus === "refunded") { %>
@@ -270,7 +320,7 @@
         <div>
           <dt>Booking status</dt>
           <dd class="booking-status-<%= status %>">
-            <%= status === "confirmed" ? "Confirmed" : status === "declined" ? "Declined" : status === "cancelled" ? "Cancelled" : status === "awaiting_payment" ? "Awaiting payment" : status === "pending" && paymentStatus === "paid" ? "Payment processing" : "Pending host confirmation" %>
+            <%= status === "confirmed" ? "Confirmed" : status === "declined" ? "Declined" : status === "cancelled" ? "Cancelled" : (status === "awaiting_payment" || status === "held") ? "Awaiting payment" : status === "pending" && paymentStatus === "paid" ? "Payment processing" : "Pending host confirmation" %>
           </dd>
         </div>
         <div>
@@ -317,7 +367,7 @@
         </div>
         <div>
           <dt>Duration</dt>
-          <dd><%= nights %> <%= nights === 1 ? "night" : "nights" %></dd>
+          <dd><%= durationLabel %></dd>
         </div>
         <div>
           <dt>Guests</dt>
@@ -346,7 +396,86 @@
       <%
         const showPayBtn = !isListingHost && paymentStatus === "unpaid" && status !== "cancelled" && status !== "declined";
         const showReceiptBtn = paymentStatus === "paid" || paymentStatus === "refunded";
+        const showExtendSection = typeof canExtendBooking !== "undefined" && canExtendBooking;
+        const currentExtensionHold = typeof activeExtensionHold !== "undefined" ? activeExtensionHold : null;
       %>
+      <% if (booking.roomChangeNotice) { %>
+        <div class="booking-extension-notice" role="status">
+          <i class="fa-solid fa-right-left" aria-hidden="true"></i>
+          <span>Room change may apply for the extended duration.</span>
+        </div>
+      <% } %>
+      <% if (showExtendSection) { %>
+        <section
+          id="bookingExtensionBox"
+          class="booking-extension-box"
+          data-booking-id="<%= booking._id %>"
+          data-active-hold-expires-at="<%= currentExtensionHold?.expiresAt ? new Date(currentExtensionHold.expiresAt).toISOString() : '' %>"
+          aria-labelledby="bookingExtensionHeading"
+        >
+          <div class="booking-extension-head">
+            <div>
+              <span class="section-kicker">Need more time?</span>
+              <h3 id="bookingExtensionHeading">Extend your stay</h3>
+            </div>
+            <span class="booking-extension-safe-pill">
+              <i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Safe check
+            </span>
+          </div>
+          <p class="booking-extension-sub">
+            Check live room availability before paying. Your confirmed stay stays protected even if rooms are unavailable.
+          </p>
+
+          <div class="booking-extension-options">
+            <button type="button" class="booking-extension-option-btn" data-extension-type="hours_6">
+              <i class="fa-regular fa-clock" aria-hidden="true"></i> Extend by +6 hours
+            </button>
+            <button type="button" class="booking-extension-option-btn" data-extension-type="night_1">
+              <i class="fa-regular fa-moon" aria-hidden="true"></i> Extend by +1 night
+            </button>
+          </div>
+
+          <div id="extensionLoading" class="booking-extension-loading" hidden>
+            <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+            <span>Checking room availability...</span>
+          </div>
+
+          <div id="extensionStatusAlert" class="booking-payment-alert" role="alert" hidden></div>
+
+          <div id="extensionHoldCountdown" class="booking-extension-countdown" role="status" hidden></div>
+
+          <div id="extensionQuoteCard" class="booking-extension-quote" hidden>
+            <div class="booking-extension-quote-top">
+              <strong id="extensionQuoteTitle"></strong>
+              <span id="extensionQuoteNewEnd"></span>
+            </div>
+            <div id="extensionRoomChangeWarning" class="booking-extension-notice" hidden></div>
+            <div class="booking-extension-fare">
+              <div><span>Extension stay charge</span><strong id="extensionQuoteSubtotal"></strong></div>
+              <div><span id="extensionQuoteGstLabel">GST</span><strong id="extensionQuoteGst"></strong></div>
+              <div class="booking-extension-total"><span>Total to pay</span><strong id="extensionQuoteTotal"></strong></div>
+            </div>
+            <button type="button" id="extensionPayBtn" class="booking-submit-btn booking-pay-btn">
+              <span>Pay &amp; Extend</span>
+              <i class="fa-solid fa-lock" aria-hidden="true"></i>
+            </button>
+          </div>
+
+          <div id="extensionFallbackCard" class="booking-extension-fallback" hidden>
+            <p id="extensionFallbackMessage" class="booking-extension-fallback-msg"></p>
+            <div id="extensionPartialBox" class="booking-extension-partial" hidden>
+              <strong id="extensionPartialMessage"></strong>
+              <span id="extensionPartialPrice"></span>
+              <button type="button" id="extensionAcceptPartialBtn" class="booking-extension-partial-btn">
+                Accept partial extension &amp; pay
+              </button>
+            </div>
+            <a id="extensionNearbyLink" href="/listings" class="booking-detail-outline-btn booking-extension-nearby-link" hidden>
+              View available nearby stays
+            </a>
+          </div>
+        </section>
+      <% } %>
       <% if (showPayBtn || showReceiptBtn) { %>
         <div class="booking-payment-actions">
           <% if (showPayBtn) { %>
@@ -379,7 +508,7 @@
       <%
         const showCancelBtn = typeof canCancelBooking !== "undefined"
           ? canCancelBooking
-          : (!isListingHost && (status === "awaiting_payment" || status === "pending" || status === "requested" || (status === "confirmed" && checkInDate >= new Date(new Date().toISOString().slice(0, 10) + "T00:00:00.000Z"))));
+          : (!isListingHost && (status === "held" || status === "awaiting_payment" || status === "pending" || status === "requested" || (status === "confirmed" && checkInDate >= new Date(new Date().toISOString().slice(0, 10) + "T00:00:00.000Z"))));
       %>
       <div class="booking-detail-footer-links">
         <a href="<%= isListingHost ? '/host/bookings' : '/bookings' %>" class="show-secondary-link">
@@ -433,7 +562,7 @@
       <dl class="booking-review-details">
         <div><dt>Check-in</dt><dd><%= checkInLong %></dd></div>
         <div><dt>Check-out</dt><dd><%= checkOutLong %></dd></div>
-        <div><dt>Length of stay</dt><dd><%= nights %> <%= nights === 1 ? "night" : "nights" %></dd></div>
+        <div><dt>Length of stay</dt><dd><%= durationLabel %></dd></div>
         <div><dt>Guests</dt><dd><%= booking.guests %> <%= booking.guests === 1 ? "guest" : "guests" %></dd></div>
       </dl>
 
@@ -465,7 +594,12 @@
   </dialog>
   <script src="/js/bookingCancellationPreview.js"></script>
 <% } %>
-<% if (showPayBtn) { %>
+<% if (showPayBtn || (typeof canExtendBooking !== "undefined" && canExtendBooking)) { %>
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<% } %>
+<% if (showPayBtn) { %>
   <script src="/js/razorpayPayment.js"></script>
+<% } %>
+<% if (typeof canExtendBooking !== "undefined" && canExtendBooking) { %>
+  <script src="/js/bookingExtension.js"></script>
 <% } %>

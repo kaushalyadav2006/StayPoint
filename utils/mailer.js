@@ -1,9 +1,10 @@
 const crypto = require("crypto");
 const Booking = require("../models/booking.js");
 const {
-  computeBookingBreakdown,
+  priceQuote,
   computeRefundDetails,
   formatUtcDisplayDate,
+  formatUtcDisplayDateTime,
   formatBookingRef,
 } = require("./bookingPricing.js");
 const { generatePaymentReceiptPdf } = require("./receiptPdf.js");
@@ -367,15 +368,27 @@ async function deliverMail({ to, subject, text, html, attachments = [] }) {
 function buildBookingConfirmationEmailContent(booking) {
   const listing = booking.listing || {};
   const mapUrl = getListingMapUrl(listing);
-  const { nights, subtotal, gstAmount, totalAmount } =
-    computeBookingBreakdown(booking);
+  const {
+    durationLabel,
+    subtotal,
+    gstAmount,
+    gstLabel,
+    totalAmount,
+    startAt,
+    endAt,
+    isCustomDuration,
+  } = priceQuote(booking);
   const bookingIdStr = String(booking._id);
   const bookingRef = formatBookingRef(bookingIdStr);
   const listingName = listing.title || "StayPoint Property";
   const propertyLocation =
     [listing.location, listing.country].filter(Boolean).join(", ") || "StayPoint";
-  const checkInLabel = formatUtcDisplayDate(booking.checkIn);
-  const checkOutLabel = formatUtcDisplayDate(booking.checkOut);
+  const checkInLabel = isCustomDuration
+    ? formatUtcDisplayDateTime(startAt || booking.checkIn)
+    : formatUtcDisplayDate(booking.checkIn);
+  const checkOutLabel = isCustomDuration
+    ? formatUtcDisplayDateTime(endAt || booking.checkOut)
+    : formatUtcDisplayDate(booking.checkOut);
   const paymentId = booking.razorpayPaymentId || "N/A";
   const guestName = booking.guestName || booking.guest?.username || "Guest";
   const guestDetails = getBookingGuestDetails(booking);
@@ -398,7 +411,7 @@ function buildBookingConfirmationEmailContent(booking) {
     `Booking ID: ${bookingIdStr}`,
     `Check-in: ${checkInLabel}`,
     `Check-out: ${checkOutLabel}`,
-    `Nights: ${nights}`,
+    `Duration: ${durationLabel}`,
     `Guests: ${booking.guests}`,
     "Guest details:",
     ...guestDetails.map(
@@ -407,7 +420,7 @@ function buildBookingConfirmationEmailContent(booking) {
     "",
     `Payment Breakdown:`,
     `- Stay charges: Rs. ${subtotal.toLocaleString("en-IN")}`,
-    `- GST (18%): Rs. ${gstAmount.toLocaleString("en-IN")}`,
+    `- ${gstLabel}: Rs. ${gstAmount.toLocaleString("en-IN")}`,
     `- Total Paid: Rs. ${totalAmount.toLocaleString("en-IN")}`,
     `- Razorpay Payment ID: ${paymentId}`,
     "",
@@ -441,11 +454,11 @@ function buildBookingConfirmationEmailContent(booking) {
     guestRows: guestDetails,
     summaryRows: [
       {
-        label: `Stay charges (${nights} ${nights === 1 ? "night" : "nights"})`,
+        label: `Stay charges (${durationLabel})`,
         value: `₹ ${subtotal.toLocaleString("en-IN")}`,
       },
       {
-        label: "GST (18%)",
+        label: gstLabel,
         value: `₹ ${gstAmount.toLocaleString("en-IN")}`,
       },
       {
@@ -462,14 +475,25 @@ function buildBookingConfirmationEmailContent(booking) {
 function buildHostNewBookingEmailContent(booking) {
   const listing = booking.listing || {};
   const mapUrl = getListingMapUrl(listing);
-  const { nights, totalAmount } = computeBookingBreakdown(booking);
+  const {
+    durationLabel,
+    gstSummaryLabel,
+    totalAmount,
+    startAt,
+    endAt,
+    isCustomDuration,
+  } = priceQuote(booking);
   const bookingIdStr = String(booking._id);
   const bookingRef = formatBookingRef(bookingIdStr);
   const listingName = listing.title || "Your StayPoint Listing";
   const propertyLocation =
     [listing.location, listing.country].filter(Boolean).join(", ") || "StayPoint";
-  const checkInLabel = formatUtcDisplayDate(booking.checkIn);
-  const checkOutLabel = formatUtcDisplayDate(booking.checkOut);
+  const checkInLabel = isCustomDuration
+    ? formatUtcDisplayDateTime(startAt || booking.checkIn)
+    : formatUtcDisplayDate(booking.checkIn);
+  const checkOutLabel = isCustomDuration
+    ? formatUtcDisplayDateTime(endAt || booking.checkOut)
+    : formatUtcDisplayDate(booking.checkOut);
   const hostName = listing.owner?.username || "Host";
   const guestName = booking.guestName || booking.guest?.username || "Guest";
   const guestDetails = getBookingGuestDetails(booking);
@@ -496,7 +520,7 @@ function buildHostNewBookingEmailContent(booking) {
     ),
     `Check-in: ${checkInLabel}`,
     `Check-out: ${checkOutLabel}`,
-    `Nights: ${nights} | Guests: ${booking.guests}`,
+    `Duration: ${durationLabel} | Guests: ${booking.guests}`,
     `Total Paid: Rs. ${totalAmount.toLocaleString("en-IN")} (Payment ID: ${booking.razorpayPaymentId || "N/A"})`,
     "",
     isConfirmed
@@ -523,12 +547,12 @@ function buildHostNewBookingEmailContent(booking) {
       ["Guest Contact", `${booking.guestEmail || "-"} · ${booking.guestPhone || "-"}`],
       ["Check-in", checkInLabel],
       ["Check-out", checkOutLabel],
-      ["Duration & Guests", `${nights} ${nights === 1 ? "night" : "nights"} · ${booking.guests}`],
+      ["Duration & Guests", `${durationLabel} · ${booking.guests}`],
     ],
     guestRows: guestDetails,
     summaryRows: [
       {
-        label: "Total Paid (incl. 18% GST)",
+        label: `Total Paid (incl. ${gstSummaryLabel})`,
         value: `₹ ${totalAmount.toLocaleString("en-IN")}`,
         isTotal: true,
         color: "#167a56",
@@ -545,15 +569,24 @@ function buildHostNewBookingEmailContent(booking) {
 function buildBookingStatusUpdateEmailContent(booking, eventType) {
   const listing = booking.listing || {};
   const mapUrl = getListingMapUrl(listing);
-  const { nights } = computeBookingBreakdown(booking);
+  const {
+    durationLabel,
+    startAt,
+    endAt,
+    isCustomDuration,
+  } = priceQuote(booking);
   const { totalPaid, cancellationFee, refundAmount } = computeRefundDetails(booking);
   const bookingIdStr = String(booking._id);
   const bookingRef = formatBookingRef(bookingIdStr);
   const listingName = listing.title || "StayPoint Property";
   const propertyLocation =
     [listing.location, listing.country].filter(Boolean).join(", ") || "StayPoint";
-  const checkInLabel = formatUtcDisplayDate(booking.checkIn);
-  const checkOutLabel = formatUtcDisplayDate(booking.checkOut);
+  const checkInLabel = isCustomDuration
+    ? formatUtcDisplayDateTime(startAt || booking.checkIn)
+    : formatUtcDisplayDate(booking.checkIn);
+  const checkOutLabel = isCustomDuration
+    ? formatUtcDisplayDateTime(endAt || booking.checkOut)
+    : formatUtcDisplayDate(booking.checkOut);
   const guestName = booking.guestName || booking.guest?.username || "Guest";
   const guestDetails = getBookingGuestDetails(booking);
   const isRefunded = booking.paymentStatus === "refunded";
@@ -585,7 +618,7 @@ function buildBookingStatusUpdateEmailContent(booking, eventType) {
     ["Booking ID", bookingIdStr],
     ["Check-in", checkInLabel],
     ["Check-out", checkOutLabel],
-    ["Duration & Guests", `${nights} ${nights === 1 ? "night" : "nights"} · ${booking.guests}`],
+    ["Duration & Guests", `${durationLabel} · ${booking.guests}`],
   ];
   if (eventType === "confirmed" && (listing.hostPhone || listing.hostEmail)) {
     metaRows.push([

@@ -4,6 +4,9 @@
 <% const countryList = typeof countries !== "undefined" ? countries : []; %>
 <% const activeSort = typeof sort !== "undefined" ? sort : "featured"; %>
 <% const activeQuery = typeof q !== "undefined" ? q : ""; %>
+<% const activeSearchInterval = typeof searchInterval !== "undefined" && searchInterval ? searchInterval : { hasInterval: false, checkIn: "", checkOut: "", startTime: "", endTime: "", startAt: null, endAt: null, startAtIso: "", endAtIso: "" }; %>
+<% const activeListingQuotes = typeof listingQuotes !== "undefined" && listingQuotes ? listingQuotes : {}; %>
+<% const resolveQuote = typeof priceQuote === "function" ? priceQuote : null; %>
 <% const headingTitle = activeCategory && activeCountry
   ? `${activeCategory} in ${activeCountry}`
   : activeCategory
@@ -69,15 +72,23 @@
         </span>
       </button>
 
-      <div id="heroWhenPanel" class="hero-popover hero-popover-dates" role="region" aria-label="Select check-in and check-out dates" hidden>
+      <div id="heroWhenPanel" class="hero-popover hero-popover-dates" role="region" aria-label="Select check-in and check-out dates and times" hidden>
         <div class="hero-popover-grid">
           <label class="hero-popover-field" for="heroCheckIn">
-            <span>Check-in</span>
-            <input id="heroCheckIn" type="date" min="<%= heroToday %>" />
+            <span>Check-in date</span>
+            <input id="heroCheckIn" name="checkIn" type="date" min="<%= heroToday %>" value="<%= activeSearchInterval.checkIn %>" />
           </label>
           <label class="hero-popover-field" for="heroCheckOut">
-            <span>Check-out</span>
-            <input id="heroCheckOut" type="date" min="<%= heroToday %>" />
+            <span>Check-out date</span>
+            <input id="heroCheckOut" name="checkOut" type="date" min="<%= activeSearchInterval.checkIn || heroToday %>" value="<%= activeSearchInterval.checkOut %>" />
+          </label>
+          <label class="hero-popover-field" for="heroStartTime">
+            <span>Check-in time</span>
+            <input id="heroStartTime" name="startTime" type="time" value="<%= activeSearchInterval.startTime || '14:00' %>" />
+          </label>
+          <label class="hero-popover-field" for="heroEndTime">
+            <span>Check-out time</span>
+            <input id="heroEndTime" name="endTime" type="time" value="<%= activeSearchInterval.endTime || '11:00' %>" />
           </label>
         </div>
         <div class="hero-popover-foot">
@@ -162,7 +173,7 @@
         >
           <i class="fa-solid fa-sliders" aria-hidden="true"></i>
           <span id="featuredMenuLabel"><%= activeSort === 'price-asc' ? 'Price: Low to High' : activeSort === 'price-desc' ? 'Price: High to Low' : 'Featured' %></span>
-          <span id="featuredGstBadge" class="featured-gst-badge" hidden>+GST</span>
+          <span id="featuredGstBadge" class="featured-gst-badge">+GST</span>
           <i class="fa-solid fa-chevron-down sort-menu-caret" aria-hidden="true"></i>
         </button>
 
@@ -195,8 +206,8 @@
           <div class="featured-menu-section">
             <label class="featured-tax-row" for="flexSwitchCheckDefault">
               <span>
-                <strong>Show price with 18% GST</strong>
-                <small>Include tax in nightly total</small>
+                <strong>All-in price with GST</strong>
+                <small>Show full total including applicable GST</small>
               </span>
               <span class="form-check form-switch">
                 <input
@@ -204,6 +215,7 @@
                   type="checkbox"
                   role="switch"
                   id="flexSwitchCheckDefault"
+                  checked
                 >
               </span>
             </label>
@@ -213,7 +225,7 @@
     </div>
   </div>
 
-  <!-- FEATURE SECTION (CATEGORIES + 18% GST TOGGLE) -->
+  <!-- FEATURE SECTION (CATEGORIES + GST TOGGLE) -->
   <div class="col-12">
     <div class="listings-controls-row">
       <div class="filters-toolbar">
@@ -324,20 +336,23 @@
           <span class="image-shade" aria-hidden="true"></span>
         </div>
 
+        <% const fallbackRate = Number(listing.price || 0) <= 1000 ? 0 : Number(listing.price || 0) <= 7500 ? 0.05 : 0.18; %>
+        <% const cardQuote = activeListingQuotes[String(listing._id)] || (resolveQuote ? resolveQuote({ listing, startAt: activeSearchInterval.startAt, endAt: activeSearchInterval.endAt, nights: 1 }) : { subtotal: Number(listing.price || 0), gstRate: fallbackRate, gstPercent: Number((fallbackRate * 100).toFixed(2)), gstLabel: fallbackRate > 0 ? `GST (${Number((fallbackRate * 100).toFixed(2))}%)` : "GST (0% Exempt)", gstSummaryLabel: fallbackRate > 0 ? `${Number((fallbackRate * 100).toFixed(2))}% GST` : "GST exempt (0%)", gstAmount: Math.round(Number(listing.price || 0) * fallbackRate), totalAmount: Number(listing.price || 0) + Math.round(Number(listing.price || 0) * fallbackRate), durationLabel: "1 night" }); %>
+        <% const cardHref = `/listings/${listing.slug || listing._id}${activeSearchInterval.hasInterval ? `?startAt=${encodeURIComponent(activeSearchInterval.startAtIso)}&endAt=${encodeURIComponent(activeSearchInterval.endAtIso)}` : ''}`; %>
         <div class="card-body">
           <div class="listing-title-row">
-            <h3><a href="/listings/<%= listing.slug || listing._id %>" class="listing-card-link"><%= listing.title %></a></h3>
+            <h3><a href="<%= cardHref %>" class="listing-card-link"><%= listing.title %></a></h3>
             <span class="listing-rating">
               <i class="fa-solid fa-star" aria-hidden="true"></i>
               <%= avgRating ? `${avgRating} (${ratingValues.length})` : 'New' %>
             </span>
           </div>
           <p class="listing-location"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <%= listing.location %>, <%= listing.country %></p>
-          <p class="listing-price">
-            <strong class="price-before-tax">&#8377; <%= listing.price?.toLocaleString("en-IN") %></strong>
-            <strong class="price-after-tax">&#8377; <%= Math.round((listing.price || 0) * 1.18).toLocaleString("en-IN") %></strong>
-            <span> / night</span>
-            <small class="tax-info">includes 18% GST</small>
+          <p class="listing-price tax-enabled">
+            <strong class="price-before-tax">&#8377; <%= cardQuote.subtotal.toLocaleString("en-IN") %></strong>
+            <strong class="price-after-tax">&#8377; <%= cardQuote.totalAmount.toLocaleString("en-IN") %></strong>
+            <span><%= activeSearchInterval.hasInterval ? ` total · ${cardQuote.durationLabel}` : ' / night' %></span>
+            <small class="tax-info"><%= activeSearchInterval.hasInterval ? `incl. ₹ ${cardQuote.gstAmount.toLocaleString("en-IN")} ${cardQuote.gstLabel}` : (cardQuote.gstRate > 0 ? `incl. ${cardQuote.gstSummaryLabel} (base ₹ ${cardQuote.subtotal.toLocaleString("en-IN")})` : `GST exempt (base ₹ ${cardQuote.subtotal.toLocaleString("en-IN")})`) %></small>
           </p>
         </div>
       </article>

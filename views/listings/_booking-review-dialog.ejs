@@ -13,34 +13,52 @@
       <i class="fa-solid fa-xmark" aria-hidden="true"></i>
     </button>
   </div>
+
   <div class="booking-review-content">
-    <p class="booking-review-listing">
+    <div class="booking-review-listing">
       <strong><%= listing.title %></strong>
-      <span><%= listing.location %>, <%= listing.country %></span>
-    </p>
-    <dl class="booking-review-details">
-      <div><dt>Check-in</dt><dd id="reviewCheckIn"></dd></div>
-      <div><dt>Check-out</dt><dd id="reviewCheckOut"></dd></div>
-      <div><dt>Length of stay</dt><dd id="reviewNights"></dd></div>
-      <div><dt>Guests</dt><dd id="reviewGuestCount"></dd></div>
-      <div class="booking-review-guest-details">
-        <dt>Guest details</dt>
-        <dd><div id="reviewGuestDetails" class="booking-review-guest-list"></div></dd>
-      </div>
-      <div><dt>Phone</dt><dd id="reviewGuestPhone"></dd></div>
-      <div><dt>Email</dt><dd id="reviewGuestEmail"></dd></div>
-    </dl>
+      <span><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <%= listing.location %>, <%= listing.country %></span>
+    </div>
+
+    <div class="booking-review-group">
+      <div class="booking-review-group-label">Stay</div>
+      <dl class="booking-review-details">
+        <div><dt>Check-in</dt><dd id="reviewCheckIn"></dd></div>
+        <div><dt>Check-out</dt><dd id="reviewCheckOut"></dd></div>
+        <div><dt>Stay duration</dt><dd id="reviewNights"></dd></div>
+        <div><dt>Guests</dt><dd id="reviewGuestCount"></dd></div>
+      </dl>
+    </div>
+
+    <div class="booking-review-group">
+      <div class="booking-review-group-label">Contact &amp; guest details</div>
+      <dl class="booking-review-details">
+        <div><dt>Phone</dt><dd id="reviewGuestPhone"></dd></div>
+        <div><dt>Email</dt><dd id="reviewGuestEmail"></dd></div>
+        <div class="booking-review-guest-details">
+          <dd><div id="reviewGuestDetails" class="booking-review-guest-list"></div></dd>
+        </div>
+      </dl>
+    </div>
+
     <div class="booking-review-fare">
+      <div class="booking-review-group-label">Price breakdown</div>
       <div><span>Stay subtotal</span><strong id="reviewSubtotal"></strong></div>
-      <div><span>GST (18%)</span><strong id="reviewGst"></strong></div>
+      <div><span id="reviewGstLabel">GST</span><strong id="reviewGst"></strong></div>
       <div class="booking-review-total"><span>Total to pay</span><strong id="reviewTotal"></strong></div>
     </div>
-    <p id="bookingReviewDescription" class="booking-review-note">
-      Your booking is automatically confirmed after payment if rooms are available. If none are available, your payment is refunded.
-    </p>
-    <p id="reviewCancellationEstimate" class="booking-review-cancellation-estimate"></p>
+
+    <div class="booking-review-notices">
+      <p id="bookingReviewDescription" class="booking-review-note">
+        <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+        <span>Auto-confirmed after payment if rooms are available; otherwise refunded in full.</span>
+      </p>
+      <p id="reviewCancellationEstimate" class="booking-review-cancellation-estimate"></p>
+    </div>
+
     <%- include("_booking-cancellation-policy.ejs") %>
   </div>
+
   <div class="booking-review-actions">
     <button type="button" id="editBookingDetails" class="booking-review-edit">Back to edit</button>
     <button type="button" id="confirmBookingPayment" class="booking-review-confirm">
