@@ -361,6 +361,9 @@
             <button type="button" class="booking-extension-option-btn" data-extension-type="hours_6">
               <i class="fa-regular fa-clock" aria-hidden="true"></i> Extend by +6 hours
             </button>
+            <button type="button" class="booking-extension-option-btn" data-extension-type="hours_12">
+              <i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Extend by +12 hours
+            </button>
             <button type="button" class="booking-extension-option-btn" data-extension-type="night_1">
               <i class="fa-regular fa-moon" aria-hidden="true"></i> Extend by +1 night
             </button>
@@ -380,11 +383,19 @@
               <strong id="extensionQuoteTitle"></strong>
               <span id="extensionQuoteNewEnd"></span>
             </div>
+            <div class="booking-extension-calc-box">
+              <span id="extensionQuoteRuleLabel" class="booking-extension-rule-pill" hidden></span>
+              <p id="extensionQuoteFormula" class="booking-extension-formula" hidden></p>
+            </div>
             <div id="extensionRoomChangeWarning" class="booking-extension-notice" hidden></div>
             <div class="booking-extension-fare">
-              <div><span>Extension stay charge</span><strong id="extensionQuoteSubtotal"></strong></div>
+              <div><span>Original room rate</span><strong id="extensionQuoteRoomRate"></strong></div>
+              <div><span>Selected extension</span><strong id="extensionQuoteDuration"></strong></div>
+              <div id="extensionQuoteBaseRow" hidden><span>Calculated extension charge</span><strong id="extensionQuoteBase"></strong></div>
+              <div id="extensionQuoteDiscountRow" class="booking-discount-line" hidden><span id="extensionQuoteDiscountLabel">Discount</span><strong id="extensionQuoteDiscount"></strong></div>
+              <div><span>Extension charge (after discount)</span><strong id="extensionQuoteSubtotal"></strong></div>
               <div><span id="extensionQuoteGstLabel">GST</span><strong id="extensionQuoteGst"></strong></div>
-              <div class="booking-extension-total"><span>Total to pay</span><strong id="extensionQuoteTotal"></strong></div>
+              <div class="booking-extension-total"><span>Total payable amount</span><strong id="extensionQuoteTotal"></strong></div>
             </div>
             <button type="button" id="extensionPayBtn" class="booking-submit-btn booking-pay-btn">
               <span>Pay &amp; Extend</span>
@@ -547,6 +558,16 @@
             <span><%= quote.gstLabel || "GST" %></span>
             <strong>&#8377; <%= gstAmount.toLocaleString("en-IN") %></strong>
           </div>
+          <% if (Array.isArray(booking.extensions) && booking.extensions.length) { %>
+            <% booking.extensions.forEach((ext, extIdx) => { %>
+              <div class="booking-extension-applied-note">
+                <span>
+                  Incl. Extension <%= booking.extensions.length > 1 ? `#${extIdx + 1} ` : '' %>(+<%= ext.durationLabel || 'extended' %><%= ext.pricingRuleLabel ? ` · ${ext.pricingRuleLabel}` : '' %>)
+                </span>
+                <strong>&#8377; <%= Number(ext.amount || 0).toLocaleString("en-IN") %></strong>
+              </div>
+            <% }) %>
+          <% } %>
           <% if (paymentStatus === "refunded") { %>
             <div>
               <span>Total paid</span>

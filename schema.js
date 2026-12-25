@@ -31,6 +31,12 @@ module.exports.listingSchema = Joi.object({
       monthlyPercent: Joi.number().min(0).max(80).empty("").default(0),
       weekdayPercent: Joi.number().min(0).max(80).empty("").default(0),
     }).optional(),
+    extensionPricing: Joi.object({
+      hourlyRate: Joi.number().min(0).max(1000000).empty("").allow(null).default(null),
+      minCharge: Joi.number().min(0).max(1000000).empty("").default(0),
+      hours6Percent: Joi.number().min(1).max(100).empty("").default(30),
+      hours12Percent: Joi.number().min(1).max(100).empty("").default(60),
+    }).optional(),
     checkInGuide: Joi.object({
       arrivalInstructions: Joi.string().trim().max(1000).allow("", null),
       directions: Joi.string().trim().max(1000).allow("", null),

@@ -484,6 +484,12 @@ function sanitizeDiscountPct(val) {
   return Math.min(80, Math.round(n));
 }
 
+function sanitizeExtensionPct(val, fallback) {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(100, Math.round(n));
+}
+
 function buildSanitizedListingFields(bodyListing, { totalRooms, location, country }) {
   const {
     longitude: _lng,
@@ -492,6 +498,7 @@ function buildSanitizedListingFields(bodyListing, { totalRooms, location, countr
     gstRate: rawGstRate,
     maxGuests: rawMaxGuests,
     discounts: rawDiscounts,
+    extensionPricing: rawExtPricing,
     checkInGuide: rawGuide,
     ...rest
   } = bodyListing || {};
@@ -506,6 +513,20 @@ function buildSanitizedListingFields(bodyListing, { totalRooms, location, countr
     weeklyPercent: sanitizeDiscountPct(rawDiscounts?.weeklyPercent),
     monthlyPercent: sanitizeDiscountPct(rawDiscounts?.monthlyPercent),
     weekdayPercent: sanitizeDiscountPct(rawDiscounts?.weekdayPercent),
+  };
+  const hourlyRaw = rawExtPricing?.hourlyRate;
+  const minRaw = rawExtPricing?.minCharge;
+  const extensionPricing = {
+    hourlyRate:
+      hourlyRaw !== undefined && hourlyRaw !== null && hourlyRaw !== "" && Number(hourlyRaw) >= 0
+        ? Math.min(1000000, Math.round(Number(hourlyRaw)))
+        : null,
+    minCharge:
+      minRaw !== undefined && minRaw !== null && minRaw !== "" && Number(minRaw) > 0
+        ? Math.min(1000000, Math.round(Number(minRaw)))
+        : 0,
+    hours6Percent: sanitizeExtensionPct(rawExtPricing?.hours6Percent, 30),
+    hours12Percent: sanitizeExtensionPct(rawExtPricing?.hours12Percent, 60),
   };
   const checkInGuide = {
     arrivalInstructions: String(rawGuide?.arrivalInstructions || "")
@@ -538,6 +559,7 @@ function buildSanitizedListingFields(bodyListing, { totalRooms, location, countr
     totalRooms,
     maxGuests,
     discounts,
+    extensionPricing,
     checkInGuide,
     hostEmail: String(bodyListing?.hostEmail || "")
       .trim()

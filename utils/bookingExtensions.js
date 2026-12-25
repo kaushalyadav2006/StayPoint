@@ -2,6 +2,8 @@ const mongoose = require("mongoose");
 const BookingExtensionHold = require("../models/bookingExtensionHold.js");
 const {
   priceQuote,
+  resolveIndianHotelGstRate,
+  computeApplicableDiscount,
   DEFAULT_CHECKOUT_HOUR_UTC,
   formatUtcDisplayDateTime,
 } = require("./bookingPricing.js");
@@ -94,13 +96,21 @@ function resolveExtensionTarget({ booking, type = "hours_6", endAt, now = new Da
     };
   }
 
-  const normalizedType = ["hours_6", "night_1", "partial", "custom"].includes(type)
+  const normalizedType = [
+    "hours_6",
+    "hours_12",
+    "night_1",
+    "partial",
+    "custom",
+  ].includes(type)
     ? type
     : "custom";
 
   let newEndAt;
   if (normalizedType === "hours_6") {
     newEndAt = new Date(oldEndAt.getTime() + 6 * 60 * 60 * 1000);
+  } else if (normalizedType === "hours_12") {
+    newEndAt = new Date(oldEndAt.getTime() + 12 * 60 * 60 * 1000);
   } else if (normalizedType === "night_1") {
     newEndAt = new Date(oldEndAt.getTime() + 24 * 60 * 60 * 1000);
   } else {
@@ -148,19 +158,195 @@ function resolveExtensionTarget({ booking, type = "hours_6", endAt, now = new Da
   };
 }
 
-function computeExtensionQuote({ listing, booking, oldEndAt, newEndAt }) {
-  const gstOverride =
-    booking?.gstRate !== undefined && booking?.gstRate !== null
-      ? booking.gstRate
-      : listing?.gstRate;
-  const quote = priceQuote({
-    listing,
-    nightlyRate: listing?.price,
-    gstRate: gstOverride,
+function formatExtensionDurationLabel(exactHours) {
+  if (exactHours < 24) {
+    const rounded = Math.round(exactHours * 10) / 10;
+    return `${rounded} ${rounded === 1 ? "hour" : "hours"}`;
+  }
+  const exactDays = exactHours / 24;
+  if (Math.abs(exactDays - Math.round(exactDays)) < 0.02) {
+    const n = Math.round(exactDays);
+    return `${n} ${n === 1 ? "night" : "nights"}`;
+  }
+  const roundedHours = Math.round(exactHours);
+  if (roundedHours % 12 === 0 && roundedHours < 72) {
+    const halfDays = roundedHours / 24;
+    return `${halfDays} days (${roundedHours}h)`;
+  }
+  return `${roundedHours} hours`;
+}
+
+function computeExtensionQuote({ listing, booking, oldEndAt, newEndAt, extensionType }) {
+  const durationMs = Math.max(
+    60 * 60 * 1000,
+    new Date(newEndAt).getTime() - new Date(oldEndAt).getTime(),
+  );
+  const exactHours = durationMs / (60 * 60 * 1000);
+  const nightlyRate = Math.max(
+    1,
+    Math.round(Number(listing?.price || booking?.nightlyRate || 0)),
+  );
+  const extCfg = listing?.extensionPricing || {};
+  const hourlyRate =
+    extCfg.hourlyRate !== undefined &&
+    extCfg.hourlyRate !== null &&
+    Number(extCfg.hourlyRate) > 0
+      ? Math.round(Number(extCfg.hourlyRate))
+      : 0;
+  const minCharge =
+    Number(extCfg.minCharge) > 0 ? Math.round(Number(extCfg.minCharge)) : 0;
+  const hours6Pct =
+    Number(extCfg.hours6Percent) >= 1 && Number(extCfg.hours6Percent) <= 100
+      ? Number(extCfg.hours6Percent)
+      : 30;
+  const hours12Pct =
+    Number(extCfg.hours12Percent) >= 1 && Number(extCfg.hours12Percent) <= 100
+      ? Number(extCfg.hours12Percent)
+      : 60;
+
+  let baseSubtotal = nightlyRate;
+  let pricingMode = "nightly";
+  let pricingRuleLabel = "";
+  let pricingFormulaDetail = "";
+  let capApplied = false;
+  const fmtHrs = Math.round(exactHours * 10) / 10;
+
+  if (extensionType === "night_1" || Math.abs(exactHours - 24) < 0.05) {
+    baseSubtotal = Math.max(1, Math.max(nightlyRate, minCharge));
+    pricingMode = "nightly";
+    pricingRuleLabel = `100% of nightly rate (₹ ${nightlyRate.toLocaleString("en-IN")})`;
+    pricingFormulaDetail = `100% × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${nightlyRate.toLocaleString("en-IN")}`;
+  } else if (extensionType === "hours_6" || exactHours <= 6) {
+    const floorAmt = Math.round((nightlyRate * hours6Pct) / 100);
+    const hourlyAmt = hourlyRate > 0 ? Math.round(exactHours * hourlyRate) : 0;
+    const preCap = Math.max(hourlyAmt, floorAmt, minCharge);
+    baseSubtotal = Math.min(nightlyRate, Math.max(1, preCap));
+    capApplied = preCap > nightlyRate;
+    pricingMode = hourlyAmt > floorAmt ? "hourly" : "hybrid";
+    if (capApplied) {
+      pricingRuleLabel = `Capped at applicable nightly rate (₹ ${nightlyRate.toLocaleString("en-IN")})`;
+    } else if (hourlyRate > 0 && hourlyAmt >= floorAmt) {
+      pricingRuleLabel = `Hourly rate (${fmtHrs}h × ₹ ${hourlyRate.toLocaleString("en-IN")}/hr)`;
+    } else {
+      pricingRuleLabel = `${hours6Pct}% of nightly rate floor`;
+    }
+    const floorPart = `${hours6Pct}% × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${floorAmt.toLocaleString("en-IN")}`;
+    pricingFormulaDetail =
+      hourlyRate > 0
+        ? `Greater of (${fmtHrs}h × ₹${hourlyRate.toLocaleString("en-IN")}/hr = ₹${hourlyAmt.toLocaleString("en-IN")}) or (${floorPart}), capped at ₹${nightlyRate.toLocaleString("en-IN")} → ₹${baseSubtotal.toLocaleString("en-IN")}`
+        : `${floorPart}${capApplied ? ` (capped at ₹${nightlyRate.toLocaleString("en-IN")})` : ""}`;
+  } else if (extensionType === "hours_12" || exactHours <= 12) {
+    const fallbackAmt = Math.round((nightlyRate * hours12Pct) / 100);
+    const hourlyAmt = hourlyRate > 0 ? Math.round(exactHours * hourlyRate) : 0;
+    const chosen = hourlyRate > 0 ? hourlyAmt : fallbackAmt;
+    baseSubtotal = Math.max(1, Math.max(chosen, minCharge));
+    pricingMode = hourlyRate > 0 ? "hourly" : "hybrid";
+    pricingRuleLabel =
+      hourlyRate > 0
+        ? `Hourly rate (${fmtHrs}h × ₹ ${hourlyRate.toLocaleString("en-IN")}/hr)`
+        : `${hours12Pct}% nightly fallback`;
+    pricingFormulaDetail =
+      hourlyRate > 0
+        ? `${fmtHrs}h × ₹${hourlyRate.toLocaleString("en-IN")}/hr = ₹${hourlyAmt.toLocaleString("en-IN")}`
+        : `${hours12Pct}% × ₹${nightlyRate.toLocaleString("en-IN")}/night fallback = ₹${fallbackAmt.toLocaleString("en-IN")}`;
+  } else if (exactHours < 24) {
+    const fallbackAmt = Math.round((nightlyRate * exactHours) / 24);
+    const hourlyAmt = hourlyRate > 0 ? Math.round(exactHours * hourlyRate) : 0;
+    const preCap = Math.max(hourlyRate > 0 ? hourlyAmt : fallbackAmt, minCharge);
+    baseSubtotal = Math.min(nightlyRate, Math.max(1, preCap));
+    capApplied = preCap > nightlyRate;
+    pricingMode = "hybrid";
+    pricingRuleLabel = capApplied
+      ? "Capped at nightly rate"
+      : "Pro-rata extension pricing";
+    pricingFormulaDetail =
+      hourlyRate > 0
+        ? `${fmtHrs}h × ₹${hourlyRate.toLocaleString("en-IN")}/hr = ₹${hourlyAmt.toLocaleString("en-IN")}${capApplied ? ` (capped at ₹${nightlyRate.toLocaleString("en-IN")})` : ""}`
+        : `${fmtHrs}h / 24h × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${baseSubtotal.toLocaleString("en-IN")}`;
+  } else {
+    const fullUnits = exactHours / 24;
+    baseSubtotal = Math.max(
+      1,
+      Math.max(Math.round(nightlyRate * fullUnits), minCharge),
+    );
+    pricingMode = "nightly";
+    pricingRuleLabel = `Nightly rate (₹ ${nightlyRate.toLocaleString("en-IN")}/night)`;
+    pricingFormulaDetail = `${Math.round(fullUnits * 100) / 100} nights × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${baseSubtotal.toLocaleString("en-IN")}`;
+  }
+
+  if (minCharge > 0 && baseSubtotal === minCharge) {
+    pricingRuleLabel = `Minimum extension charge (₹ ${minCharge.toLocaleString("en-IN")})`;
+    pricingFormulaDetail = `Host minimum extension charge applied: ₹${minCharge.toLocaleString("en-IN")}`;
+  }
+
+  // Compute non-stackable single best discount across cumulative stay or extension window.
+  const origStart =
+    booking?.startAt || booking?.checkIn
+      ? new Date(booking.startAt || booking.checkIn)
+      : oldEndAt;
+  const cumulativeUnits = Math.max(
+    exactHours / 24,
+    (new Date(newEndAt).getTime() - origStart.getTime()) / (24 * 60 * 60 * 1000),
+  );
+  const bestDiscount = computeApplicableDiscount({
+    discounts: listing?.discounts,
+    billableUnits: cumulativeUnits,
     startAt: oldEndAt,
     endAt: newEndAt,
   });
-  return quote;
+
+  const discountPercent = bestDiscount.percent > 0 ? bestDiscount.percent : 0;
+  const discountLabel = bestDiscount.label || "";
+  const discountAmount =
+    discountPercent > 0
+      ? Math.min(
+          Math.max(0, baseSubtotal - 1),
+          Math.round((baseSubtotal * discountPercent) / 100),
+        )
+      : 0;
+  const subtotal = Math.max(1, baseSubtotal - discountAmount);
+
+  const effectiveNightlyForGst =
+    discountPercent > 0
+      ? Math.round(nightlyRate * (1 - discountPercent / 100))
+      : nightlyRate;
+  const explicitZeroGst = booking?.gstRate === 0 || listing?.gstRate === 0;
+  const gstRate = explicitZeroGst
+    ? 0
+    : resolveIndianHotelGstRate({
+        listing,
+        nightlyRate: effectiveNightlyForGst,
+      });
+  const gstPercent = Number((gstRate * 100).toFixed(2));
+  const gstLabel = gstRate > 0 ? `GST (${gstPercent}%)` : "GST (0% Exempt)";
+  const gstSummaryLabel = gstRate > 0 ? `${gstPercent}% GST` : "GST exempt (0%)";
+  const gstAmount = Math.round(subtotal * gstRate);
+  const totalAmount = subtotal + gstAmount;
+
+  return {
+    startAt: new Date(oldEndAt),
+    endAt: new Date(newEndAt),
+    nightlyRate,
+    hourlyRateApplied: hourlyRate,
+    minChargeApplied: minCharge,
+    pricingMode,
+    pricingRuleLabel,
+    pricingFormulaDetail,
+    capApplied,
+    extensionHours: Math.round(exactHours * 10) / 10,
+    durationLabel: formatExtensionDurationLabel(exactHours),
+    baseSubtotal,
+    discountPercent,
+    discountLabel,
+    discountAmount,
+    subtotal,
+    gstRate,
+    gstPercent,
+    gstLabel,
+    gstSummaryLabel,
+    gstAmount,
+    totalAmount,
+  };
 }
 
 function formatUtcClock12h(date) {
@@ -284,6 +470,12 @@ function buildPartialExtensionSuggestion({
     oldEndAt: oldEndAt.toISOString(),
     endAt: partialEndAt.toISOString(),
     durationLabel: quote.durationLabel,
+    pricingMode: quote.pricingMode,
+    pricingRuleLabel: quote.pricingRuleLabel,
+    baseSubtotal: quote.baseSubtotal,
+    discountPercent: quote.discountPercent,
+    discountLabel: quote.discountLabel,
+    discountAmount: quote.discountAmount,
     subtotal: quote.subtotal,
     gstRate: quote.gstRate,
     gstPercent: quote.gstPercent,

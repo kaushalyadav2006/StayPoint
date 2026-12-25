@@ -47,12 +47,52 @@ const bookingExtensionHoldSchema = new Schema(
     },
     extensionType: {
       type: String,
-      enum: ["hours_6", "night_1", "partial", "custom"],
+      enum: ["hours_6", "hours_12", "night_1", "partial", "custom"],
       default: "custom",
     },
     durationLabel: {
       type: String,
       trim: true,
+    },
+    pricingMode: {
+      type: String,
+      enum: ["hourly", "nightly", "hybrid"],
+      default: "hybrid",
+    },
+    pricingRuleLabel: {
+      type: String,
+      trim: true,
+    },
+    hourlyRateApplied: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    minChargeApplied: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    baseSubtotal: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    discountPercent: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 80,
+    },
+    discountLabel: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    discountAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     subtotal: {
       type: Number,

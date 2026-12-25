@@ -54,6 +54,12 @@ const listingSchema = new Schema({
     monthlyPercent: { type: Number, default: 0, min: 0, max: 80 },
     weekdayPercent: { type: Number, default: 0, min: 0, max: 80 },
   },
+  extensionPricing: {
+    hourlyRate: { type: Number, default: null, min: 0 },
+    minCharge: { type: Number, default: 0, min: 0 },
+    hours6Percent: { type: Number, default: 30, min: 1, max: 100 },
+    hours12Percent: { type: Number, default: 60, min: 1, max: 100 },
+  },
   checkInGuide: {
     arrivalInstructions: { type: String, trim: true, maxlength: 1000, default: "" },
     directions: { type: String, trim: true, maxlength: 1000, default: "" },

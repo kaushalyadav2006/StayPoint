@@ -210,7 +210,25 @@
               <input id="hostDiscWeekday" type="number" name="discounts[weekdayPercent]" class="form-control" min="0" max="80" value="<%= listing.discounts?.weekdayPercent || 0 %>" />
             </div>
           </div>
-          <button type="submit" class="confirm-booking-btn w-100">Save capacity &amp; discounts</button>
+          <div class="host-cal-row-2">
+            <div class="new-field">
+              <label for="hostExtHourly">Extension hourly rate (₹)</label>
+              <input id="hostExtHourly" type="number" name="extensionPricing[hourlyRate]" class="form-control" min="0" placeholder="Optional" value="<%= listing.extensionPricing?.hourlyRate ?? '' %>" />
+            </div>
+            <div class="new-field">
+              <label for="hostExtMin">Minimum ext charge (₹)</label>
+              <input id="hostExtMin" type="number" name="extensionPricing[minCharge]" class="form-control" min="0" value="<%= listing.extensionPricing?.minCharge || 0 %>" />
+            </div>
+            <div class="new-field">
+              <label for="hostExt6Pct">6h floor (% nightly)</label>
+              <input id="hostExt6Pct" type="number" name="extensionPricing[hours6Percent]" class="form-control" min="1" max="100" value="<%= listing.extensionPricing?.hours6Percent || 30 %>" />
+            </div>
+            <div class="new-field">
+              <label for="hostExt12Pct">12h fallback (% nightly)</label>
+              <input id="hostExt12Pct" type="number" name="extensionPricing[hours12Percent]" class="form-control" min="1" max="100" value="<%= listing.extensionPricing?.hours12Percent || 60 %>" />
+            </div>
+          </div>
+          <button type="submit" class="confirm-booking-btn w-100">Save capacity, discounts &amp; extensions</button>
         </form>
       </section>
 

@@ -10,6 +10,15 @@
   const quoteCard = document.getElementById("extensionQuoteCard");
   const quoteTitle = document.getElementById("extensionQuoteTitle");
   const quoteNewEnd = document.getElementById("extensionQuoteNewEnd");
+  const quoteRuleLabel = document.getElementById("extensionQuoteRuleLabel");
+  const quoteFormula = document.getElementById("extensionQuoteFormula");
+  const quoteRoomRate = document.getElementById("extensionQuoteRoomRate");
+  const quoteDuration = document.getElementById("extensionQuoteDuration");
+  const quoteBaseRow = document.getElementById("extensionQuoteBaseRow");
+  const quoteBase = document.getElementById("extensionQuoteBase");
+  const quoteDiscountRow = document.getElementById("extensionQuoteDiscountRow");
+  const quoteDiscountLabel = document.getElementById("extensionQuoteDiscountLabel");
+  const quoteDiscount = document.getElementById("extensionQuoteDiscount");
   const quoteSubtotal = document.getElementById("extensionQuoteSubtotal");
   const quoteGstLabel = document.getElementById("extensionQuoteGstLabel");
   const quoteGst = document.getElementById("extensionQuoteGst");
@@ -110,12 +119,69 @@
     if (!quoteCard) return;
     fallbackCard.hidden = true;
     quoteCard.hidden = false;
+    const totalPayable =
+      data.amountInPaise !== undefined && data.amountInPaise !== null
+        ? Math.round(Number(data.amountInPaise) / 100)
+        : Number(data.totalAmount ?? data.amount ?? 0);
+
     if (quoteTitle) quoteTitle.textContent = `Extend by ${data.durationLabel}`;
-    if (quoteNewEnd) quoteNewEnd.textContent = `New check-out: ${formatUtcDateTime(data.newEndAt || data.endAt)}`;
+    if (quoteNewEnd && (data.newEndAt || data.endAt)) {
+      quoteNewEnd.textContent = `New check-out: ${formatUtcDateTime(data.newEndAt || data.endAt)}`;
+    }
+    if (quoteRoomRate) {
+      const nRate = Number(data.nightlyRate || 0);
+      const hRate = Number(data.hourlyRateApplied || 0);
+      quoteRoomRate.textContent =
+        hRate > 0 && nRate > 0
+          ? `${formatInr(nRate)}/night · ${formatInr(hRate)}/hr`
+          : nRate > 0
+            ? `${formatInr(nRate)}/night`
+            : "Standard rate";
+    }
+    if (quoteDuration) {
+      quoteDuration.textContent = `+${data.durationLabel || "custom"}`;
+    }
+    if (quoteRuleLabel) {
+      if (data.pricingRuleLabel) {
+        quoteRuleLabel.textContent = data.pricingRuleLabel;
+        quoteRuleLabel.hidden = false;
+      } else {
+        quoteRuleLabel.hidden = true;
+      }
+    }
+    if (quoteFormula) {
+      if (data.pricingFormulaDetail) {
+        quoteFormula.textContent = `Calculation: ${data.pricingFormulaDetail}`;
+        quoteFormula.hidden = false;
+      } else {
+        quoteFormula.hidden = true;
+      }
+    }
+    const baseAmt = Number(data.baseSubtotal || data.subtotal || 0);
+    const discAmt = Number(data.discountAmount || 0);
+    if (quoteBaseRow) {
+      if (discAmt > 0 && baseAmt > 0) {
+        if (quoteBase) quoteBase.textContent = formatInr(baseAmt);
+        quoteBaseRow.hidden = false;
+      } else {
+        quoteBaseRow.hidden = true;
+      }
+    }
+    if (quoteDiscountRow) {
+      if (discAmt > 0) {
+        if (quoteDiscountLabel) {
+          quoteDiscountLabel.textContent = data.discountLabel || `Discount (${data.discountPercent}%)`;
+        }
+        if (quoteDiscount) quoteDiscount.textContent = `- ${formatInr(discAmt)}`;
+        quoteDiscountRow.hidden = false;
+      } else {
+        quoteDiscountRow.hidden = true;
+      }
+    }
     if (quoteSubtotal) quoteSubtotal.textContent = formatInr(data.subtotal);
     if (quoteGstLabel) quoteGstLabel.textContent = data.gstLabel || "GST";
     if (quoteGst) quoteGst.textContent = formatInr(data.gstAmount);
-    if (quoteTotal) quoteTotal.textContent = formatInr(data.totalAmount);
+    if (quoteTotal) quoteTotal.textContent = formatInr(totalPayable);
 
     if (roomChangeEl) {
       if (data.roomChangeRequired && data.roomChangeNotice) {
@@ -251,6 +317,7 @@
       }
 
       activeHold = holdData;
+      renderAvailableQuote(holdData);
       startHoldCountdown(holdData.expiresAt);
 
       const rzp = new window.Razorpay({

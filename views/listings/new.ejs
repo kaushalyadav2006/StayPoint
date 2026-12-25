@@ -433,6 +433,14 @@
               <label for="weekdayPercent">Weekday (Mon–Thu) discount (%)</label>
               <input id="weekdayPercent" type="number" min="0" max="80" step="1" name="listing[discounts][weekdayPercent]" class="form-control" value="0" />
             </div>
+            <div class="new-field">
+              <label for="extHourlyRate">Extension hourly rate (&#8377;)</label>
+              <input id="extHourlyRate" type="number" min="0" step="1" name="listing[extensionPricing][hourlyRate]" class="form-control" placeholder="Auto % fallback" />
+            </div>
+            <div class="new-field">
+              <label for="extMinCharge">Min extension charge (&#8377;)</label>
+              <input id="extMinCharge" type="number" min="0" step="1" name="listing[extensionPricing][minCharge]" class="form-control" value="0" />
+            </div>
           </div>
 
           <div class="new-form-grid">

@@ -3292,6 +3292,7 @@ async function evaluateExtensionUnderLock({
     booking,
     oldEndAt,
     newEndAt,
+    extensionType: target.extensionType,
   });
   const overlappingOthers = bufferedIntervals.filter(
     (i) => i.startAt < newEndAt && i.endAt > oldEndAt,
@@ -3385,6 +3386,17 @@ module.exports.checkBookingExtension = async (req, res) => {
     oldEndAt: target.oldEndAt.toISOString(),
     newEndAt: target.newEndAt.toISOString(),
     durationLabel: quote.durationLabel,
+    nightlyRate: quote.nightlyRate,
+    pricingMode: quote.pricingMode,
+    pricingRuleLabel: quote.pricingRuleLabel,
+    pricingFormulaDetail: quote.pricingFormulaDetail,
+    hourlyRateApplied: quote.hourlyRateApplied,
+    minChargeApplied: quote.minChargeApplied,
+    capApplied: quote.capApplied,
+    baseSubtotal: quote.baseSubtotal,
+    discountPercent: quote.discountPercent,
+    discountLabel: quote.discountLabel,
+    discountAmount: quote.discountAmount,
     subtotal: quote.subtotal,
     gstRate: quote.gstRate,
     gstPercent: quote.gstPercent,
@@ -3475,6 +3487,14 @@ module.exports.createBookingExtensionHold = async (req, res) => {
       newCheckOut: target.newCheckOut,
       extensionType: target.extensionType,
       durationLabel: quote.durationLabel,
+      pricingMode: quote.pricingMode,
+      pricingRuleLabel: quote.pricingRuleLabel,
+      hourlyRateApplied: quote.hourlyRateApplied,
+      minChargeApplied: quote.minChargeApplied,
+      baseSubtotal: quote.baseSubtotal,
+      discountPercent: quote.discountPercent,
+      discountLabel: quote.discountLabel,
+      discountAmount: quote.discountAmount,
       subtotal: quote.subtotal,
       gstRate: quote.gstRate,
       gstAmount: quote.gstAmount,
@@ -3569,9 +3589,20 @@ module.exports.createBookingExtensionHold = async (req, res) => {
     keyId: razorpayService.getRazorpayKeyId(),
     expiresAt: (updatedHold?.expiresAt || hold.expiresAt).toISOString(),
     durationLabel: quote.durationLabel,
+    nightlyRate: quote.nightlyRate,
+    hourlyRateApplied: quote.hourlyRateApplied,
+    minChargeApplied: quote.minChargeApplied,
+    pricingMode: quote.pricingMode,
+    pricingRuleLabel: quote.pricingRuleLabel,
+    pricingFormulaDetail: quote.pricingFormulaDetail,
+    baseSubtotal: quote.baseSubtotal,
+    discountPercent: quote.discountPercent,
+    discountLabel: quote.discountLabel,
+    discountAmount: quote.discountAmount,
     subtotal: quote.subtotal,
     gstAmount: quote.gstAmount,
     gstLabel: quote.gstLabel,
+    totalAmount: quote.totalAmount,
     roomChangeRequired,
     roomChangeNotice,
     prefill: {
@@ -3834,6 +3865,14 @@ async function finalizeExtensionHoldPayment({
           newCheckOut: currentHold.newCheckOut,
           extensionType: currentHold.extensionType,
           durationLabel: currentHold.durationLabel,
+          pricingMode: currentHold.pricingMode || "hybrid",
+          pricingRuleLabel: currentHold.pricingRuleLabel || "",
+          hourlyRateApplied: currentHold.hourlyRateApplied || 0,
+          minChargeApplied: currentHold.minChargeApplied || 0,
+          baseSubtotal: currentHold.baseSubtotal || currentHold.subtotal,
+          discountPercent: currentHold.discountPercent || 0,
+          discountLabel: currentHold.discountLabel || "",
+          discountAmount: currentHold.discountAmount || 0,
           subtotal: currentHold.subtotal,
           gstRate: currentHold.gstRate,
           gstAmount: currentHold.gstAmount,
@@ -4546,11 +4585,23 @@ module.exports.updateListingCapacityAndDiscounts = async (req, res) => {
     if (!Number.isFinite(n) || n < 0) return 0;
     return Math.min(80, Math.round(n));
   };
+  const clampExtPct = (val, fallback) => {
+    const n = Number(val);
+    if (!Number.isFinite(n) || n < 1) return fallback;
+    return Math.min(100, Math.round(n));
+  };
+  const nonNegInt = (val) => {
+    if (val === undefined || val === null || val === "") return null;
+    const n = Number(val);
+    if (!Number.isFinite(n) || n < 0) return 0;
+    return Math.min(1000000, Math.round(n));
+  };
   const maxGuests = Math.max(
     1,
     Math.min(50, Math.floor(Number(req.body?.maxGuests) || listing.maxGuests || 4)),
   );
   const rawDiscounts = req.body?.discounts || {};
+  const rawExtPricing = req.body?.extensionPricing || {};
   listing.maxGuests = maxGuests;
   listing.discounts = {
     longStay3Percent: clampPct(rawDiscounts.longStay3Percent),
@@ -4558,6 +4609,14 @@ module.exports.updateListingCapacityAndDiscounts = async (req, res) => {
     monthlyPercent: clampPct(rawDiscounts.monthlyPercent),
     weekdayPercent: clampPct(rawDiscounts.weekdayPercent),
   };
+  if (req.body?.extensionPricing !== undefined) {
+    listing.extensionPricing = {
+      hourlyRate: nonNegInt(rawExtPricing.hourlyRate),
+      minCharge: nonNegInt(rawExtPricing.minCharge) || 0,
+      hours6Percent: clampExtPct(rawExtPricing.hours6Percent, 30),
+      hours12Percent: clampExtPct(rawExtPricing.hours12Percent, 60),
+    };
+  }
   await listing.save();
 
   if (String(req.headers.accept || "").includes("application/json")) {
@@ -4565,6 +4624,7 @@ module.exports.updateListingCapacityAndDiscounts = async (req, res) => {
       ok: true,
       maxGuests: listing.maxGuests,
       discounts: listing.discounts,
+      extensionPricing: listing.extensionPricing,
     });
   }
   req.flash("success", "Capacity and discount rules updated.");
