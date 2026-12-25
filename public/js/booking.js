@@ -46,6 +46,8 @@ const maxGuestsLimit = Math.max(
 );
 const conflictAlert = document.getElementById("bookingConflictAlert");
 const liveAvailabilityPill = document.getElementById("liveAvailabilityPill");
+const stayLengthSelect = document.getElementById("stayLengthSelect");
+const guestSummaryText = document.getElementById("guestSummaryText");
 const primaryGuestSection = document.getElementById("primaryGuestSection");
 const summaryEmptyPrompt = document.getElementById("summaryEmptyPrompt");
 const summarySelectionMeta = document.getElementById("summarySelectionMeta");
@@ -991,6 +993,12 @@ function syncSmartGuestCounters() {
   if (adultsCountDisplay) adultsCountDisplay.textContent = String(a);
   if (childrenCountDisplay) childrenCountDisplay.textContent = String(c);
   if (infantsCountDisplay) infantsCountDisplay.textContent = String(i);
+  if (guestSummaryText) {
+    const parts = [`${a} adult${a === 1 ? "" : "s"}`];
+    if (c > 0) parts.push(`${c} child${c === 1 ? "" : "ren"}`);
+    if (i > 0) parts.push(`${i} infant${i === 1 ? "" : "s"}`);
+    guestSummaryText.textContent = parts.join(", ");
+  }
 
   document.querySelectorAll("[data-guest-step]").forEach((btn) => {
     const role = btn.dataset.guestStep;
@@ -1058,26 +1066,35 @@ if (checkInInput && checkOutInput) {
     standard_night: { days: 1, startTime: "14:00", endTime: "11:00" },
     one_half_days_36: { days: 1, startTime: "09:00", endTime: "21:00" },
   };
+  const applyStayPreset = (presetKey) => {
+    const cfg = PRESET_DEFS[presetKey];
+    if (!cfg) return;
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const baseStart =
+      checkInInput.value && checkInInput.value >= todayStr
+        ? checkInInput.value
+        : todayStr;
+    checkInInput.value = baseStart;
+    checkOutInput.min = baseStart;
+    checkOutInput.value = addUtcDaysIso(baseStart, cfg.days);
+    if (startTimeInput) startTimeInput.value = cfg.startTime;
+    if (endTimeInput) endTimeInput.value = cfg.endTime;
+    if (stayLengthSelect) stayLengthSelect.value = presetKey;
+    presetButtons.forEach((b) => {
+      const active = b.dataset.stayPreset === presetKey;
+      b.classList.toggle("is-active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+    updateBookingEstimate();
+  };
+
+  stayLengthSelect?.addEventListener("change", () => {
+    applyStayPreset(stayLengthSelect.value);
+  });
+
   presetButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
-      const cfg = PRESET_DEFS[btn.dataset.stayPreset];
-      if (!cfg) return;
-      const todayStr = new Date().toISOString().slice(0, 10);
-      const baseStart =
-        checkInInput.value && checkInInput.value >= todayStr
-          ? checkInInput.value
-          : todayStr;
-      checkInInput.value = baseStart;
-      checkOutInput.min = baseStart;
-      checkOutInput.value = addUtcDaysIso(baseStart, cfg.days);
-      if (startTimeInput) startTimeInput.value = cfg.startTime;
-      if (endTimeInput) endTimeInput.value = cfg.endTime;
-      presetButtons.forEach((b) => {
-        const active = b === btn;
-        b.classList.toggle("is-active", active);
-        b.setAttribute("aria-pressed", String(active));
-      });
-      updateBookingEstimate();
+      applyStayPreset(btn.dataset.stayPreset);
     });
   });
 
