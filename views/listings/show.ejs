@@ -185,26 +185,29 @@
               : activeBookedRanges.map((r) => ({ ...r, isSoldOut: true, totalRooms: roomsCount, remainingRooms: 0 }));
             const activeUserBookedRanges = Array.isArray(typeof userBookedRanges !== 'undefined' ? userBookedRanges : null) ? userBookedRanges : [];
           %>
-          <section class="booking-availability-box show-calendar-panel" aria-label="Availability calendar">
-            <div class="booking-availability-header">
+          <details class="booking-availability-box booking-availability-compact show-calendar-panel">
+            <summary class="booking-availability-header">
               <span><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Availability calendar</span>
               <span class="booking-availability-count"><%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %> &middot; Up to <%= maxGuestsLimit %> guests</span>
+              <i class="fa-solid fa-chevron-down booking-availability-chevron" aria-hidden="true"></i>
+            </summary>
+            <div class="show-calendar-body">
+              <div class="show-cal-legend">
+                <span class="cal-leg-item"><i class="cal-dot is-available" aria-hidden="true"></i> Available</span>
+                <span class="cal-leg-item"><i class="cal-dot is-booked" aria-hidden="true"></i> Booked</span>
+                <span class="cal-leg-item"><i class="cal-dot is-blocked" aria-hidden="true"></i> Blocked</span>
+                <span class="cal-leg-item"><i class="cal-dot is-held" aria-hidden="true"></i> Held</span>
+              </div>
+              <div
+                id="showVisualCalendar"
+                class="show-visual-calendar"
+                data-availability-ranges='<%- JSON.stringify(activeAvailabilityRanges).replace(/'/g, "&#39;") %>'
+                data-total-rooms="<%= roomsCount %>"
+                data-checkin-input="checkIn"
+                data-checkout-input="checkOut"
+              ></div>
             </div>
-            <div class="show-cal-legend">
-              <span class="cal-leg-item"><i class="cal-dot is-available" aria-hidden="true"></i> Available</span>
-              <span class="cal-leg-item"><i class="cal-dot is-booked" aria-hidden="true"></i> Booked</span>
-              <span class="cal-leg-item"><i class="cal-dot is-blocked" aria-hidden="true"></i> Blocked</span>
-              <span class="cal-leg-item"><i class="cal-dot is-held" aria-hidden="true"></i> Held</span>
-            </div>
-            <div
-              id="showVisualCalendar"
-              class="show-visual-calendar"
-              data-availability-ranges='<%- JSON.stringify(activeAvailabilityRanges).replace(/'/g, "&#39;") %>'
-              data-total-rooms="<%= roomsCount %>"
-              data-checkin-input="checkIn"
-              data-checkout-input="checkOut"
-            ></div>
-          </section>
+          </details>
           <% if (activeAvailabilityRanges.length) { %>
             <details class="booking-availability-box booking-availability-compact">
               <summary class="booking-availability-header">

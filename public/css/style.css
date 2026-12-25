@@ -13392,12 +13392,8 @@ html.dark-mode .show-host-contact-note {
   color: #b42338;
 }
 
-.show-calendar-panel {
-  margin-bottom: 0.85rem;
-  padding: 0.75rem;
-  border: 1px solid #ebe0da;
-  border-radius: 0.9rem;
-  background: #fffdfb;
+.show-calendar-body {
+  padding-top: 0.55rem;
 }
 
 .show-cal-legend {
@@ -13819,7 +13815,6 @@ html.dark-mode .show-host-contact-note {
   color: #81736d;
 }
 
-html.dark-mode .show-calendar-panel,
 html.dark-mode .booking-checkin-card,
 html.dark-mode .host-analytics-panel,
 html.dark-mode .host-kpi-card,
