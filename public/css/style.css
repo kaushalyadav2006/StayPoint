@@ -6821,25 +6821,30 @@ html.dark-mode .booking-cancel-keep {
   font-weight: 700;
   letter-spacing: 0.01em;
 }
-.booking-detail-listing-card .booking-price-summary {
+.booking-detail-listing-card .booking-price-summary,
+.booking-detail-info-card .booking-price-summary {
   gap: 0.44rem;
   margin: 0;
   padding-top: 0;
   border-top: none;
 }
-.booking-detail-listing-card .booking-price-summary div {
+.booking-detail-listing-card .booking-price-summary div,
+.booking-detail-info-card .booking-price-summary div {
   font-size: 0.81rem;
 }
-.booking-detail-listing-card .booking-price-summary strong {
+.booking-detail-listing-card .booking-price-summary strong,
+.booking-detail-info-card .booking-price-summary strong {
   font-size: 0.83rem;
 }
-.booking-detail-listing-card .booking-price-summary .booking-total {
+.booking-detail-listing-card .booking-price-summary .booking-total,
+.booking-detail-info-card .booking-price-summary .booking-total {
   margin-top: 0.2rem;
   padding-top: 0.55rem;
   border-top: 1px dashed #e2d6cf;
   font-size: 0.9rem;
 }
-.booking-detail-listing-card .booking-price-summary .booking-total strong {
+.booking-detail-listing-card .booking-price-summary .booking-total strong,
+.booking-detail-info-card .booking-price-summary .booking-total strong {
   color: #222222;
   font-size: 1.02rem;
 }
@@ -7039,11 +7044,13 @@ html.dark-mode .booking-cancel-keep {
   justify-content: space-between;
   gap: 0.6rem;
 }
+.booking-extension-head h2,
 .booking-extension-head h3 {
   margin: 0.12rem 0 0;
   color: #241e1c;
-  font-size: 1rem;
+  font-size: 1.05rem;
   font-weight: 800;
+  line-height: 1.25;
 }
 .booking-extension-safe-pill {
   display: inline-flex;
@@ -13829,5 +13836,187 @@ html.dark-mode .svcal-title,
 html.dark-mode .host-kpi-card strong,
 html.dark-mode .host-calendar-table caption {
   color: #f1ece9;
+}
+
+.booking-priority-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  padding: 0.9rem 1.15rem;
+  border: 1px solid #eaded7;
+  border-radius: 0.95rem;
+  background: #fffdfb;
+  box-shadow: 0 6px 18px rgba(45, 30, 24, 0.04);
+}
+
+.booking-priority-main {
+  display: grid;
+  gap: 0.22rem;
+}
+
+.booking-priority-main h1 {
+  margin: 0;
+  font-size: 1.22rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.booking-priority-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.74rem;
+  color: #6b5f5a;
+}
+
+.booking-priority-sub {
+  margin: 0;
+  color: #5b504c;
+  font-size: 0.82rem;
+}
+
+.booking-priority-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.booking-priority-actions .booking-receipt-btn,
+.booking-priority-actions .booking-detail-outline-btn,
+.booking-priority-actions .cancel-booking-btn {
+  margin: 0;
+  width: auto;
+  min-height: 36px;
+  padding: 0.42rem 0.8rem;
+  font-size: 0.76rem;
+}
+
+.booking-details-primary-col {
+  display: grid;
+  gap: 0.85rem;
+  align-content: start;
+}
+
+.booking-details-primary-col .booking-checkin-card,
+.booking-details-primary-col .booking-extension-box {
+  margin-top: 0;
+  padding: 0.95rem 1.05rem;
+}
+
+.booking-details-primary-col .booking-checkin-credentials {
+  margin-top: 0.65rem;
+  padding: 0.65rem 0.85rem;
+}
+
+.booking-details-primary-col .booking-checkin-pin-code {
+  font-size: 1.5rem;
+  letter-spacing: 0.2rem;
+}
+
+.booking-details-primary-col .booking-checkin-qr-wrap svg {
+  inline-size: 86px;
+  block-size: 86px;
+}
+
+.booking-checkin-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin: 0.7rem 0 0;
+}
+
+.booking-guide-tile {
+  padding: 0.5rem 0.68rem;
+  border: 1px solid #efe4dd;
+  border-radius: 0.65rem;
+  background: #faf7f5;
+  display: grid;
+  gap: 0.14rem;
+}
+
+.booking-guide-tile.is-full-span {
+  grid-column: 1 / -1;
+}
+
+.booking-guide-tile dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  color: #776a64;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.booking-guide-tile dd {
+  margin: 0;
+  color: #241e1c;
+  font-size: 0.8rem;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.booking-guide-tile dd code {
+  color: #c2185b;
+  font-weight: 700;
+}
+
+.booking-detail-info-card .booking-detail-fare-box {
+  margin: 0.7rem 0 0;
+  padding: 0.8rem 0.9rem;
+  border-radius: 0.85rem;
+}
+
+.booking-detail-info-card .booking-detail-dates-box {
+  margin-bottom: 0;
+}
+
+.booking-detail-accordion {
+  margin-top: 0.55rem;
+}
+
+.booking-detail-accordion-body {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  border: 0;
+  font-size: 0.81rem;
+  line-height: 1.48;
+}
+
+.booking-detail-accordion-dl {
+  margin: 0.5rem 0 0;
+  padding-top: 0.45rem;
+  border-top: 1px solid #f0e6e0;
+}
+
+@media (max-width: 640px) {
+  .booking-checkin-guide-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+html.dark-mode .booking-priority-banner,
+html.dark-mode .booking-guide-tile {
+  background: #231f1f;
+  border-color: #3f3736;
+  color: #f1ece9;
+}
+
+html.dark-mode .booking-guide-tile dd,
+html.dark-mode .booking-extension-head h2 {
+  color: #f1ece9;
+}
+
+html.dark-mode .booking-priority-sub,
+html.dark-mode .booking-priority-badges,
+html.dark-mode .booking-guide-tile dt {
+  color: #b7ada8;
 }
 
