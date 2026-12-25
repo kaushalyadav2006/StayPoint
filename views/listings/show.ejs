@@ -122,11 +122,59 @@
             <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
             <div><strong>Rate unavailable</strong><small>Bookings are paused until the host sets a nightly rate.</small></div>
           </div>
-        <% } else if (!currUser) { %>
-          <p class="sp-muted-copy">Sign in to choose your stay length, check live availability, and reserve securely via Razorpay.</p>
-          <a href="/listings/<%= listing.slug %>/book" class="sp-pink-pill-btn booking-cta">Sign in to Continue</a>
         <% } else { %>
-          <form
+          <!-- Availability calendar & scheduled slots dropdown before booking details -->
+          <details class="sp-guests-dropdown sp-calendar-dropdown">
+            <summary class="sp-guests-trigger">
+              <span><i class="fa-regular fa-calendar me-1" aria-hidden="true"></i> Availability calendar</span>
+              <div class="sp-guests-summary-right">
+                <span><%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %><%= activeAvailabilityRanges.length ? ` · ${activeAvailabilityRanges.length} slots` : '' %></span>
+                <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+              </div>
+            </summary>
+            <div class="sp-guests-menu sp-calendar-menu">
+              <div class="show-cal-legend">
+                <span class="cal-leg-item"><i class="cal-dot is-available" aria-hidden="true"></i> Available</span>
+                <span class="cal-leg-item"><i class="cal-dot is-booked" aria-hidden="true"></i> Booked</span>
+                <span class="cal-leg-item"><i class="cal-dot is-blocked" aria-hidden="true"></i> Blocked</span>
+                <span class="cal-leg-item"><i class="cal-dot is-held" aria-hidden="true"></i> Held</span>
+              </div>
+              <div
+                id="showVisualCalendar"
+                class="show-visual-calendar"
+                data-availability-ranges='<%- JSON.stringify(activeAvailabilityRanges).replace(/'/g, "&#39;") %>'
+                data-total-rooms="<%= roomsCount %>"
+                data-checkin-input="checkIn"
+                data-checkout-input="checkOut"
+              ></div>
+              <% if (activeAvailabilityRanges.length) { %>
+                <div class="sp-scheduled-slots-block">
+                  <strong>Scheduled slots (<%= activeAvailabilityRanges.length %>)</strong>
+                  <div class="booked-dates-list mt-1">
+                    <% activeAvailabilityRanges.forEach((range) => { %>
+                      <% if (range.isSoldOut) { %>
+                        <span class="booked-date-pill is-sold-out">
+                          <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
+                          <small><%= range.status === 'blocked' ? 'Blocked' : roomsCount > 1 ? 'Sold out' : (range.status === 'confirmed' ? 'Confirmed' : range.status === 'held' ? 'Held' : 'Pending') %></small>
+                        </span>
+                      <% } else if (roomsCount > 1) { %>
+                        <span class="booked-date-pill is-partial">
+                          <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
+                          <small><%= range.remainingRooms %> of <%= range.totalRooms %> left</small>
+                        </span>
+                      <% } %>
+                    <% }) %>
+                  </div>
+                </div>
+              <% } %>
+            </div>
+          </details>
+
+          <% if (!currUser) { %>
+            <p class="sp-muted-copy">Sign in to choose your stay length, check live availability, and reserve securely via Razorpay.</p>
+            <a href="/listings/<%= listing.slug %>/book" class="sp-pink-pill-btn booking-cta">Sign in to Continue</a>
+          <% } else { %>
+            <form
             id="bookingForm"
             action="/listings/<%= listing._id %>/bookings"
             method="POST"
@@ -307,47 +355,9 @@
                 <p>Rooms are held atomically for 15 minutes during payment. Full refund if room capacity becomes unavailable.</p>
                 <%- include("_booking-cancellation-policy.ejs") %>
               </div>
-
-              <div class="sp-info-subblock">
-                <strong>Availability calendar (<%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %>)</strong>
-                <div class="show-cal-legend">
-                  <span class="cal-leg-item"><i class="cal-dot is-available" aria-hidden="true"></i> Available</span>
-                  <span class="cal-leg-item"><i class="cal-dot is-booked" aria-hidden="true"></i> Booked</span>
-                  <span class="cal-leg-item"><i class="cal-dot is-blocked" aria-hidden="true"></i> Blocked</span>
-                  <span class="cal-leg-item"><i class="cal-dot is-held" aria-hidden="true"></i> Held</span>
-                </div>
-                <div
-                  id="showVisualCalendar"
-                  class="show-visual-calendar"
-                  data-availability-ranges='<%- JSON.stringify(activeAvailabilityRanges).replace(/'/g, "&#39;") %>'
-                  data-total-rooms="<%= roomsCount %>"
-                  data-checkin-input="checkIn"
-                  data-checkout-input="checkOut"
-                ></div>
-              </div>
-
-              <% if (activeAvailabilityRanges.length) { %>
-                <div class="sp-info-subblock">
-                  <strong>Scheduled slots (<%= activeAvailabilityRanges.length %>)</strong>
-                  <div class="booked-dates-list mt-1">
-                    <% activeAvailabilityRanges.forEach((range) => { %>
-                      <% if (range.isSoldOut) { %>
-                        <span class="booked-date-pill is-sold-out">
-                          <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
-                          <small><%= range.status === 'blocked' ? 'Blocked' : roomsCount > 1 ? 'Sold out' : (range.status === 'confirmed' ? 'Confirmed' : range.status === 'held' ? 'Held' : 'Pending') %></small>
-                        </span>
-                      <% } else if (roomsCount > 1) { %>
-                        <span class="booked-date-pill is-partial">
-                          <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
-                          <small><%= range.remainingRooms %> of <%= range.totalRooms %> left</small>
-                        </span>
-                      <% } %>
-                    <% }) %>
-                  </div>
-                </div>
-              <% } %>
             </div>
           </details>
+          <% } %>
         <% } %>
       </div>
     </aside>

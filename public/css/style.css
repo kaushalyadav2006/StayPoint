@@ -14764,4 +14764,53 @@ html.dark-mode {
   }
   .form-control::placeholder { color: #9d9290; }
   .text-muted { color: var(--muted-2) !important; }
+  .sp-calendar-dropdown .sp-guests-trigger > span,
+  .sp-scheduled-slots-block > strong { color: var(--text); }
+  .sp-scheduled-slots-block { border-top-color: #393133; }
+}
+
+.sp-calendar-dropdown .sp-guests-trigger > span {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #2b2224;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.sp-calendar-dropdown .sp-guests-trigger > span i {
+  color: #e11d48;
+}
+
+.sp-guests-dropdown[open] .sp-guests-trigger .fa-chevron-down,
+.sp-info-disclosure[open] .sp-info-summary .fa-chevron-down {
+  transform: rotate(180deg);
+}
+
+.sp-guests-trigger .fa-chevron-down,
+.sp-info-summary .fa-chevron-down {
+  transition: transform 0.16s ease;
+}
+
+.sp-calendar-menu .show-cal-legend {
+  margin-top: 0;
+}
+
+.sp-scheduled-slots-block {
+  margin-top: 0.7rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid #f1e3e0;
+}
+
+.sp-scheduled-slots-block > strong {
+  display: block;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #2b2224;
+}
+
+.sp-scheduled-slots-block .booked-dates-list {
+  max-height: 150px;
+  overflow-y: auto;
+  padding-right: 0.15rem;
 }
