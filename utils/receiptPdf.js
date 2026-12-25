@@ -6,6 +6,7 @@ const {
   formatUtcDisplayDateTime,
   formatBookingRef,
 } = require("./bookingPricing.js");
+const { resolveBookingCheckInAccess } = require("./checkInAccess.js");
 const getListingMapUrl = require("./listingMapUrl.js");
 
 function formatInr(amount) {
@@ -22,7 +23,17 @@ function generatePaymentReceiptPdf(booking) {
     doc.on("error", reject);
 
     const listing = booking.listing || {};
-    const { durationLabel, subtotal, gstAmount, gstLabel, totalAmount } = priceQuote(booking);
+    const {
+      durationLabel,
+      baseSubtotal,
+      discountPercent,
+      discountLabel,
+      discountAmount,
+      subtotal,
+      gstAmount,
+      gstLabel,
+      totalAmount,
+    } = priceQuote(booking);
     const { cancellationFee, refundAmount } = computeRefundDetails(booking);
     const bookingRef = formatBookingRef(booking._id);
     const paymentStatusLabel = String(booking.paymentStatus || "unpaid").toUpperCase();
@@ -192,6 +203,23 @@ function generatePaymentReceiptPdf(booking) {
       .text("Payment & Tax Breakdown (INR)", 48, y);
 
     y += 24;
+    if (discountAmount > 0) {
+      doc
+        .fillColor("#555555")
+        .font("Helvetica")
+        .fontSize(10.5)
+        .text(`Base stay (${durationLabel})`, 48, y)
+        .text(formatInr(baseSubtotal), 340, y, { align: "right", width: 207 });
+      y += 20;
+      doc
+        .fillColor("#167a56")
+        .font("Helvetica")
+        .fontSize(10.5)
+        .text(discountLabel || `Discount (${discountPercent}%)`, 48, y)
+        .text(`-${formatInr(discountAmount)}`, 340, y, { align: "right", width: 207 });
+      y += 20;
+    }
+
     doc
       .fillColor("#555555")
       .font("Helvetica")
@@ -277,6 +305,83 @@ function generatePaymentReceiptPdf(booking) {
         64,
         y + 70,
       );
+    }
+
+    // Check-in Guide & Access Pass (unlocked only inside permitted check-in window)
+    const checkInAccess = resolveBookingCheckInAccess(booking);
+    y += booking.refundId ? 106 : 72;
+    if (checkInAccess.unlocked && y < 650) {
+      const guide = checkInAccess.guide || {};
+      const guideLines = [
+        guide.wifiName
+          ? `Wi-Fi: ${guide.wifiName}${guide.wifiPassword ? ` / Pass: ${guide.wifiPassword}` : ""}`
+          : null,
+        guide.parkingInfo ? `Parking: ${guide.parkingInfo}` : null,
+        guide.gateCode || guide.doorCode
+          ? `Entry Codes: ${[guide.gateCode ? `Gate ${guide.gateCode}` : null, guide.doorCode ? `Door ${guide.doorCode}` : null].filter(Boolean).join(" | ")}`
+          : null,
+        guide.arrivalInstructions ? `Arrival: ${guide.arrivalInstructions}` : null,
+        guide.directions ? `Directions: ${guide.directions}` : null,
+      ].filter(Boolean);
+
+      const boxHeight = Math.max(82, 42 + Math.min(4, guideLines.length) * 13);
+      doc
+        .roundedRect(48, y, 499, boxHeight, 8)
+        .fillColor("#F5FBF8")
+        .fill();
+      doc
+        .fillColor("#167A56")
+        .font("Helvetica-Bold")
+        .fontSize(9)
+        .text("AUTOMATED CHECK-IN PASS & ARRIVAL GUIDE", 64, y + 10);
+      doc
+        .fillColor("#222222")
+        .font("Helvetica-Bold")
+        .fontSize(12)
+        .text(`Check-in PIN: ${checkInAccess.pin}`, 64, y + 25);
+
+      let gy = y + 43;
+      doc.font("Helvetica").fontSize(8.5).fillColor("#333333");
+      guideLines.slice(0, 4).forEach((line) => {
+        doc.text(line, 64, gy, { width: 385 });
+        gy += 13;
+      });
+
+      const matrix = Array.isArray(checkInAccess.qrMatrix) ? checkInAccess.qrMatrix : [];
+      if (matrix.length) {
+        const size = matrix.length;
+        const cell = 3.2;
+        const qrOriginX = 547 - 16 - size * cell;
+        const qrOriginY = y + 12;
+        doc.rect(qrOriginX - 3, qrOriginY - 3, size * cell + 6, size * cell + 6).fillColor("#FFFFFF").fill();
+        doc.fillColor("#111111");
+        for (let r = 0; r < size; r += 1) {
+          for (let c = 0; c < size; c += 1) {
+            if (matrix[r][c]) {
+              doc.rect(qrOriginX + c * cell, qrOriginY + r * cell, cell, cell).fill();
+            }
+          }
+        }
+      }
+    } else if (checkInAccess.state === "locked" && y < 705) {
+      doc
+        .roundedRect(48, y, 499, 40, 8)
+        .fillColor("#FAF7F5")
+        .fill();
+      doc
+        .fillColor("#717171")
+        .font("Helvetica-Bold")
+        .fontSize(8.5)
+        .text("CHECK-IN PASS STATUS", 64, y + 10);
+      doc
+        .fillColor("#444444")
+        .font("Helvetica")
+        .fontSize(8.5)
+        .text(
+          checkInAccess.message || "Check-in PIN and arrival details unlock 24 hours before check-in.",
+          64,
+          y + 23,
+        );
     }
 
     // Footer

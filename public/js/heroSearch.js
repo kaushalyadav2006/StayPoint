@@ -19,10 +19,15 @@
   const guestMinusBtn = document.getElementById("heroGuestMinus");
   const guestPlusBtn = document.getElementById("heroGuestPlus");
   const guestCountEl = document.getElementById("heroGuestCount");
+  const guestsInput = document.getElementById("heroGuestsInput");
   const clearGuestsBtn = document.getElementById("heroClearGuests");
 
   const defaultCheckOutMin = checkOutInput?.min || "";
-  let guestCount = 0;
+  const initialServerGuests = Number(guestsInput?.dataset.initialGuests || 0);
+  let guestCount =
+    Number.isInteger(initialServerGuests) && initialServerGuests > 0
+      ? Math.min(50, initialServerGuests)
+      : 0;
 
   function saveTripPrefs() {
     try {
@@ -70,7 +75,12 @@
           endTimeInput.value = saved.endTime;
         }
       }
-      if (Number.isInteger(saved.guests) && saved.guests >= 0 && saved.guests <= 50) {
+      if (
+        !(Number.isInteger(initialServerGuests) && initialServerGuests > 0) &&
+        Number.isInteger(saved.guests) &&
+        saved.guests >= 0 &&
+        saved.guests <= 50
+      ) {
         guestCount = saved.guests;
       }
     } catch {
@@ -132,6 +142,9 @@
     guestCountEl.textContent = String(guestCount);
     guestMinusBtn.disabled = guestCount <= 0;
     guestPlusBtn.disabled = guestCount >= 50;
+    if (guestsInput) {
+      guestsInput.value = guestCount > 0 ? String(guestCount) : "";
+    }
     if (guestCount > 0) {
       whoSummary.textContent = `${guestCount} ${guestCount === 1 ? "guest" : "guests"}`;
       whoSummary.classList.add("has-value");
@@ -200,12 +213,16 @@
       if (startTimeInput) startTimeInput.disabled = true;
       if (endTimeInput) endTimeInput.disabled = true;
     }
+    if (guestsInput) {
+      guestsInput.value = guestCount > 0 ? String(guestCount) : "";
+      if (guestCount <= 0) guestsInput.disabled = true;
+    }
     closePanels();
     saveTripPrefs();
   });
 
   window.addEventListener("pageshow", () => {
-    [checkInInput, checkOutInput, startTimeInput, endTimeInput].forEach((el) => {
+    [checkInInput, checkOutInput, startTimeInput, endTimeInput, guestsInput].forEach((el) => {
       if (el) el.disabled = false;
     });
   });

@@ -19,6 +19,10 @@
 <% const ownerId = listing.owner?._id || listing.owner; %>
 <% const isOwner = Boolean(currUser && ownerId && String(ownerId) === String(currUser._id)); %>
 <% const roomsCount = Math.max(1, Number(typeof totalRooms !== 'undefined' ? totalRooms : listing.totalRooms) || 1); %>
+<% const maxGuestsLimit = Math.max(1, Number(listing.maxGuests) || 4); %>
+<% const canReviewStay = typeof canLeaveVerifiedReview !== 'undefined' ? Boolean(canLeaveVerifiedReview) : false; %>
+<% const reviewEligibleBooking = typeof eligibleReviewBooking !== 'undefined' ? eligibleReviewBooking : null; %>
+<% const listingDiscounts = listing.discounts || {}; %>
 
 <main class="listing-show-page">
   <div class="show-breadcrumb">
@@ -87,7 +91,7 @@
           </div>
 
           <div class="show-highlights">
-            <div><i class="fa-solid fa-bed"></i><span><strong><%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %></strong><small>Total rooms listed for this stay</small></span></div>
+            <div><i class="fa-solid fa-bed"></i><span><strong><%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %> &middot; Up to <%= maxGuestsLimit %> guests</strong><small>Property room &amp; guest capacity</small></span></div>
             <div><i class="fa-solid fa-bolt"></i><span><strong>Automatic confirmation</strong><small>Confirmed after payment when rooms are available</small></span></div>
             <div><i class="fa-solid fa-rotate-left"></i><span><strong>Full refund if unavailable</strong><small>If rooms are no longer available after payment</small></span></div>
           </div>
@@ -132,6 +136,7 @@
           <div class="show-booking-host-links">
             <div class="show-host-compact-actions">
               <a href="/listings/<%= listing.slug %>/edit" class="show-edit-btn show-host-compact-btn"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</a>
+              <a href="/host/listings/<%= listing._id %>/calendar" class="show-edit-btn show-host-compact-btn"><i class="fa-regular fa-calendar" aria-hidden="true"></i> Calendar</a>
               <form method="POST" action="/listings/<%= listing.slug %>?_method=DELETE" onsubmit="return confirm('Are you sure you want to delete this listing?');">
                 <button class="show-delete-btn show-host-compact-btn" type="submit"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Delete</button>
               </form>
@@ -180,19 +185,39 @@
               : activeBookedRanges.map((r) => ({ ...r, isSoldOut: true, totalRooms: roomsCount, remainingRooms: 0 }));
             const activeUserBookedRanges = Array.isArray(typeof userBookedRanges !== 'undefined' ? userBookedRanges : null) ? userBookedRanges : [];
           %>
+          <section class="booking-availability-box show-calendar-panel" aria-label="Availability calendar">
+            <div class="booking-availability-header">
+              <span><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Availability calendar</span>
+              <span class="booking-availability-count"><%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %> &middot; Up to <%= maxGuestsLimit %> guests</span>
+            </div>
+            <div class="show-cal-legend">
+              <span class="cal-leg-item"><i class="cal-dot is-available" aria-hidden="true"></i> Available</span>
+              <span class="cal-leg-item"><i class="cal-dot is-booked" aria-hidden="true"></i> Booked</span>
+              <span class="cal-leg-item"><i class="cal-dot is-blocked" aria-hidden="true"></i> Blocked</span>
+              <span class="cal-leg-item"><i class="cal-dot is-held" aria-hidden="true"></i> Held</span>
+            </div>
+            <div
+              id="showVisualCalendar"
+              class="show-visual-calendar"
+              data-availability-ranges='<%- JSON.stringify(activeAvailabilityRanges).replace(/'/g, "&#39;") %>'
+              data-total-rooms="<%= roomsCount %>"
+              data-checkin-input="checkIn"
+              data-checkout-input="checkOut"
+            ></div>
+          </section>
           <% if (activeAvailabilityRanges.length) { %>
             <details class="booking-availability-box booking-availability-compact">
               <summary class="booking-availability-header">
-                <span><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Room availability</span>
-                <span class="booking-availability-count"><%= activeAvailabilityRanges.length %> date ranges</span>
+                <span><i class="fa-regular fa-clock" aria-hidden="true"></i> Scheduled slots</span>
+                <span class="booking-availability-count"><%= activeAvailabilityRanges.length %> slots</span>
                 <i class="fa-solid fa-chevron-down booking-availability-chevron" aria-hidden="true"></i>
               </summary>
               <div class="booked-dates-list">
                 <% activeAvailabilityRanges.forEach((range) => { %>
                   <% if (range.isSoldOut) { %>
-                    <span class="booked-date-pill is-sold-out" title="<%= roomsCount > 1 ? 'All ' + range.totalRooms + ' rooms booked' : (range.status === 'confirmed' ? 'Confirmed booking' : range.status === 'held' ? 'Room temporarily held' : 'Pending booking request') %>">
+                    <span class="booked-date-pill is-sold-out" title="<%= range.status === 'blocked' ? 'Blocked by host' : (roomsCount > 1 ? 'All ' + range.totalRooms + ' rooms occupied' : (range.status === 'confirmed' ? 'Confirmed booking' : range.status === 'held' ? 'Room temporarily held' : 'Pending booking request')) %>">
                       <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
-                      <small><%= roomsCount > 1 ? 'Sold out' : (range.status === 'confirmed' ? 'Confirmed' : range.status === 'held' ? 'Held' : 'Pending') %></small>
+                      <small><%= range.status === 'blocked' ? 'Blocked' : roomsCount > 1 ? 'Sold out' : (range.status === 'confirmed' ? 'Confirmed' : range.status === 'held' ? 'Held' : 'Pending') %></small>
                     </span>
                   <% } else if (roomsCount > 1) { %>
                     <span class="booked-date-pill is-partial" title="Rooms still available on these dates">
@@ -209,10 +234,19 @@
             method="POST"
             class="booking-form show-inline-booking-form needs-validation"
             data-listing-id="<%= listing._id %>"
+            data-total-rooms="<%= roomsCount %>"
+            data-max-guests="<%= maxGuestsLimit %>"
             data-booked-ranges="<%= JSON.stringify(activeBookedRanges) %>"
+            data-availability-ranges="<%= JSON.stringify(activeAvailabilityRanges) %>"
             data-user-booked-ranges="<%= JSON.stringify(activeUserBookedRanges) %>"
             novalidate
           >
+            <div class="show-preset-row" role="group" aria-label="Quick stay presets">
+              <button type="button" class="show-preset-btn" data-stay-preset="day_use_6" aria-pressed="false">Day Use (6h)</button>
+              <button type="button" class="show-preset-btn" data-stay-preset="half_day_12" aria-pressed="false">Half Day (12h)</button>
+              <button type="button" class="show-preset-btn" data-stay-preset="standard_night" aria-pressed="false">Standard Night</button>
+              <button type="button" class="show-preset-btn" data-stay-preset="one_half_days_36" aria-pressed="false">1.5 Days (36h)</button>
+            </div>
             <div class="booking-date-guest-grid">
               <div class="booking-date-grid">
                 <div>
@@ -235,13 +269,14 @@
 
               <div class="show-compact-field show-guest-count-field">
                 <label for="guests">Guests <span class="required-star" aria-hidden="true">*</span></label>
-                <input id="guests" name="booking[guests]" type="number" required min="1" max="50" value="1">
+                <input id="guests" name="booking[guests]" type="number" required min="1" max="<%= maxGuestsLimit %>" value="1">
               </div>
             </div>
 
             <div id="bookingConflictAlert" class="booking-conflict-alert" role="alert" hidden></div>
 
-            <div id="bookingEstimate" class="booking-estimate" data-nightly-price="<%= basePrice %>" data-gst-rate="<%= listing.gstRate === 0 ? '0' : '' %>" hidden>
+            <div id="bookingEstimate" class="booking-estimate" data-nightly-price="<%= basePrice %>" data-gst-rate="<%= listing.gstRate === 0 ? '0' : '' %>" data-discounts='<%- JSON.stringify(listingDiscounts).replace(/'/g, "&#39;") %>' hidden>
+              <div id="bookingEstimateDiscountRow" class="booking-discount-line" hidden><span id="bookingEstimateDiscountLabel">Discount</span><strong id="bookingEstimateDiscount"></strong></div>
               <div><span id="bookingEstimateNights"></span><strong id="bookingEstimateSubtotal"></strong></div>
               <div><span id="bookingEstimateGstLabel"><%= nightlyQuote.gstLabel || "GST" %></span><strong id="bookingEstimateGst"></strong></div>
               <div class="booking-estimate-total"><span>Estimated total</span><strong id="bookingEstimateTotal"></strong></div>
@@ -317,9 +352,10 @@
           <span class="review-count"><i class="fa-solid fa-star"></i> <%= reviews.length %> <%= reviews.length === 1 ? 'review' : 'reviews' %></span>
         </div>
 
-        <% if (currUser) { %>
+        <% if (currUser && canReviewStay && reviewEligibleBooking) { %>
           <form action="/listings/<%= listing._id %>/reviews" method="POST" novalidate class="review-composer needs-validation">
-            <div class="review-composer-heading"><div class="review-avatar"><i class="fa-solid fa-pen"></i></div><div><strong>Share your experience <span class="required-star" aria-hidden="true">*</span></strong><span>Your review helps future travellers.</span></div></div>
+            <input type="hidden" name="bookingId" value="<%= reviewEligibleBooking._id %>">
+            <div class="review-composer-heading"><div class="review-avatar"><i class="fa-solid fa-pen"></i></div><div><strong>Share your verified stay review <span class="required-star" aria-hidden="true">*</span></strong><span>Your verified review helps future travellers.</span></div></div>
             <fieldset class="starability-slot">
               <input type="radio" id="no-rate" class="input-no-rate" name="review[rating]" value="1" checked aria-label="No rating."/>
               <input type="radio" id="first-rate1" name="review[rating]" value="1"/><label for="first-rate1" title="Terrible">1 star</label>
@@ -329,8 +365,12 @@
               <input type="radio" id="first-rate5" name="review[rating]" value="5"/><label for="first-rate5" title="Amazing">5 stars</label>
             </fieldset>
             <textarea name="review[comment]" id="comment" rows="2" placeholder="Share a quick note about your stay..." required></textarea>
-            <div class="review-composer-bottom"><div class="invalid-feedback">Please add some comments for your review.</div><button class="review-submit-btn" type="submit">Post review <i class="fa-solid fa-arrow-right"></i></button></div>
+            <div class="review-composer-bottom"><div class="invalid-feedback">Please add some comments for your review.</div><button class="review-submit-btn" type="submit">Post verified review <i class="fa-solid fa-arrow-right"></i></button></div>
           </form>
+        <% } else if (currUser) { %>
+          <div class="show-review-signin-note">
+            <span><i class="fa-solid fa-shield-check" aria-hidden="true"></i> Verified reviews unlock after you complete a confirmed stay here (one per booking).</span>
+          </div>
         <% } else { %>
           <div class="show-review-signin-note">
             <span><i class="fa-regular fa-comment" aria-hidden="true"></i> Want to share feedback?</span>
@@ -350,8 +390,15 @@
                       <i class="fa-solid fa-user"></i>
                     <% } %>
                   </div>
-                  <div><strong>@<%= review.author?.username || "former member" %></strong><span>StayPoint guest</span></div>
-                  <i class="fa-solid fa-quote-right review-quote"></i>
+                  <div>
+                    <strong>@<%= review.author?.username || "former member" %></strong>
+                    <span><%= review.verifiedStay ? 'Verified Stay' : 'StayPoint guest' %></span>
+                  </div>
+                  <% if (review.verifiedStay) { %>
+                    <span class="verified-stay-badge"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Verified</span>
+                  <% } else { %>
+                    <i class="fa-solid fa-quote-right review-quote"></i>
+                  <% } %>
                 </div>
                 <p class="starability-result" data-rating="<%= review.rating %>"></p>
                 <p class="review-comment"><%= review.comment %></p>
@@ -379,4 +426,5 @@
 <script src="/js/listings.js"></script>
 <script src="/js/listingGallery.js"></script>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-<script src="/js/booking.js?v=8"></script>
+<script src="/js/visualCalendar.js"></script>
+<script src="/js/booking.js?v=9"></script>

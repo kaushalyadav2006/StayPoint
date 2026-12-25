@@ -182,4 +182,45 @@ router.post(
 router.get("/privacy", userController.renderPrivacyPage);
 router.get("/terms", userController.renderTermsPage);
 
+router.post(
+  "/bookings/:id/checkin/verify-pin",
+  isloggedIn,
+  wrapAsync(bookingController.verifyBookingCheckInPin),
+);
+
+router.get(
+  "/host/listings/:id/calendar",
+  isloggedIn,
+  isHost,
+  wrapAsync(bookingController.renderHostListingCalendar),
+);
+
+router.post(
+  "/host/listings/:id/blocks",
+  isloggedIn,
+  isHost,
+  wrapAsync(bookingController.createHostBlock),
+);
+
+router.post(
+  "/host/listings/:id/blocks/:blockId/release",
+  isloggedIn,
+  isHost,
+  wrapAsync(bookingController.releaseHostBlock),
+);
+
+router.post(
+  "/host/listings/:id/guide",
+  isloggedIn,
+  isHost,
+  wrapAsync(bookingController.updateListingCheckInGuide),
+);
+
+router.post(
+  "/host/listings/:id/settings",
+  isloggedIn,
+  isHost,
+  wrapAsync(bookingController.updateListingCapacityAndDiscounts),
+);
+
 module.exports = router;

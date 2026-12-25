@@ -17,10 +17,25 @@ const reviewSchema = new Schema({
     type: Date,
     default: Date.now,
   },
-  author:{
-    type:Schema.Types.ObjectId,
+  author: {
+    type: Schema.Types.ObjectId,
     ref: "User",
-  }
+  },
+  listing: {
+    type: Schema.Types.ObjectId,
+    ref: "Listing",
+    index: true,
+  },
+  booking: {
+    type: Schema.Types.ObjectId,
+    ref: "Booking",
+  },
+  verifiedStay: {
+    type: Boolean,
+    default: false,
+  },
 });
+
+reviewSchema.index({ booking: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model("Review", reviewSchema);

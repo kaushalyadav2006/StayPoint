@@ -145,8 +145,8 @@
                 </div>
 
                 <div class="my-listing-spec-item">
-                  <small>Room capacity</small>
-                  <strong><%= listing.totalRooms %> <%= listing.totalRooms === 1 ? 'room' : 'rooms' %></strong>
+                  <small>Room &amp; guest cap</small>
+                  <strong><%= listing.totalRooms %> <%= listing.totalRooms === 1 ? 'room' : 'rooms' %> &middot; Up to <%= listing.maxGuests || 4 %> guests</strong>
                 </div>
 
                 <div class="my-listing-spec-item">
@@ -161,6 +161,9 @@
                 </a>
                 <a href="/listings/<%= listing.slug || listing._id %>/edit" class="my-listing-btn">
                   <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Edit
+                </a>
+                <a href="/host/listings/<%= listing._id %>/calendar" class="my-listing-btn">
+                  <i class="fa-regular fa-calendar" aria-hidden="true"></i> Calendar &amp; Guide
                 </a>
                 <button
                   type="button"

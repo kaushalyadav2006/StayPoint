@@ -6,6 +6,8 @@
 <% const activeQuery = typeof q !== "undefined" ? q : ""; %>
 <% const activeSearchInterval = typeof searchInterval !== "undefined" && searchInterval ? searchInterval : { hasInterval: false, checkIn: "", checkOut: "", startTime: "", endTime: "", startAt: null, endAt: null, startAtIso: "", endAtIso: "" }; %>
 <% const activeListingQuotes = typeof listingQuotes !== "undefined" && listingQuotes ? listingQuotes : {}; %>
+<% const activeGuests = typeof guests !== "undefined" ? Math.max(0, Number(guests) || 0) : 0; %>
+<% const soldOutSet = new Set(Array.isArray(typeof soldOutListingIds !== "undefined" ? soldOutListingIds : null) ? soldOutListingIds.map(String) : []); %>
 <% const resolveQuote = typeof priceQuote === "function" ? priceQuote : null; %>
 <% const headingTitle = activeCategory && activeCountry
   ? `${activeCategory} in ${activeCountry}`
@@ -115,6 +117,13 @@
       </button>
 
       <div id="heroWhoPanel" class="hero-popover hero-popover-guests" role="region" aria-label="Select guests" hidden>
+        <input
+          type="hidden"
+          id="heroGuestsInput"
+          name="guests"
+          value="<%= activeGuests > 0 ? activeGuests : '' %>"
+          data-initial-guests="<%= activeGuests %>"
+        />
         <div class="hero-guest-row">
           <div>
             <strong>Guests</strong>
@@ -334,11 +343,15 @@
 
           <span class="card-explore-pill" aria-hidden="true">View stay <i class="fa-solid fa-arrow-right"></i></span>
           <span class="image-shade" aria-hidden="true"></span>
+          <% if (soldOutSet.has(String(listing._id))) { %>
+            <span class="listing-soldout-badge">Sold Out</span>
+          <% } %>
         </div>
 
         <% const fallbackRate = Number(listing.price || 0) <= 1000 ? 0 : Number(listing.price || 0) <= 7500 ? 0.05 : 0.18; %>
-        <% const cardQuote = activeListingQuotes[String(listing._id)] || (resolveQuote ? resolveQuote({ listing, startAt: activeSearchInterval.startAt, endAt: activeSearchInterval.endAt, nights: 1 }) : { subtotal: Number(listing.price || 0), gstRate: fallbackRate, gstPercent: Number((fallbackRate * 100).toFixed(2)), gstLabel: fallbackRate > 0 ? `GST (${Number((fallbackRate * 100).toFixed(2))}%)` : "GST (0% Exempt)", gstSummaryLabel: fallbackRate > 0 ? `${Number((fallbackRate * 100).toFixed(2))}% GST` : "GST exempt (0%)", gstAmount: Math.round(Number(listing.price || 0) * fallbackRate), totalAmount: Number(listing.price || 0) + Math.round(Number(listing.price || 0) * fallbackRate), durationLabel: "1 night" }); %>
-        <% const cardHref = `/listings/${listing.slug || listing._id}${activeSearchInterval.hasInterval ? `?startAt=${encodeURIComponent(activeSearchInterval.startAtIso)}&endAt=${encodeURIComponent(activeSearchInterval.endAtIso)}` : ''}`; %>
+        <% const cardQuote = activeListingQuotes[String(listing._id)] || (resolveQuote ? resolveQuote({ listing, startAt: activeSearchInterval.startAt, endAt: activeSearchInterval.endAt, nights: 1 }) : { subtotal: Number(listing.price || 0), discountPercent: 0, discountLabel: "", gstRate: fallbackRate, gstPercent: Number((fallbackRate * 100).toFixed(2)), gstLabel: fallbackRate > 0 ? `GST (${Number((fallbackRate * 100).toFixed(2))}%)` : "GST (0% Exempt)", gstSummaryLabel: fallbackRate > 0 ? `${Number((fallbackRate * 100).toFixed(2))}% GST` : "GST exempt (0%)", gstAmount: Math.round(Number(listing.price || 0) * fallbackRate), totalAmount: Number(listing.price || 0) + Math.round(Number(listing.price || 0) * fallbackRate), durationLabel: "1 night" }); %>
+        <% const maxGuestsCount = Math.max(1, Number(listing.maxGuests) || 4); %>
+        <% const cardHref = `/listings/${listing.slug || listing._id}${activeSearchInterval.hasInterval ? `?startAt=${encodeURIComponent(activeSearchInterval.startAtIso)}&endAt=${encodeURIComponent(activeSearchInterval.endAtIso)}` : ''}${activeGuests > 0 ? `${activeSearchInterval.hasInterval ? '&' : '?'}guests=${activeGuests}` : ''}`; %>
         <div class="card-body">
           <div class="listing-title-row">
             <h3><a href="<%= cardHref %>" class="listing-card-link"><%= listing.title %></a></h3>
@@ -347,11 +360,17 @@
               <%= avgRating ? `${avgRating} (${ratingValues.length})` : 'New' %>
             </span>
           </div>
-          <p class="listing-location"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <%= listing.location %>, <%= listing.country %></p>
+          <p class="listing-location">
+            <i class="fa-solid fa-location-dot" aria-hidden="true"></i> <%= listing.location %>, <%= listing.country %>
+            <span class="listing-capacity-inline">&middot; Up to <%= maxGuestsCount %> <%= maxGuestsCount === 1 ? 'guest' : 'guests' %></span>
+          </p>
           <p class="listing-price tax-enabled">
             <strong class="price-before-tax">&#8377; <%= cardQuote.subtotal.toLocaleString("en-IN") %></strong>
             <strong class="price-after-tax">&#8377; <%= cardQuote.totalAmount.toLocaleString("en-IN") %></strong>
             <span><%= activeSearchInterval.hasInterval ? ` total · ${cardQuote.durationLabel}` : ' / night' %></span>
+            <% if (cardQuote.discountPercent > 0) { %>
+              <span class="listing-discount-pill">-<%= cardQuote.discountPercent %>% <%= cardQuote.discountLabel || 'offer' %></span>
+            <% } %>
             <small class="tax-info"><%= activeSearchInterval.hasInterval ? `incl. ₹ ${cardQuote.gstAmount.toLocaleString("en-IN")} ${cardQuote.gstLabel}` : (cardQuote.gstRate > 0 ? `incl. ${cardQuote.gstSummaryLabel} (base ₹ ${cardQuote.subtotal.toLocaleString("en-IN")})` : `GST exempt (base ₹ ${cardQuote.subtotal.toLocaleString("en-IN")})`) %></small>
           </p>
         </div>

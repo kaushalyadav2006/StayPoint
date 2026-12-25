@@ -19,7 +19,8 @@
     "start": "node app.js",
     "test": "node tests/smoke.test.js",
     "test:concurrency": "node tests/concurrency.baseline.js",
-    "test:extension": "node tests/extension.test.js"
+    "test:extension": "node tests/extension.test.js",
+    "test:features": "node tests/features.test.js"
   },
   
   "keywords": [],

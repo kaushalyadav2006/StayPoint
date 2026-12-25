@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Listing = require("../models/listing.js");
 const Review = require("../models/review.js");
+const Booking = require("../models/booking.js");
 const ExpressError = require("../utils/ExpressError.js");
 
 module.exports.createReview = async (req, res) => {
@@ -15,17 +16,82 @@ module.exports.createReview = async (req, res) => {
     throw new ExpressError(404, "Listing Not Found");
   }
 
-  const newReview = new Review(req.body.review);
+  const now = new Date();
+  const requestedBookingId = String(
+    req.body?.bookingId || req.body?.review?.bookingId || "",
+  ).trim();
+  const eligibleQuery = {
+    listing: listing._id,
+    guest: req.user._id,
+    status: "confirmed",
+    paymentStatus: "paid",
+    $or: [{ reviewId: { $exists: false } }, { reviewId: null }],
+    $and: [
+      {
+        $or: [
+          { endAt: { $lte: now } },
+          { endAt: { $exists: false }, checkOut: { $lte: now } },
+        ],
+      },
+    ],
+  };
+  if (requestedBookingId && mongoose.isValidObjectId(requestedBookingId)) {
+    eligibleQuery._id = requestedBookingId;
+  }
+
+  const eligibleBooking = await Booking.findOne(eligibleQuery).sort({
+    endAt: -1,
+    checkOut: -1,
+  });
+  if (!eligibleBooking) {
+    req.flash(
+      "error",
+      "Only guests who have completed a confirmed stay here can leave a verified review (one review per booking).",
+    );
+    return res.redirect(`/listings/${listing.slug || listing._id}#reviews`);
+  }
+
+  const reviewInput = {
+    rating: req.body?.review?.rating,
+    comment: req.body?.review?.comment,
+  };
+  const newReview = new Review(reviewInput);
   newReview.name = req.user.username;
   newReview.author = req.user._id;
+  newReview.listing = listing._id;
+  newReview.booking = eligibleBooking._id;
+  newReview.verifiedStay = true;
 
-  await newReview.save();
+  try {
+    await newReview.save();
+  } catch (err) {
+    if (err?.code === 11000) {
+      req.flash("error", "You have already reviewed this completed stay.");
+      return res.redirect(`/listings/${listing.slug || listing._id}#reviews`);
+    }
+    throw err;
+  }
+
+  const claimedBooking = await Booking.findOneAndUpdate(
+    {
+      _id: eligibleBooking._id,
+      $or: [{ reviewId: { $exists: false } }, { reviewId: null }],
+    },
+    { $set: { reviewId: newReview._id } },
+    { returnDocument: "after" },
+  );
+  if (!claimedBooking) {
+    await Review.findByIdAndDelete(newReview._id).catch(() => {});
+    req.flash("error", "A verified review already exists for that booking.");
+    return res.redirect(`/listings/${listing.slug || listing._id}#reviews`);
+  }
+
   await Listing.findByIdAndUpdate(id, {
     $addToSet: { reviews: newReview._id },
   });
 
-  req.flash("success", "New review created!");
-  res.redirect(`/listings/${listing._id}`);
+  req.flash("success", "Verified stay review published!");
+  res.redirect(`/listings/${listing.slug || listing._id}#reviews`);
 };
 
 module.exports.destroyReview = async (req, res) => {
@@ -46,6 +112,7 @@ module.exports.destroyReview = async (req, res) => {
 
   await Listing.findByIdAndUpdate(id, { $pull: { reviews: reviewId } });
   await Review.findByIdAndDelete(reviewId);
+  await Booking.updateMany({ reviewId }, { $unset: { reviewId: 1 } });
   req.flash("success", "Review deleted!");
-  res.redirect(`/listings/${id}`);
+  res.redirect(`/listings/${listing.slug || id}#reviews`);
 };

@@ -171,6 +171,77 @@
     return dayDiff >= 1 ? Math.max(1, units) : Math.max(0.25, units);
   }
 
+  function clampDiscountPercent(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.min(80, Math.round(n * 100) / 100);
+  }
+
+  function isWeekdayIntervalUtc(startAt, endAt) {
+    if (!startAt || !endAt || endAt <= startAt) return false;
+    const startDay = toUtcMidnight(startAt);
+    const endDay = toUtcMidnight(endAt);
+    const spanDays = Math.round((endDay.getTime() - startDay.getTime()) / MS_PER_DAY);
+    if (spanDays <= 0) {
+      const dow = startDay.getUTCDay();
+      return dow >= 1 && dow <= 4; // Mon-Thu
+    }
+    for (let i = 0; i < spanDays; i += 1) {
+      const d = new Date(startDay.getTime() + i * MS_PER_DAY);
+      const dow = d.getUTCDay();
+      if (dow < 1 || dow > 4) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Computes single best non-stackable discount (never double-discounts).
+   */
+  function computeApplicableDiscount({ discounts, billableUnits, startAt, endAt }) {
+    if (!discounts || typeof discounts !== "object") {
+      return { percent: 0, label: "", type: null };
+    }
+    const candidates = [];
+    const monthlyPct = clampDiscountPercent(discounts.monthlyPercent);
+    const weeklyPct = clampDiscountPercent(discounts.weeklyPercent);
+    const longStay3Pct = clampDiscountPercent(discounts.longStay3Percent);
+    const weekdayPct = clampDiscountPercent(discounts.weekdayPercent);
+
+    if (monthlyPct > 0 && billableUnits >= 28) {
+      candidates.push({
+        type: "monthly",
+        percent: monthlyPct,
+        label: `Monthly discount (${monthlyPct}%)`,
+      });
+    }
+    if (weeklyPct > 0 && billableUnits >= 7) {
+      candidates.push({
+        type: "weekly",
+        percent: weeklyPct,
+        label: `Weekly discount (${weeklyPct}%)`,
+      });
+    }
+    if (longStay3Pct > 0 && billableUnits >= 3) {
+      candidates.push({
+        type: "long_stay_3",
+        percent: longStay3Pct,
+        label: `3+ nights discount (${longStay3Pct}%)`,
+      });
+    }
+    if (weekdayPct > 0 && isWeekdayIntervalUtc(startAt, endAt)) {
+      candidates.push({
+        type: "weekday",
+        percent: weekdayPct,
+        label: `Weekday stay discount (${weekdayPct}%)`,
+      });
+    }
+    if (!candidates.length) {
+      return { percent: 0, label: "", type: null };
+    }
+    candidates.sort((a, b) => b.percent - a.percent);
+    return candidates[0];
+  }
+
   /**
    * Single unified pricing quote function for search, checkout, bookings, emails, and receipts.
    * Accepts either explicit interval inputs ({ nightlyRate, startAt, endAt, checkIn, checkOut, startTime, endTime })
@@ -256,21 +327,8 @@
       durationHours,
     });
 
-    const gstRate = resolveIndianHotelGstRate({
-      nightlyRate,
-      gstRate: input.gstRate,
-      listing: input.listing,
-    });
-    const gstPercent = formatGstPercent(gstRate);
-    const gstLabel =
-      gstRate > 0 ? `GST (${gstPercent}%)` : "GST (0% Exempt)";
-    const gstSummaryLabel =
-      gstRate > 0 ? `${gstPercent}% GST` : "GST exempt (0%)";
-
-    const computedSubtotal =
+    const rawBaseSubtotal =
       nightlyRate > 0 ? Math.max(1, Math.round(nightlyRate * billableUnits)) : 0;
-    const computedGst = Math.round(computedSubtotal * gstRate);
-    const computedTotal = computedSubtotal + computedGst;
 
     const hasStoredTotal =
       input.totalAmount !== undefined &&
@@ -287,6 +345,60 @@
       input.gstAmount !== null &&
       Number.isFinite(Number(input.gstAmount)) &&
       Number(input.gstAmount) >= 0;
+
+    let baseSubtotal = rawBaseSubtotal;
+    let discountPercent = 0;
+    let discountLabel = "";
+    let discountAmount = 0;
+
+    if (
+      hasStoredTotal &&
+      input.discountPercent !== undefined &&
+      input.discountPercent !== null
+    ) {
+      discountPercent = clampDiscountPercent(input.discountPercent);
+      discountLabel = String(input.discountLabel || "");
+      discountAmount = Math.max(0, Math.round(Number(input.discountAmount || 0)));
+      if (input.baseSubtotal !== undefined && input.baseSubtotal !== null) {
+        baseSubtotal = Math.max(0, Math.round(Number(input.baseSubtotal)));
+      }
+    } else if (!input.disableDiscounts && rawBaseSubtotal > 0) {
+      const bestDiscount = computeApplicableDiscount({
+        discounts: input.discounts || input.listing?.discounts,
+        billableUnits,
+        startAt,
+        endAt,
+      });
+      if (bestDiscount.percent > 0) {
+        discountPercent = bestDiscount.percent;
+        discountLabel = bestDiscount.label;
+        discountAmount = Math.min(
+          Math.max(0, rawBaseSubtotal - 1),
+          Math.round((rawBaseSubtotal * discountPercent) / 100),
+        );
+      }
+    }
+
+    const computedSubtotal =
+      rawBaseSubtotal > 0 ? Math.max(1, rawBaseSubtotal - discountAmount) : 0;
+    const effectiveNightlyForGst =
+      billableUnits > 0 && discountAmount > 0
+        ? Math.round(computedSubtotal / billableUnits)
+        : nightlyRate;
+
+    const gstRate = resolveIndianHotelGstRate({
+      nightlyRate: effectiveNightlyForGst,
+      gstRate: input.gstRate,
+      listing: input.listing,
+    });
+    const gstPercent = formatGstPercent(gstRate);
+    const gstLabel =
+      gstRate > 0 ? `GST (${gstPercent}%)` : "GST (0% Exempt)";
+    const gstSummaryLabel =
+      gstRate > 0 ? `${gstPercent}% GST` : "GST exempt (0%)";
+
+    const computedGst = Math.round(computedSubtotal * gstRate);
+    const computedTotal = computedSubtotal + computedGst;
 
     let subtotal = computedSubtotal;
     let gstAmount = computedGst;
@@ -309,8 +421,20 @@
       }
     }
 
+    const perNightGstRate = resolveIndianHotelGstRate({
+      nightlyRate,
+      gstRate: input.gstRate,
+      listing: input.listing,
+    });
     const perNightAllIn =
-      nightlyRate > 0 ? nightlyRate + Math.round(nightlyRate * gstRate) : 0;
+      nightlyRate > 0 ? nightlyRate + Math.round(nightlyRate * perNightGstRate) : 0;
+    const platformCommissionRate =
+      input.platformCommissionRate !== undefined &&
+      input.platformCommissionRate !== null
+        ? Math.max(0, Math.min(1, Number(input.platformCommissionRate)))
+        : 0.1;
+    const platformCommissionAmount = Math.round(subtotal * platformCommissionRate);
+    const hostNetEarnings = Math.max(0, totalAmount - platformCommissionAmount);
 
     return {
       startAt,
@@ -324,6 +448,10 @@
       durationLabel,
       nightlyRate,
       perNightAllIn,
+      baseSubtotal,
+      discountPercent,
+      discountLabel,
+      discountAmount,
       subtotal,
       gstRate,
       gstPercent,
@@ -331,12 +459,24 @@
       gstSummaryLabel,
       gstAmount,
       totalAmount,
+      platformCommissionRate,
+      platformCommissionAmount,
+      hostNetEarnings,
       lineItems: [
         {
           key: "base",
           label: `Stay charge (${durationLabel})`,
-          amount: subtotal,
+          amount: baseSubtotal,
         },
+        ...(discountAmount > 0
+          ? [
+              {
+                key: "discount",
+                label: discountLabel || `Discount (${discountPercent}%)`,
+                amount: -discountAmount,
+              },
+            ]
+          : []),
         {
           key: "gst",
           label: gstLabel,
@@ -451,6 +591,7 @@
     DEFAULT_CHECKIN_HOUR_UTC,
     DEFAULT_CHECKOUT_HOUR_UTC,
     resolveIndianHotelGstRate,
+    computeApplicableDiscount,
     priceQuote,
     computeGuestCancellationDetails,
     computeRefundDetails,

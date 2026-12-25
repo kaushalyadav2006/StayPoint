@@ -80,6 +80,26 @@ const bookingSchema = new Schema(
       required: true,
       min: 1,
     },
+    baseSubtotal: {
+      type: Number,
+      min: 0,
+    },
+    discountPercent: {
+      type: Number,
+      min: 0,
+      max: 80,
+      default: 0,
+    },
+    discountLabel: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    discountAmount: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
     subtotal: {
       type: Number,
       min: 0,
@@ -97,6 +117,27 @@ const bookingSchema = new Schema(
       type: Number,
       required: true,
       min: 1,
+    },
+    platformCommissionRate: {
+      type: Number,
+      min: 0,
+      max: 1,
+      default: 0.1,
+    },
+    platformCommissionAmount: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    hostNetEarnings: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    payoutStatus: {
+      type: String,
+      enum: ["pending", "paid_out", "reversed"],
+      default: "pending",
     },
     status: {
       type: String,
@@ -172,6 +213,29 @@ const bookingSchema = new Schema(
     },
     hostNotificationSentAt: {
       type: Date,
+    },
+    checkInSecret: {
+      type: String,
+      trim: true,
+    },
+    checkInPinHash: {
+      type: String,
+      trim: true,
+    },
+    checkInVerifyAttempts: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    checkInVerifyLockedUntil: {
+      type: Date,
+    },
+    checkedInAt: {
+      type: Date,
+    },
+    reviewId: {
+      type: Schema.Types.ObjectId,
+      ref: "Review",
     },
     extensionCount: {
       type: Number,

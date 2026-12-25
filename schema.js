@@ -24,6 +24,22 @@ module.exports.listingSchema = Joi.object({
       })
       .optional(),
     totalRooms: Joi.number().integer().min(1).max(500).empty("").default(1),
+    maxGuests: Joi.number().integer().min(1).max(50).empty("").default(4),
+    discounts: Joi.object({
+      longStay3Percent: Joi.number().min(0).max(80).empty("").default(0),
+      weeklyPercent: Joi.number().min(0).max(80).empty("").default(0),
+      monthlyPercent: Joi.number().min(0).max(80).empty("").default(0),
+      weekdayPercent: Joi.number().min(0).max(80).empty("").default(0),
+    }).optional(),
+    checkInGuide: Joi.object({
+      arrivalInstructions: Joi.string().trim().max(1000).allow("", null),
+      directions: Joi.string().trim().max(1000).allow("", null),
+      wifiName: Joi.string().trim().max(120).allow("", null),
+      wifiPassword: Joi.string().trim().max(120).allow("", null),
+      parkingInfo: Joi.string().trim().max(400).allow("", null),
+      gateCode: Joi.string().trim().max(120).allow("", null),
+      doorCode: Joi.string().trim().max(120).allow("", null),
+    }).optional(),
     hostEmail: Joi.string()
       .trim()
       .lowercase()
@@ -63,6 +79,7 @@ module.exports.reviewSchema = Joi.object({
   review: Joi.object({
     rating: Joi.number().required().min(1).max(5),
     comment: Joi.string().required(),
+    bookingId: Joi.string().trim().allow("", null).optional(),
   }).required(),
 });
 

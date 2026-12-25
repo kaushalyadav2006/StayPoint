@@ -2,6 +2,8 @@ const crypto = require("crypto");
 const mongoose = require("mongoose");
 const Booking = require("../models/booking.js");
 const BookingExtensionHold = require("../models/bookingExtensionHold.js");
+const HostBlock = require("../models/hostBlock.js");
+const { HOST_BLOCK_REASONS } = HostBlock;
 const Listing = require("../models/listing.js");
 const User = require("../models/user.js");
 const razorpayService = require("../utils/razorpay.js");
@@ -12,6 +14,15 @@ const {
   computeGuestCancellationDetails,
   formatBookingRef,
 } = require("../utils/bookingPricing.js");
+const {
+  ensureBookingCheckInCredentials,
+  resolveBookingCheckInAccess,
+  verifyBookingCheckInPinAttempt,
+} = require("../utils/checkInAccess.js");
+const {
+  computeBookingCommissionSnapshot,
+  computeHostAnalytics,
+} = require("../utils/hostEarnings.js");
 const {
   EXTENSION_HOLD_DURATION_MS,
   logExtensionEvent,
@@ -382,6 +393,7 @@ function buildCapacitySegments(bookings, totalRooms) {
       endMs,
       confirmed: booking.status === "confirmed",
       held: booking.status === "held",
+      blocked: booking.status === "blocked",
     });
     boundarySet.add(startMs);
     boundarySet.add(endMs);
@@ -400,22 +412,26 @@ function buildCapacitySegments(bookings, totalRooms) {
     let occupiedCount = 0;
     let confirmedCount = 0;
     let heldCount = 0;
+    let blockedCount = 0;
     for (const item of intervals) {
       if (item.startMs < segEnd && item.endMs > segStart) {
         occupiedCount += 1;
         if (item.confirmed) confirmedCount += 1;
         if (item.held) heldCount += 1;
+        if (item.blocked) blockedCount += 1;
       }
     }
     if (occupiedCount === 0) continue;
 
     const isSoldOut = occupiedCount >= rooms;
     const status =
-      confirmedCount >= rooms || confirmedCount > 0
-        ? "confirmed"
-        : heldCount > 0
-          ? "held"
-          : "pending";
+      blockedCount >= rooms || (blockedCount > 0 && confirmedCount === 0 && heldCount === 0)
+        ? "blocked"
+        : confirmedCount >= rooms || confirmedCount > 0
+          ? "confirmed"
+          : heldCount > 0
+            ? "held"
+            : "pending";
     const prev = segments[segments.length - 1];
     if (
       prev &&
@@ -482,6 +498,106 @@ function canHostDeclineBooking(booking) {
   );
 }
 
+function expandHostBlockIntervals(blocks = []) {
+  const expanded = [];
+  for (const block of blocks) {
+    if (!block?.startAt || !block?.endAt) continue;
+    const count = Math.max(
+      1,
+      Math.min(50, Math.floor(Number(block.roomsBlocked) || 1)),
+    );
+    for (let i = 0; i < count; i += 1) {
+      expanded.push({
+        startAt: block.startAt,
+        endAt: block.endAt,
+        status: "blocked",
+        reason: block.reason || "Blocked",
+      });
+    }
+  }
+  return expanded;
+}
+
+async function getListingActiveInventory({
+  listingId,
+  startAt = null,
+  endAt = null,
+  now = new Date(),
+  includePending = true,
+  excludeBookingId = null,
+  excludeExtensionHoldId = null,
+  statusFilter = null,
+  afterNowOnly = false,
+} = {}) {
+  const activeFilter =
+    statusFilter || buildActiveInventoryFilter(now, { includePending });
+  const bookingTimeClause =
+    startAt && endAt
+      ? buildIntervalOverlapFilter(startAt, endAt)
+      : afterNowOnly
+        ? buildIntervalEndAfterFilter(now)
+        : {};
+  const bookingQuery = {
+    listing: listingId,
+    $and: [activeFilter, bookingTimeClause],
+  };
+  if (excludeBookingId) {
+    bookingQuery._id = { $ne: excludeBookingId };
+  }
+
+  const holdQuery = {
+    listingId,
+    status: { $in: ["PENDING", "PAYMENT_PROCESSING"] },
+    expiresAt: { $gt: now },
+  };
+  if (startAt && endAt) {
+    holdQuery.oldEndAt = { $lt: endAt };
+    holdQuery.newEndAt = { $gt: startAt };
+  } else if (afterNowOnly) {
+    holdQuery.newEndAt = { $gt: now };
+  }
+  if (excludeExtensionHoldId) {
+    holdQuery._id = { $ne: excludeExtensionHoldId };
+  }
+
+  const blockQuery = {
+    listingId,
+    status: "ACTIVE",
+  };
+  if (startAt && endAt) {
+    blockQuery.startAt = { $lt: endAt };
+    blockQuery.endAt = { $gt: startAt };
+  } else if (afterNowOnly) {
+    blockQuery.endAt = { $gt: now };
+  }
+
+  const [bookings, extensionHolds, hostBlocks] = await Promise.all([
+    Booking.find(bookingQuery)
+      .select("checkIn checkOut startAt endAt status")
+      .sort({ startAt: 1, checkIn: 1 })
+      .lean(),
+    BookingExtensionHold.find(holdQuery)
+      .select("oldEndAt newEndAt")
+      .lean(),
+    HostBlock.find(blockQuery)
+      .select("startAt endAt roomsBlocked reason scope")
+      .sort({ startAt: 1 })
+      .lean(),
+  ]);
+
+  const intervals = [
+    ...bookings,
+    ...extensionHolds.map((h) => ({
+      startAt: h.oldEndAt,
+      endAt: h.newEndAt,
+      status: "held",
+    })),
+    ...expandHostBlockIntervals(hostBlocks),
+  ];
+
+  return { bookings, extensionHolds, hostBlocks, intervals };
+}
+
 async function checkBookingAvailability({
   listing,
   guestId,
@@ -536,37 +652,28 @@ async function checkBookingAvailability({
     activeHoldFilter._id = { $ne: excludeExtensionHoldId };
   }
 
-  const [guestConflict, guestHoldConflict, overlappingBookings, overlappingHolds] =
-    await Promise.all([
-      Booking.findOne({ ...baseOverlapQuery, guest: guestId }).select("_id"),
-      BookingExtensionHold.findOne({
-        ...activeHoldFilter,
-        guestId,
-      }).select("_id"),
-      Booking.find({
-        ...baseOverlapQuery,
-        listing: listing._id,
-      })
-        .select("checkIn checkOut startAt endAt")
-        .lean(),
-      BookingExtensionHold.find({
-        ...activeHoldFilter,
-        listingId: listing._id,
-      })
-        .select("oldEndAt newEndAt")
-        .lean(),
-    ]);
+  const [guestConflict, guestHoldConflict, inventory] = await Promise.all([
+    Booking.findOne({ ...baseOverlapQuery, guest: guestId }).select("_id"),
+    BookingExtensionHold.findOne({
+      ...activeHoldFilter,
+      guestId,
+    }).select("_id"),
+    getListingActiveInventory({
+      listingId: listing._id,
+      startAt: interval.startAt,
+      endAt: interval.endAt,
+      now,
+      excludeBookingId,
+      excludeExtensionHoldId,
+      statusFilter: activeFilter,
+    }),
+  ]);
   if (guestConflict || guestHoldConflict) {
     return { available: false, reason: "guest-overlap" };
   }
 
-  const combinedIntervals = [
-    ...overlappingBookings,
-    ...overlappingHolds.map((h) => ({ startAt: h.oldEndAt, endAt: h.newEndAt })),
-  ];
-
   const available = hasAvailableRoomCapacity(
-    combinedIntervals,
+    inventory.intervals,
     listing.totalRooms,
     interval.startAt,
     interval.endAt,
@@ -580,40 +687,40 @@ async function checkBookingAvailability({
 async function getListingAvailability(listingId, totalRooms = 1) {
   const rooms = getListingCapacity({ totalRooms });
   if (!mongoose.isValidObjectId(listingId)) {
-    return { totalRooms: rooms, availabilityRanges: [], soldOutRanges: [] };
+    return {
+      totalRooms: rooms,
+      availabilityRanges: [],
+      soldOutRanges: [],
+      blockedRanges: [],
+    };
   }
   const now = new Date();
-  await expireStaleExtensionHolds(listingId, now);
-  const [bookings, extensionHolds] = await Promise.all([
-    Booking.find({
-      listing: listingId,
-      $and: [buildActiveInventoryFilter(now), buildIntervalEndAfterFilter(now)],
-    })
-      .select("checkIn checkOut startAt endAt status")
-      .sort({ startAt: 1, checkIn: 1 })
-      .lean(),
-    BookingExtensionHold.find({
-      listingId,
-      status: { $in: ["PENDING", "PAYMENT_PROCESSING"] },
-      expiresAt: { $gt: now },
-      newEndAt: { $gt: now },
-    })
-      .select("oldEndAt newEndAt")
-      .lean(),
+  await Promise.all([
+    expireStaleListingHolds(listingId, now),
+    expireStaleExtensionHolds(listingId, now),
   ]);
-  const combined = [
-    ...bookings,
-    ...extensionHolds.map((h) => ({
-      startAt: h.oldEndAt,
-      endAt: h.newEndAt,
-      status: "held",
-    })),
-  ];
-  const availabilityRanges = buildCapacitySegments(combined, rooms);
+  const { intervals, hostBlocks } = await getListingActiveInventory({
+    listingId,
+    now,
+    afterNowOnly: true,
+  });
+  const availabilityRanges = buildCapacitySegments(intervals, rooms);
+  const blockedRanges = hostBlocks.map((b) => ({
+    _id: String(b._id),
+    startAt: b.startAt.toISOString(),
+    endAt: b.endAt.toISOString(),
+    start: formatIsoUtcDate(b.startAt),
+    end: formatIsoUtcDate(b.endAt),
+    roomsBlocked: b.roomsBlocked || 1,
+    reason: b.reason || "Offline Booking",
+    scope: b.scope || "custom",
+    status: "blocked",
+  }));
   return {
     totalRooms: rooms,
     availabilityRanges,
     soldOutRanges: availabilityRanges.filter((range) => range.isSoldOut),
+    blockedRanges,
   };
 }
 
@@ -683,7 +790,7 @@ module.exports.finalizePaidBooking = finalizePaidBooking;
 
 module.exports.renderHostBookings = async (req, res) => {
   const listings = await Listing.find({ owner: req.user._id })
-    .select("_id title")
+    .select("_id title totalRooms maxGuests discounts checkInGuide")
     .lean();
   const filterListingId = String(req.query?.listing || "").trim();
   const selectedListing =
@@ -709,18 +816,43 @@ module.exports.renderHostBookings = async (req, res) => {
         : { $nin: ["awaiting_payment", "held"] },
   };
 
-  const bookings = targetIds.length
-    ? await Booking.find(bookingQuery)
-        .populate("listing")
-        .populate("guest")
-        .sort({ createdAt: -1 })
-    : [];
+  const allListingIds = listings.map((l) => l._id);
+  const [bookings, analyticsBookings] = await Promise.all([
+    targetIds.length
+      ? Booking.find(bookingQuery)
+          .populate("listing")
+          .populate("guest")
+          .sort({ createdAt: -1 })
+      : Promise.resolve([]),
+    allListingIds.length
+      ? Booking.find({
+          listing: { $in: allListingIds },
+          status: { $nin: ["awaiting_payment", "held"] },
+        })
+          .populate("listing", "title totalRooms price")
+          .populate("guest", "username email")
+          .lean()
+      : Promise.resolve([]),
+  ]);
+
+  const scopedListings = selectedListing ? [selectedListing] : listings;
+  const scopedAnalyticsBookings = selectedListing
+    ? analyticsBookings.filter(
+        (b) => String(b.listing?._id || b.listing) === String(selectedListing._id),
+      )
+    : analyticsBookings;
+  const hostAnalytics = computeHostAnalytics({
+    listings: scopedListings,
+    bookings: scopedAnalyticsBookings,
+  });
 
   res.render("users/host-bookings.ejs", {
     bookings,
+    listings,
     selectedListing,
     statusFilter,
     hostListingsCount: listings.length,
+    hostAnalytics,
   });
 };
 
@@ -969,9 +1101,16 @@ async function acquireRoomHold({
             endAt: data.endAt,
             guests: data.guests,
             subtotal: data.subtotal,
+            baseSubtotal: data.baseSubtotal,
+            discountPercent: data.discountPercent,
+            discountLabel: data.discountLabel,
+            discountAmount: data.discountAmount,
             gstRate: data.gstRate,
             gstAmount: data.gstAmount,
             totalAmount: data.totalAmount,
+            platformCommissionRate: data.platformCommissionRate,
+            platformCommissionAmount: data.platformCommissionAmount,
+            hostNetEarnings: data.hostNetEarnings,
             status: "held",
             heldAt: now,
             holdExpiresAt,
@@ -1004,9 +1143,16 @@ async function acquireRoomHold({
         endAt: data.endAt,
         guests: data.guests,
         subtotal: data.subtotal,
+        baseSubtotal: data.baseSubtotal,
+        discountPercent: data.discountPercent,
+        discountLabel: data.discountLabel,
+        discountAmount: data.discountAmount,
         gstRate: data.gstRate,
         gstAmount: data.gstAmount,
         totalAmount: data.totalAmount,
+        platformCommissionRate: data.platformCommissionRate,
+        platformCommissionAmount: data.platformCommissionAmount,
+        hostNetEarnings: data.hostNetEarnings,
         status: "held",
         paymentStatus: "unpaid",
         heldAt: now,
@@ -1108,6 +1254,7 @@ async function finalizePaidBooking(booking) {
 
     if (availability.available) {
       const confirmedAt = currentBooking.confirmedAt || new Date();
+      const creds = ensureBookingCheckInCredentials(currentBooking);
       const confirmedBooking = await Booking.findOneAndUpdate(
         {
           _id: currentBooking._id,
@@ -1116,7 +1263,12 @@ async function finalizePaidBooking(booking) {
           refundPendingAt: { $exists: false },
         },
         {
-          $set: { status: "confirmed", confirmedAt },
+          $set: {
+            status: "confirmed",
+            confirmedAt,
+            checkInSecret: creds.checkInSecret,
+            checkInPinHash: creds.checkInPinHash,
+          },
           $unset: { refundPendingAt: 1, holdExpiresAt: 1 },
         },
         { returnDocument: "after" },
@@ -1249,19 +1401,17 @@ module.exports.updateBookingStatus = async (req, res) => {
     const now = new Date();
     const targetStart = resolveBookingStartAt(booking);
     const targetEnd = resolveBookingEndAt(booking);
-    const overlappingConfirmed = await Booking.find({
-      _id: { $ne: booking._id },
-      listing: booking.listing._id,
-      $and: [
-        buildActiveInventoryFilter(now),
-        buildIntervalOverlapFilter(targetStart, targetEnd),
-      ],
-    })
-      .select("checkIn checkOut startAt endAt")
-      .lean();
+    await expireStaleExtensionHolds(booking.listing._id, now);
+    const inventory = await getListingActiveInventory({
+      listingId: booking.listing._id,
+      startAt: targetStart,
+      endAt: targetEnd,
+      now,
+      excludeBookingId: booking._id,
+    });
 
     const peakConfirmed = getPeakConcurrentBookings(
-      overlappingConfirmed,
+      inventory.intervals,
       targetStart,
       targetEnd,
     );
@@ -1269,7 +1419,7 @@ module.exports.updateBookingStatus = async (req, res) => {
     if (peakConfirmed >= totalRooms) {
       req.flash(
         "error",
-        "Cannot confirm: all rooms are already confirmed for these dates.",
+        "Cannot confirm: all rooms are already confirmed or blocked for these dates.",
       );
       return res.redirect(redirectTarget);
     }
@@ -1278,6 +1428,9 @@ module.exports.updateBookingStatus = async (req, res) => {
   booking.status = status;
   if (status === "confirmed") {
     booking.confirmedAt = new Date();
+    const creds = ensureBookingCheckInCredentials(booking);
+    booking.checkInSecret = creds.checkInSecret;
+    booking.checkInPinHash = creds.checkInPinHash;
   }
   await booking.save();
   await mailerService.sendBookingStatusUpdateEmail(booking._id, {
@@ -1376,11 +1529,18 @@ async function validateBookingCreationInput({
   }
 
   const guestCount = Number(guests);
-  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > 50) {
+  const maxGuestsAllowed = Math.max(
+    1,
+    Math.min(50, Math.floor(Number(listing.maxGuests) || 4)),
+  );
+  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > maxGuestsAllowed) {
     return {
       ok: false,
       statusCode: 400,
-      message: "Select between 1 and 50 guests.",
+      message:
+        guestCount > maxGuestsAllowed
+          ? `This property accommodates up to ${maxGuestsAllowed} guest${maxGuestsAllowed === 1 ? "" : "s"}.`
+          : `Select between 1 and ${maxGuestsAllowed} guests.`,
       redirectUrl: `/listings/${listingId}#booking`,
     };
   }
@@ -1442,6 +1602,10 @@ async function validateBookingCreationInput({
     endAt: interval.endAt,
   });
   const totalAmount = quote.totalAmount;
+  const commission = computeBookingCommissionSnapshot({
+    subtotal: quote.subtotal,
+    totalAmount,
+  });
   const data = {
     guestName: normalizedGuestDetails[0].name,
     guestNames: normalizedGuestDetails.map(({ name }) => name),
@@ -1454,9 +1618,16 @@ async function validateBookingCreationInput({
     endAt: interval.endAt,
     guests: guestCount,
     subtotal: quote.subtotal,
+    baseSubtotal: quote.baseSubtotal,
+    discountPercent: quote.discountPercent,
+    discountLabel: quote.discountLabel,
+    discountAmount: quote.discountAmount,
     gstRate: quote.gstRate,
     gstAmount: quote.gstAmount,
     totalAmount,
+    platformCommissionRate: commission.commissionRate,
+    platformCommissionAmount: commission.commissionAmount,
+    hostNetEarnings: commission.netEarnings,
   };
   if (!skipAvailabilityCheck) {
     const availability = await checkBookingAvailability({
@@ -1794,9 +1965,16 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
         endAt: data.endAt,
         guests: data.guests,
         subtotal: data.subtotal,
+        baseSubtotal: data.baseSubtotal,
+        discountPercent: data.discountPercent,
+        discountLabel: data.discountLabel,
+        discountAmount: data.discountAmount,
         gstRate: data.gstRate,
         gstAmount: data.gstAmount,
         totalAmount: data.totalAmount,
+        platformCommissionRate: data.platformCommissionRate,
+        platformCommissionAmount: data.platformCommissionAmount,
+        hostNetEarnings: data.hostNetEarnings,
         status: "pending",
         paymentStatus: "paid",
         razorpayOrderId: orderId,
@@ -1920,9 +2098,16 @@ module.exports.createBooking = async (req, res) => {
     endAt: data.endAt,
     guests: data.guests,
     subtotal: data.subtotal,
+    baseSubtotal: data.baseSubtotal,
+    discountPercent: data.discountPercent,
+    discountLabel: data.discountLabel,
+    discountAmount: data.discountAmount,
     gstRate: data.gstRate,
     gstAmount: data.gstAmount,
     totalAmount: data.totalAmount,
+    platformCommissionRate: data.platformCommissionRate,
+    platformCommissionAmount: data.platformCommissionAmount,
+    hostNetEarnings: data.hostNetEarnings,
     status: "awaiting_payment",
     paymentStatus: "unpaid",
   });
@@ -1998,6 +2183,9 @@ module.exports.renderBookingDetails = async (req, res) => {
     canCancelBooking,
     canExtendBooking,
     activeExtensionHold,
+    checkInAccess: isBookingGuest
+      ? resolveBookingCheckInAccess(booking, { now })
+      : null,
     cancellationPreview:
       canCancelBooking && booking.paymentStatus === "paid"
         ? computeGuestCancellationDetails(booking)
@@ -2608,9 +2796,16 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
           endAt: check.data.endAt,
           guests: check.data.guests,
           subtotal: check.data.subtotal,
+          baseSubtotal: check.data.baseSubtotal,
+          discountPercent: check.data.discountPercent,
+          discountLabel: check.data.discountLabel,
+          discountAmount: check.data.discountAmount,
           gstRate: check.data.gstRate,
           gstAmount: check.data.gstAmount,
           totalAmount: check.data.totalAmount,
+          platformCommissionRate: check.data.platformCommissionRate,
+          platformCommissionAmount: check.data.platformCommissionAmount,
+          hostNetEarnings: check.data.hostNetEarnings,
           status: "pending",
           paymentStatus: "paid",
           razorpayOrderId: orderId || undefined,
@@ -3001,7 +3196,7 @@ async function evaluateExtensionUnderLock({
     activeHoldFilter._id = { $ne: excludeExtensionHoldId };
   }
 
-  const [otherBookings, otherHolds] = await Promise.all([
+  const [otherBookings, otherHolds, otherBlocks] = await Promise.all([
     Booking.find({
       _id: { $ne: booking._id },
       listing: listing._id,
@@ -3015,6 +3210,14 @@ async function evaluateExtensionUnderLock({
     BookingExtensionHold.find(activeHoldFilter)
       .select("oldEndAt newEndAt")
       .lean(),
+    HostBlock.find({
+      listingId: listing._id,
+      status: "ACTIVE",
+      startAt: { $lt: newEndAt },
+      endAt: { $gt: oldEndAt },
+    })
+      .select("startAt endAt roomsBlocked")
+      .lean(),
   ]);
 
   const rawIntervals = [
@@ -3026,6 +3229,7 @@ async function evaluateExtensionUnderLock({
       startAt: h.oldEndAt,
       endAt: h.newEndAt,
     })),
+    ...expandHostBlockIntervals(otherBlocks),
   ].filter((item) => item.startAt && item.endAt && item.endAt > item.startAt);
 
   const bufferMs = getListingTurnoverBufferMs(listing);
@@ -3543,7 +3747,7 @@ async function finalizeExtensionHoldPayment({
       ]);
 
       // Re-check capacity across [oldEndAt, newEndAt) excluding current booking and this hold.
-      const [otherBookings, otherHolds] = await Promise.all([
+      const [otherBookings, otherHolds, otherBlocks] = await Promise.all([
         Booking.find({
           _id: { $ne: booking._id },
           listing: listing._id,
@@ -3564,6 +3768,14 @@ async function finalizeExtensionHoldPayment({
         })
           .select("oldEndAt newEndAt")
           .lean(),
+        HostBlock.find({
+          listingId: listing._id,
+          status: "ACTIVE",
+          startAt: { $lt: currentHold.newEndAt },
+          endAt: { $gt: currentHold.oldEndAt },
+        })
+          .select("startAt endAt roomsBlocked")
+          .lean(),
       ]);
 
       const rawIntervals = [
@@ -3575,6 +3787,7 @@ async function finalizeExtensionHoldPayment({
           startAt: h.oldEndAt,
           endAt: h.newEndAt,
         })),
+        ...expandHostBlockIntervals(otherBlocks),
       ].filter((item) => item.startAt && item.endAt && item.endAt > item.startAt);
 
       const bufferMs = getListingTurnoverBufferMs(listing);
@@ -3607,6 +3820,11 @@ async function finalizeExtensionHoldPayment({
         const nextTotalAmount = Number(booking.totalAmount || 0) + Number(currentHold.amount);
         const nextSubtotal = existingSubtotal + Number(currentHold.subtotal);
         const nextGstAmount = existingGstAmount + Number(currentHold.gstAmount);
+        const nextCommission = computeBookingCommissionSnapshot({
+          subtotal: nextSubtotal,
+          totalAmount: nextTotalAmount,
+          commissionRate: booking.platformCommissionRate,
+        });
 
         const extensionRecord = {
           holdId: currentHold._id,
@@ -3659,6 +3877,9 @@ async function finalizeExtensionHoldPayment({
                 totalAmount: nextTotalAmount,
                 subtotal: nextSubtotal,
                 gstAmount: nextGstAmount,
+                platformCommissionRate: nextCommission.commissionRate,
+                platformCommissionAmount: nextCommission.commissionAmount,
+                hostNetEarnings: nextCommission.netEarnings,
                 roomChangeNotice: Boolean(
                   booking.roomChangeNotice || currentHold.roomReassignmentRequired,
                 ),
@@ -3921,7 +4142,7 @@ module.exports.getListingIdsUnavailableForInterval = async function (
     return new Set();
   }
   await expireStaleExtensionHolds(null, now);
-  const [bookings, holds, listings] = await Promise.all([
+  const [bookings, holds, blocks, listings] = await Promise.all([
     Booking.find({
       listing: { $in: listingIds },
       $and: [
@@ -3940,6 +4161,14 @@ module.exports.getListingIdsUnavailableForInterval = async function (
     })
       .select("listingId oldEndAt newEndAt")
       .lean(),
+    HostBlock.find({
+      listingId: { $in: listingIds },
+      status: "ACTIVE",
+      startAt: { $lt: endAt },
+      endAt: { $gt: startAt },
+    })
+      .select("listingId startAt endAt roomsBlocked")
+      .lean(),
     Listing.find({ _id: { $in: listingIds } })
       .select("_id totalRooms")
       .lean(),
@@ -3956,6 +4185,11 @@ module.exports.getListingIdsUnavailableForInterval = async function (
     if (!intervalsByListing.has(key)) intervalsByListing.set(key, []);
     intervalsByListing.get(key).push({ startAt: h.oldEndAt, endAt: h.newEndAt });
   }
+  for (const blk of blocks) {
+    const key = String(blk.listingId);
+    if (!intervalsByListing.has(key)) intervalsByListing.set(key, []);
+    intervalsByListing.get(key).push(...expandHostBlockIntervals([blk]));
+  }
 
   const unavailableIds = new Set();
   for (const l of listings) {
@@ -3966,6 +4200,375 @@ module.exports.getListingIdsUnavailableForInterval = async function (
     }
   }
   return unavailableIds;
+};
+
+module.exports.verifyBookingCheckInPin = async (req, res) => {
+  const { id } = req.params;
+  const wantsJson =
+    String(req.headers.accept || "").includes("application/json") || req.xhr;
+  if (!mongoose.isValidObjectId(id)) {
+    if (wantsJson) {
+      return res.status(400).json({ ok: false, message: "Invalid booking link." });
+    }
+    req.flash("error", "Invalid booking link.");
+    return res.redirect("/host/bookings");
+  }
+
+  const booking = await Booking.findById(id).populate("listing");
+  if (!booking || !booking.listing) {
+    if (wantsJson) {
+      return res.status(404).json({ ok: false, message: "Booking not found." });
+    }
+    req.flash("error", "Booking not found.");
+    return res.redirect("/host/bookings");
+  }
+
+  const hostId = booking.listing.owner?._id || booking.listing.owner;
+  if (!hostId || !hostId.equals(req.user._id)) {
+    if (wantsJson) {
+      return res.status(403).json({ ok: false, message: "Only the host can verify guest check-in PIN." });
+    }
+    req.flash("error", "Only the host can verify guest check-in PIN.");
+    return res.redirect("/bookings");
+  }
+
+  const submittedPin = String(req.body?.pin || "").trim();
+  const result = await verifyBookingCheckInPinAttempt(booking, submittedPin, {
+    now: new Date(),
+  });
+
+  if (wantsJson) {
+    return res.status(result.statusCode || (result.ok ? 200 : 400)).json(result);
+  }
+
+  req.flash(result.ok ? "success" : "error", result.message);
+  return res.redirect(`/bookings/${booking._id}`);
+};
+
+module.exports.renderHostListingCalendar = async (req, res) => {
+  const { id } = req.params;
+  const wantsJson =
+    req.query?.format === "json" ||
+    String(req.headers.accept || "").includes("application/json");
+  if (!mongoose.isValidObjectId(id)) {
+    if (wantsJson) return res.status(400).json({ ok: false, message: "Invalid listing link." });
+    req.flash("error", "Invalid listing link.");
+    return res.redirect("/profile/listings");
+  }
+
+  const listing = await Listing.findById(id).lean();
+  if (!listing) {
+    if (wantsJson) return res.status(404).json({ ok: false, message: "Listing not found." });
+    req.flash("error", "Listing not found.");
+    return res.redirect("/profile/listings");
+  }
+
+  const ownerId = listing.owner?._id || listing.owner;
+  if (!ownerId || !ownerId.equals(req.user._id)) {
+    if (wantsJson) return res.status(403).json({ ok: false, message: "Permission denied." });
+    req.flash("error", "You can only manage your own listing calendar.");
+    return res.redirect("/profile/listings");
+  }
+
+  const now = new Date();
+  await Promise.all([
+    expireStaleListingHolds(listing._id, now),
+    expireStaleExtensionHolds(listing._id, now),
+  ]);
+
+  const [availability, blocks, bookings] = await Promise.all([
+    getListingAvailability(listing._id, listing.totalRooms),
+    HostBlock.find({ listingId: listing._id, status: "ACTIVE" })
+      .sort({ startAt: 1 })
+      .lean(),
+    Booking.find({
+      listing: listing._id,
+      status: { $in: ["confirmed", "pending", "requested", "held"] },
+    })
+      .populate("guest", "username email")
+      .sort({ startAt: 1, checkIn: 1 })
+      .lean(),
+  ]);
+
+  if (wantsJson) {
+    return res.json({
+      ok: true,
+      listing,
+      availability,
+      blocks,
+      bookings,
+    });
+  }
+
+  return res.render("users/host-calendar.ejs", {
+    listing,
+    availability,
+    blocks,
+    bookings,
+    blockReasons: HOST_BLOCK_REASONS,
+  });
+};
+
+module.exports.createHostBlock = async (req, res) => {
+  const { id } = req.params;
+  const wantsJson =
+    req.query?.format === "json" ||
+    String(req.headers.accept || "").includes("application/json") ||
+    req.xhr;
+  const respondError = (statusCode, message) => {
+    if (wantsJson) return res.status(statusCode).json({ ok: false, message });
+    req.flash("error", message);
+    return res.redirect(`/host/listings/${id}/calendar`);
+  };
+
+  if (!mongoose.isValidObjectId(id)) {
+    return respondError(400, "Invalid listing link.");
+  }
+
+  const {
+    checkIn,
+    checkOut,
+    startAt,
+    endAt,
+    startTime,
+    endTime,
+    reason,
+    scope,
+    roomsBlocked,
+    notes,
+  } = req.body || {};
+
+  const normalizedReason = HOST_BLOCK_REASONS.includes(reason)
+    ? reason
+    : "Offline Booking";
+  const normalizedScope = ["full_day", "date_range", "hourly", "custom"].includes(
+    scope,
+  )
+    ? scope
+    : startTime || endTime
+      ? "hourly"
+      : "date_range";
+
+  const interval = resolveStayInterval({
+    checkIn,
+    checkOut: checkOut || checkIn,
+    startAt,
+    endAt,
+    startTime: startTime || (normalizedScope === "full_day" ? "00:00" : undefined),
+    endTime: endTime || (normalizedScope === "full_day" ? "23:59" : undefined),
+  });
+
+  if (
+    !interval.startAt ||
+    !interval.endAt ||
+    interval.endAt <= interval.startAt
+  ) {
+    return respondError(
+      400,
+      "Choose a valid start and end date/time with end after start.",
+    );
+  }
+
+  const { listing, lockToken } = await acquireListingBookingLock(id);
+  try {
+    if (!listing) {
+      return respondError(404, "Listing not found.");
+    }
+    const ownerId = listing.owner?._id || listing.owner;
+    if (!ownerId || !ownerId.equals(req.user._id)) {
+      return respondError(403, "Only the listing host can block calendar dates.");
+    }
+
+    const totalRooms = getListingCapacity(listing);
+    const requestedRooms = Math.max(1, Math.floor(Number(roomsBlocked) || 1));
+    if (requestedRooms > totalRooms) {
+      return respondError(
+        400,
+        `Cannot block ${requestedRooms} rooms; property has ${totalRooms} room${totalRooms === 1 ? "" : "s"}.`,
+      );
+    }
+
+    const now = new Date();
+    await Promise.all([
+      expireStaleListingHolds(listing._id, now),
+      expireStaleExtensionHolds(listing._id, now),
+    ]);
+
+    const inventory = await getListingActiveInventory({
+      listingId: listing._id,
+      startAt: interval.startAt,
+      endAt: interval.endAt,
+      now,
+    });
+
+    const peakOccupied = getPeakConcurrentBookings(
+      inventory.intervals,
+      interval.startAt,
+      interval.endAt,
+    );
+
+    if (peakOccupied + requestedRooms > totalRooms) {
+      const freeRooms = Math.max(0, totalRooms - peakOccupied);
+      return respondError(
+        409,
+        freeRooms > 0
+          ? `Only ${freeRooms} room${freeRooms === 1 ? "" : "s"} available to block during that window due to existing bookings or active holds.`
+          : "Cannot block this interval because confirmed bookings, active payment holds, or existing blocks already occupy all rooms.",
+      );
+    }
+
+    const createdBlock = await HostBlock.create({
+      listingId: listing._id,
+      hostId: req.user._id,
+      startAt: interval.startAt,
+      endAt: interval.endAt,
+      scope: normalizedScope,
+      reason: normalizedReason,
+      roomsBlocked: requestedRooms,
+      notes: String(notes || "").trim().slice(0, 300),
+      status: "ACTIVE",
+    });
+
+    if (wantsJson) {
+      return res.status(201).json({
+        ok: true,
+        block: createdBlock,
+      });
+    }
+
+    req.flash(
+      "success",
+      `Blocked ${requestedRooms} room${requestedRooms === 1 ? "" : "s"} (${normalizedReason}).`,
+    );
+    return res.redirect(`/host/listings/${listing._id}/calendar`);
+  } finally {
+    await releaseListingBookingLock(id, lockToken);
+  }
+};
+
+module.exports.releaseHostBlock = async (req, res) => {
+  const { id, blockId } = req.params;
+  const wantsJson =
+    req.query?.format === "json" ||
+    String(req.headers.accept || "").includes("application/json") ||
+    req.xhr;
+  const respondError = (statusCode, message) => {
+    if (wantsJson) return res.status(statusCode).json({ ok: false, message });
+    req.flash("error", message);
+    return res.redirect(`/host/listings/${id}/calendar`);
+  };
+
+  if (!mongoose.isValidObjectId(id) || !mongoose.isValidObjectId(blockId)) {
+    return respondError(400, "Invalid calendar block link.");
+  }
+
+  const listing = await Listing.findById(id).select("owner");
+  if (!listing) {
+    return respondError(404, "Listing not found.");
+  }
+  const ownerId = listing.owner?._id || listing.owner;
+  if (!ownerId || !ownerId.equals(req.user._id)) {
+    return respondError(403, "Permission denied.");
+  }
+
+  const released = await HostBlock.findOneAndUpdate(
+    { _id: blockId, listingId: listing._id, status: "ACTIVE" },
+    { $set: { status: "RELEASED", releasedAt: new Date() } },
+    { returnDocument: "after" },
+  );
+
+  if (!released) {
+    return respondError(404, "Active calendar block not found.");
+  }
+
+  if (wantsJson) {
+    return res.json({ ok: true, block: released });
+  }
+  req.flash("success", "Calendar block released.");
+  return res.redirect(`/host/listings/${listing._id}/calendar`);
+};
+
+module.exports.updateListingCheckInGuide = async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    req.flash("error", "Invalid listing link.");
+    return res.redirect("/profile/listings");
+  }
+  const listing = await Listing.findById(id);
+  if (!listing) {
+    req.flash("error", "Listing not found.");
+    return res.redirect("/profile/listings");
+  }
+  const ownerId = listing.owner?._id || listing.owner;
+  if (!ownerId || !ownerId.equals(req.user._id)) {
+    req.flash("error", "Permission denied.");
+    return res.redirect("/profile/listings");
+  }
+
+  const rawGuide = req.body?.checkInGuide || req.body || {};
+  listing.checkInGuide = {
+    arrivalInstructions: String(rawGuide.arrivalInstructions || "").trim().slice(0, 1000),
+    directions: String(rawGuide.directions || "").trim().slice(0, 1000),
+    wifiName: String(rawGuide.wifiName || "").trim().slice(0, 120),
+    wifiPassword: String(rawGuide.wifiPassword || "").trim().slice(0, 120),
+    parkingInfo: String(rawGuide.parkingInfo || "").trim().slice(0, 400),
+    gateCode: String(rawGuide.gateCode || "").trim().slice(0, 60),
+    doorCode: String(rawGuide.doorCode || "").trim().slice(0, 60),
+  };
+  await listing.save();
+
+  if (String(req.headers.accept || "").includes("application/json")) {
+    return res.json({ ok: true, checkInGuide: listing.checkInGuide });
+  }
+  req.flash("success", "Check-in guide saved.");
+  return res.redirect(`/host/listings/${listing._id}/calendar`);
+};
+
+module.exports.updateListingCapacityAndDiscounts = async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    req.flash("error", "Invalid listing link.");
+    return res.redirect("/profile/listings");
+  }
+  const listing = await Listing.findById(id);
+  if (!listing) {
+    req.flash("error", "Listing not found.");
+    return res.redirect("/profile/listings");
+  }
+  const ownerId = listing.owner?._id || listing.owner;
+  if (!ownerId || !ownerId.equals(req.user._id)) {
+    req.flash("error", "Permission denied.");
+    return res.redirect("/profile/listings");
+  }
+
+  const clampPct = (val) => {
+    const n = Number(val);
+    if (!Number.isFinite(n) || n < 0) return 0;
+    return Math.min(80, Math.round(n));
+  };
+  const maxGuests = Math.max(
+    1,
+    Math.min(50, Math.floor(Number(req.body?.maxGuests) || listing.maxGuests || 4)),
+  );
+  const rawDiscounts = req.body?.discounts || {};
+  listing.maxGuests = maxGuests;
+  listing.discounts = {
+    longStay3Percent: clampPct(rawDiscounts.longStay3Percent),
+    weeklyPercent: clampPct(rawDiscounts.weeklyPercent),
+    monthlyPercent: clampPct(rawDiscounts.monthlyPercent),
+    weekdayPercent: clampPct(rawDiscounts.weekdayPercent),
+  };
+  await listing.save();
+
+  if (String(req.headers.accept || "").includes("application/json")) {
+    return res.json({
+      ok: true,
+      maxGuests: listing.maxGuests,
+      discounts: listing.discounts,
+    });
+  }
+  req.flash("success", "Capacity and discount rules updated.");
+  return res.redirect(`/host/listings/${listing._id}/calendar`);
 };
 
 module.exports.evaluateExtensionUnderLock = evaluateExtensionUnderLock;

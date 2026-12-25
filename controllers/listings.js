@@ -404,13 +404,35 @@ module.exports.showListing = async (req, res) => {
     { path: "reviews", populate: { path: "author" } },
     { path: "owner" },
   ]);
-  const [availability, userBookedRanges, userListingBooking] = await Promise.all([
-    getListingAvailability(listing._id, listing.totalRooms),
-    req.user ? getUserUpcomingBookedRanges(req.user._id) : Promise.resolve([]),
-    req.user
-      ? getUserActiveBookingForListing(listing._id, req.user._id)
-      : Promise.resolve(null),
-  ]);
+  const now = new Date();
+  const [availability, userBookedRanges, userListingBooking, eligibleReviewBooking] =
+    await Promise.all([
+      getListingAvailability(listing._id, listing.totalRooms),
+      req.user ? getUserUpcomingBookedRanges(req.user._id) : Promise.resolve([]),
+      req.user
+        ? getUserActiveBookingForListing(listing._id, req.user._id)
+        : Promise.resolve(null),
+      req.user
+        ? Booking.findOne({
+            listing: listing._id,
+            guest: req.user._id,
+            status: "confirmed",
+            paymentStatus: "paid",
+            $or: [{ reviewId: { $exists: false } }, { reviewId: null }],
+            $and: [
+              {
+                $or: [
+                  { endAt: { $lte: now } },
+                  { endAt: { $exists: false }, checkOut: { $lte: now } },
+                ],
+              },
+            ],
+          })
+            .sort({ endAt: -1, checkOut: -1 })
+            .select("_id checkIn checkOut startAt endAt")
+            .lean()
+        : Promise.resolve(null),
+    ]);
 
   const initialSearchInterval = resolveSearchIntervalFromQuery(req.query);
   const listingAllInQuote = initialSearchInterval.hasInterval
@@ -426,10 +448,13 @@ module.exports.showListing = async (req, res) => {
     reviews: listing.reviews,
     bookedRanges: availability.soldOutRanges,
     availabilityRanges: availability.availabilityRanges,
+    blockedRanges: availability.blockedRanges || [],
     totalRooms: availability.totalRooms,
     userBookedRanges,
     userListingBooking,
     canCancelUserListingBooking: canGuestCancelBooking(userListingBooking),
+    canLeaveVerifiedReview: Boolean(eligibleReviewBooking),
+    eligibleReviewBooking,
     initialSearchInterval,
     listingAllInQuote,
   });
@@ -453,22 +478,67 @@ function parseSubmittedCoordinates(bodyListing) {
   return [Number(lng.toFixed(6)), Number(lat.toFixed(6))];
 }
 
+function sanitizeDiscountPct(val) {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(80, Math.round(n));
+}
+
 function buildSanitizedListingFields(bodyListing, { totalRooms, location, country }) {
   const {
     longitude: _lng,
     latitude: _lat,
     coordsPinned: _pinned,
     gstRate: rawGstRate,
+    maxGuests: rawMaxGuests,
+    discounts: rawDiscounts,
+    checkInGuide: rawGuide,
     ...rest
   } = bodyListing || {};
   const normalizedGstRate =
     rawGstRate === 0 || rawGstRate === "0" ? 0 : null;
+  const maxGuests = Math.max(
+    1,
+    Math.min(50, Math.floor(Number(rawMaxGuests) || 4)),
+  );
+  const discounts = {
+    longStay3Percent: sanitizeDiscountPct(rawDiscounts?.longStay3Percent),
+    weeklyPercent: sanitizeDiscountPct(rawDiscounts?.weeklyPercent),
+    monthlyPercent: sanitizeDiscountPct(rawDiscounts?.monthlyPercent),
+    weekdayPercent: sanitizeDiscountPct(rawDiscounts?.weekdayPercent),
+  };
+  const checkInGuide = {
+    arrivalInstructions: String(rawGuide?.arrivalInstructions || "")
+      .trim()
+      .slice(0, 1000),
+    directions: String(rawGuide?.directions || "")
+      .trim()
+      .slice(0, 1000),
+    wifiName: String(rawGuide?.wifiName || "")
+      .trim()
+      .slice(0, 120),
+    wifiPassword: String(rawGuide?.wifiPassword || "")
+      .trim()
+      .slice(0, 120),
+    parkingInfo: String(rawGuide?.parkingInfo || "")
+      .trim()
+      .slice(0, 400),
+    gateCode: String(rawGuide?.gateCode || "")
+      .trim()
+      .slice(0, 60),
+    doorCode: String(rawGuide?.doorCode || "")
+      .trim()
+      .slice(0, 60),
+  };
   return {
     ...rest,
     ...(location !== undefined ? { location } : {}),
     ...(country !== undefined ? { country } : {}),
     gstRate: normalizedGstRate,
     totalRooms,
+    maxGuests,
+    discounts,
+    checkInGuide,
     hostEmail: String(bodyListing?.hostEmail || "")
       .trim()
       .toLowerCase(),
@@ -822,17 +892,38 @@ module.exports.index = async (req, res) => {
     ...new Set(rawCountries.map((item) => (item || "").trim()).filter(Boolean)),
   ].sort((a, b) => a.localeCompare(b));
 
+  const rawGuests = Number(req.query.guests);
+  const guests =
+    Number.isInteger(rawGuests) && rawGuests > 0 ? Math.min(50, rawGuests) : 0;
+
   const searchInterval = resolveSearchIntervalFromQuery(req.query);
   let filteredListings = allListings;
-  if (searchInterval.hasInterval && allListings.length > 0) {
+  if (guests > 0) {
+    filteredListings = filteredListings.filter(
+      (listing) => Math.max(1, Number(listing.maxGuests) || 4) >= guests,
+    );
+  }
+
+  let soldOutListingIds = [];
+  if (searchInterval.hasInterval && filteredListings.length > 0) {
     const unavailableIds = await getListingIdsUnavailableForInterval(
-      allListings.map((l) => l._id),
+      filteredListings.map((l) => l._id),
       searchInterval.startAt,
       searchInterval.endAt,
     );
-    filteredListings = allListings.filter(
+    filteredListings = filteredListings.filter(
       (listing) => !unavailableIds.has(String(listing._id)),
     );
+  } else if (filteredListings.length > 0) {
+    const todayUtc = getTodayUtc();
+    const defaultStartAt = new Date(todayUtc.getTime() + 14 * 60 * 60 * 1000);
+    const defaultEndAt = new Date(todayUtc.getTime() + 35 * 60 * 60 * 1000);
+    const soldOutSet = await getListingIdsUnavailableForInterval(
+      filteredListings.map((l) => l._id),
+      defaultStartAt,
+      defaultEndAt,
+    );
+    soldOutListingIds = [...soldOutSet];
   }
 
   const listingQuotes = {};
@@ -860,7 +951,14 @@ module.exports.index = async (req, res) => {
     );
   }
 
-  if (q && !category && !country && !searchInterval.hasInterval && filteredListings.length === 0) {
+  if (
+    q &&
+    !category &&
+    !country &&
+    !searchInterval.hasInterval &&
+    !guests &&
+    filteredListings.length === 0
+  ) {
     req.flash(
       "error",
       "No listings found for this location. Try a different search.",
@@ -874,7 +972,9 @@ module.exports.index = async (req, res) => {
     country,
     countries,
     sort,
+    guests,
     searchInterval,
     listingQuotes,
+    soldOutListingIds,
   });
 };

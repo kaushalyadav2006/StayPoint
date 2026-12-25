@@ -21,6 +21,7 @@
   <%
     const filteredListing = typeof selectedListing !== 'undefined' ? selectedListing : null;
     const activeStatusFilter = typeof statusFilter !== 'undefined' ? statusFilter : null;
+    const analytics = typeof hostAnalytics !== 'undefined' && hostAnalytics ? hostAnalytics : null;
     const redirectBackTo = filteredListing
       ? `/host/bookings?listing=${filteredListing._id}${activeStatusFilter ? '&status=' + activeStatusFilter : ''}`
       : activeStatusFilter ? `/host/bookings?status=${activeStatusFilter}` : '/host/bookings';
@@ -28,6 +29,91 @@
     const confirmedCount = bookings.filter((b) => b.status === 'confirmed').length;
     const closedCount = bookings.filter((b) => b.status === 'declined' || b.status === 'cancelled').length;
   %>
+
+  <% if (analytics) { %>
+    <section class="host-analytics-panel" aria-labelledby="hostAnalyticsHeading">
+      <div class="host-analytics-head">
+        <div>
+          <span class="section-kicker"><%= analytics.monthLabel %></span>
+          <h2 id="hostAnalyticsHeading">Revenue, occupancy &amp; payouts</h2>
+        </div>
+        <div class="host-analytics-head-actions">
+          <% if (filteredListing) { %>
+            <a href="/host/listings/<%= filteredListing._id %>/calendar" class="wishlist-explore-link">
+              <i class="fa-regular fa-calendar-xmark" aria-hidden="true"></i>
+              <span>Manage Calendar</span>
+            </a>
+          <% } %>
+          <span class="host-analytics-summary-pill">
+            <%= analytics.confirmedBookings %> confirmed of <%= analytics.totalBookings %> bookings
+          </span>
+        </div>
+      </div>
+
+      <div class="host-kpi-grid">
+        <article class="host-kpi-card">
+          <small>Monthly Revenue</small>
+          <strong>&#8377; <%= analytics.monthlyRevenue.toLocaleString("en-IN") %></strong>
+          <span>Gross all-time: &#8377; <%= analytics.grossRevenue.toLocaleString("en-IN") %></span>
+        </article>
+        <article class="host-kpi-card">
+          <small>Net Earnings</small>
+          <strong>&#8377; <%= analytics.netEarnings.toLocaleString("en-IN") %></strong>
+          <span>Commission deducted: &#8377; <%= analytics.commissionTotal.toLocaleString("en-IN") %></span>
+        </article>
+        <article class="host-kpi-card">
+          <small>Occupancy (<%= analytics.monthLabel %>)</small>
+          <strong><%= analytics.occupancyPercent %>%</strong>
+          <span><%= analytics.bookedRoomHoursThisMonth %> / <%= analytics.totalCapacityRoomHoursThisMonth %> room-hrs</span>
+        </article>
+        <article class="host-kpi-card">
+          <small>Pending Payouts</small>
+          <strong>&#8377; <%= analytics.pendingPayouts.toLocaleString("en-IN") %></strong>
+          <span>Settled: &#8377; <%= analytics.settledPayouts.toLocaleString("en-IN") %></span>
+        </article>
+      </div>
+
+      <% if ((analytics.upcomingCheckIns && analytics.upcomingCheckIns.length) || (analytics.upcomingCheckOuts && analytics.upcomingCheckOuts.length)) { %>
+        <div class="host-upcoming-grid">
+          <div class="host-upcoming-box">
+            <h3>Upcoming check-ins</h3>
+            <% if (analytics.upcomingCheckIns.length) { %>
+              <ul class="host-upcoming-list">
+                <% analytics.upcomingCheckIns.forEach((item) => { %>
+                  <li>
+                    <a href="/bookings/<%= item.bookingId %>">
+                      <strong><%= item.guestName %></strong>
+                      <span><%= item.listingTitle %> &middot; <%= new Date(item.startAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) %> UTC</span>
+                    </a>
+                  </li>
+                <% }) %>
+              </ul>
+            <% } else { %>
+              <p class="host-upcoming-empty">No upcoming check-ins scheduled.</p>
+            <% } %>
+          </div>
+
+          <div class="host-upcoming-box">
+            <h3>Upcoming check-outs</h3>
+            <% if (analytics.upcomingCheckOuts.length) { %>
+              <ul class="host-upcoming-list">
+                <% analytics.upcomingCheckOuts.forEach((item) => { %>
+                  <li>
+                    <a href="/bookings/<%= item.bookingId %>">
+                      <strong><%= item.guestName %></strong>
+                      <span><%= item.listingTitle %> &middot; <%= new Date(item.endAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) %> UTC</span>
+                    </a>
+                  </li>
+                <% }) %>
+              </ul>
+            <% } else { %>
+              <p class="host-upcoming-empty">No upcoming check-outs scheduled.</p>
+            <% } %>
+          </div>
+        </div>
+      <% } %>
+    </section>
+  <% } %>
 
   <% if (filteredListing || activeStatusFilter) { %>
     <div class="host-filter-banner">

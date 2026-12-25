@@ -281,6 +281,29 @@
             </div>
 
             <div class="new-field">
+              <label for="maxGuests">
+                Maximum guests allowed
+                <span class="required-star" aria-hidden="true">*</span>
+              </label>
+              <div class="input-with-prefix">
+                <i class="fa-solid fa-users" aria-hidden="true"></i>
+                <input
+                  id="maxGuests"
+                  type="number"
+                  min="1"
+                  max="50"
+                  step="1"
+                  name="listing[maxGuests]"
+                  class="form-control"
+                  required
+                  value="<%= listing.maxGuests || 4 %>"
+                  placeholder="4"
+                />
+              </div>
+              <div class="invalid-feedback">Enter between 1 and 50 guests.</div>
+            </div>
+
+            <div class="new-field">
               <label for="gstRate">
                 GST rule
                 <span class="optional-label">Indian tariff slab</span>
@@ -391,6 +414,66 @@
               </div>
               <div class="invalid-feedback">Please enter a valid 10-digit contact number.</div>
             </div>
+          </div>
+        </div>
+
+        <div class="new-form-section" id="step-discounts-guide">
+          <div class="new-form-section-title">
+            <span>06</span>
+            <div>
+              <strong>Discounts &amp; Automated Check-in Guide</strong>
+              <small>Manage promotional stay discounts and guest check-in instructions.</small>
+            </div>
+          </div>
+
+          <div class="new-form-grid new-form-grid-details">
+            <div class="new-field">
+              <label for="longStay3Percent">3+ nights discount (%)</label>
+              <input id="longStay3Percent" type="number" min="0" max="80" step="1" name="listing[discounts][longStay3Percent]" class="form-control" value="<%= listing.discounts?.longStay3Percent || 0 %>" />
+            </div>
+            <div class="new-field">
+              <label for="weeklyPercent">Weekly 7+ nights discount (%)</label>
+              <input id="weeklyPercent" type="number" min="0" max="80" step="1" name="listing[discounts][weeklyPercent]" class="form-control" value="<%= listing.discounts?.weeklyPercent || 0 %>" />
+            </div>
+            <div class="new-field">
+              <label for="monthlyPercent">Monthly 28+ nights discount (%)</label>
+              <input id="monthlyPercent" type="number" min="0" max="80" step="1" name="listing[discounts][monthlyPercent]" class="form-control" value="<%= listing.discounts?.monthlyPercent || 0 %>" />
+            </div>
+            <div class="new-field">
+              <label for="weekdayPercent">Weekday (Mon–Thu) discount (%)</label>
+              <input id="weekdayPercent" type="number" min="0" max="80" step="1" name="listing[discounts][weekdayPercent]" class="form-control" value="<%= listing.discounts?.weekdayPercent || 0 %>" />
+            </div>
+          </div>
+
+          <div class="new-form-grid">
+            <div class="new-field">
+              <label for="wifiName">Wi-Fi network name</label>
+              <input id="wifiName" type="text" name="listing[checkInGuide][wifiName]" class="form-control" value="<%= listing.checkInGuide?.wifiName || '' %>" maxlength="120" />
+            </div>
+            <div class="new-field">
+              <label for="wifiPassword">Wi-Fi password</label>
+              <input id="wifiPassword" type="text" name="listing[checkInGuide][wifiPassword]" class="form-control" value="<%= listing.checkInGuide?.wifiPassword || '' %>" maxlength="120" />
+            </div>
+            <div class="new-field">
+              <label for="gateCode">Gate / entry code</label>
+              <input id="gateCode" type="text" name="listing[checkInGuide][gateCode]" class="form-control" value="<%= listing.checkInGuide?.gateCode || '' %>" maxlength="60" />
+            </div>
+            <div class="new-field">
+              <label for="doorCode">Smart lock / door code</label>
+              <input id="doorCode" type="text" name="listing[checkInGuide][doorCode]" class="form-control" value="<%= listing.checkInGuide?.doorCode || '' %>" maxlength="60" />
+            </div>
+          </div>
+          <div class="new-field">
+            <label for="parkingInfo">Parking details</label>
+            <input id="parkingInfo" type="text" name="listing[checkInGuide][parkingInfo]" class="form-control" value="<%= listing.checkInGuide?.parkingInfo || '' %>" maxlength="400" />
+          </div>
+          <div class="new-field">
+            <label for="arrivalInstructions">Arrival instructions</label>
+            <textarea id="arrivalInstructions" name="listing[checkInGuide][arrivalInstructions]" rows="2" class="form-control" maxlength="1000"><%= listing.checkInGuide?.arrivalInstructions || '' %></textarea>
+          </div>
+          <div class="new-field">
+            <label for="directions">Directions / landmark</label>
+            <textarea id="directions" name="listing[checkInGuide][directions]" rows="2" class="form-control" maxlength="1000"><%= listing.checkInGuide?.directions || '' %></textarea>
           </div>
         </div>
 

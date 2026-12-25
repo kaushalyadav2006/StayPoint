@@ -1,0 +1,257 @@
+<% layout("/layouts/boilerplate") %>
+<%
+  const totalRoomsCount = Math.max(1, Number(listing.totalRooms) || 1);
+  const activeBlocks = Array.isArray(blocks) ? blocks : [];
+  const activeBookings = Array.isArray(bookings) ? bookings : [];
+  const availabilitySegments = Array.isArray(availability?.availabilityRanges)
+    ? availability.availabilityRanges
+    : [];
+  const todayIso = new Date().toISOString().split("T")[0];
+%>
+
+<main class="bookings-page host-calendar-page">
+  <header class="bookings-hero host-bookings-hero">
+    <div class="bookings-hero-main">
+      <div class="bookings-hero-icon" aria-hidden="true">
+        <i class="fa-regular fa-calendar-days"></i>
+      </div>
+      <div class="bookings-hero-copy">
+        <span class="section-kicker">Host calendar &amp; access rules</span>
+        <h1><%= listing.title %></h1>
+        <p>
+          <%= listing.location %>, <%= listing.country %> &middot;
+          <%= totalRoomsCount %> <%= totalRoomsCount === 1 ? "room" : "rooms" %> &middot;
+          Up to <%= listing.maxGuests || 4 %> guests
+        </p>
+      </div>
+    </div>
+    <div class="host-calendar-top-links">
+      <a href="/host/bookings?listing=<%= listing._id %>" class="wishlist-explore-link">
+        <span>Listing bookings</span>
+        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+      </a>
+      <a href="/listings/<%= listing.slug || listing._id %>" class="wishlist-explore-link">
+        <span>View public stay</span>
+        <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+      </a>
+    </div>
+  </header>
+
+  <div class="host-calendar-grid">
+    <section class="host-calendar-card" aria-labelledby="visualCalHeading">
+      <div class="host-calendar-card-head">
+        <div>
+          <span class="section-kicker">Live availability timeline</span>
+          <h2 id="visualCalHeading">Room occupancy &amp; blocked slots</h2>
+        </div>
+        <div class="show-cal-legend" aria-label="Calendar legend">
+          <span class="cal-leg-item"><i class="cal-dot is-available" aria-hidden="true"></i> Available</span>
+          <span class="cal-leg-item"><i class="cal-dot is-booked" aria-hidden="true"></i> Booked</span>
+          <span class="cal-leg-item"><i class="cal-dot is-blocked" aria-hidden="true"></i> Blocked</span>
+          <span class="cal-leg-item"><i class="cal-dot is-held" aria-hidden="true"></i> Held</span>
+        </div>
+      </div>
+
+      <div
+        id="hostVisualCalendar"
+        class="show-visual-calendar"
+        data-availability-ranges='<%- JSON.stringify(availabilitySegments).replace(/'/g, "&#39;") %>'
+        data-total-rooms="<%= totalRoomsCount %>"
+      ></div>
+
+      <div class="host-calendar-table-wrap">
+        <table class="host-calendar-table">
+          <caption>Active host blocks (<%= activeBlocks.length %>)</caption>
+          <thead>
+            <tr>
+              <th scope="col">Reason</th>
+              <th scope="col">Window (UTC)</th>
+              <th scope="col">Rooms</th>
+              <th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% if (!activeBlocks.length) { %>
+              <tr>
+                <td colspan="4" class="host-table-empty">No dates or hourly slots blocked right now.</td>
+              </tr>
+            <% } else { %>
+              <% activeBlocks.forEach((blk) => { %>
+                <tr>
+                  <td>
+                    <strong><%= blk.reason %></strong>
+                    <% if (blk.notes) { %><br><small><%= blk.notes %></small><% } %>
+                  </td>
+                  <td>
+                    <%= new Date(blk.startAt).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) %>
+                    &rarr;
+                    <%= new Date(blk.endAt).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) %> UTC
+                  </td>
+                  <td><%= blk.roomsBlocked || 1 %> / <%= totalRoomsCount %></td>
+                  <td>
+                    <form method="POST" action="/host/listings/<%= listing._id %>/blocks/<%= blk._id %>/release">
+                      <button type="submit" class="decline-booking-btn">Unblock</button>
+                    </form>
+                  </td>
+                </tr>
+              <% }) %>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+
+      <% if (activeBookings.length) { %>
+        <div class="host-calendar-table-wrap">
+          <table class="host-calendar-table">
+            <caption>Active &amp; upcoming bookings (<%= activeBookings.length %>)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Guest</th>
+                <th scope="col">Stay window (UTC)</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% activeBookings.slice(0, 12).forEach((b) => { %>
+                <tr>
+                  <td><a href="/bookings/<%= b._id %>"><%= b.guestName || b.guest?.username || "Guest" %></a></td>
+                  <td>
+                    <%= new Date(b.startAt || b.checkIn).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) %>
+                    &rarr;
+                    <%= new Date(b.endAt || b.checkOut).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) %>
+                  </td>
+                  <td><span class="booking-status booking-status-<%= b.status %>"><%= b.status %></span></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% } %>
+    </section>
+
+    <aside class="host-calendar-sidebar">
+      <section class="host-calendar-card" aria-labelledby="blockSlotHeading">
+        <span class="section-kicker">Prevent double bookings</span>
+        <h2 id="blockSlotHeading">Block dates or hourly slots</h2>
+        <form method="POST" action="/host/listings/<%= listing._id %>/blocks" class="host-cal-form">
+          <div class="new-field">
+            <label for="blockReason">Reason</label>
+            <select id="blockReason" name="reason" class="form-select" required>
+              <% (blockReasons || ["Offline Booking", "Maintenance", "Personal Use"]).forEach((r) => { %>
+                <option value="<%= r %>"><%= r %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="new-field">
+            <label for="blockScope">Block type</label>
+            <select id="blockScope" name="scope" class="form-select">
+              <option value="date_range">Date range</option>
+              <option value="full_day">Full day</option>
+              <option value="hourly">Hourly slot</option>
+            </select>
+          </div>
+          <div class="host-cal-row-2">
+            <div class="new-field">
+              <label for="blockCheckIn">Start date</label>
+              <input id="blockCheckIn" type="date" name="checkIn" class="form-control" min="<%= todayIso %>" required />
+            </div>
+            <div class="new-field">
+              <label for="blockCheckOut">End date</label>
+              <input id="blockCheckOut" type="date" name="checkOut" class="form-control" min="<%= todayIso %>" required />
+            </div>
+          </div>
+          <div class="host-cal-row-2">
+            <div class="new-field">
+              <label for="blockStartTime">Start time (UTC)</label>
+              <input id="blockStartTime" type="time" name="startTime" class="form-control" value="14:00" />
+            </div>
+            <div class="new-field">
+              <label for="blockEndTime">End time (UTC)</label>
+              <input id="blockEndTime" type="time" name="endTime" class="form-control" value="11:00" />
+            </div>
+          </div>
+          <div class="host-cal-row-2">
+            <div class="new-field">
+              <label for="blockRooms">Rooms to block (1–<%= totalRoomsCount %>)</label>
+              <input id="blockRooms" type="number" name="roomsBlocked" class="form-control" min="1" max="<%= totalRoomsCount %>" value="1" required />
+            </div>
+            <div class="new-field">
+              <label for="blockNotes">Notes (optional)</label>
+              <input id="blockNotes" type="text" name="notes" class="form-control" maxlength="300" placeholder="Walk-in guest / plumber" />
+            </div>
+          </div>
+          <button type="submit" class="new-listing-submit w-100">Block selected interval</button>
+        </form>
+      </section>
+
+      <section class="host-calendar-card" aria-labelledby="capDiscountHeading">
+        <span class="section-kicker">Pricing &amp; capacity</span>
+        <h2 id="capDiscountHeading">Guest cap &amp; stay discounts</h2>
+        <form method="POST" action="/host/listings/<%= listing._id %>/settings" class="host-cal-form">
+          <div class="new-field">
+            <label for="hostMaxGuests">Maximum guests</label>
+            <input id="hostMaxGuests" type="number" name="maxGuests" class="form-control" min="1" max="50" value="<%= listing.maxGuests || 4 %>" required />
+          </div>
+          <div class="host-cal-row-2">
+            <div class="new-field">
+              <label for="hostDisc3">3+ nights (%)</label>
+              <input id="hostDisc3" type="number" name="discounts[longStay3Percent]" class="form-control" min="0" max="80" value="<%= listing.discounts?.longStay3Percent || 0 %>" />
+            </div>
+            <div class="new-field">
+              <label for="hostDiscWeek">Weekly (%)</label>
+              <input id="hostDiscWeek" type="number" name="discounts[weeklyPercent]" class="form-control" min="0" max="80" value="<%= listing.discounts?.weeklyPercent || 0 %>" />
+            </div>
+            <div class="new-field">
+              <label for="hostDiscMonth">Monthly (%)</label>
+              <input id="hostDiscMonth" type="number" name="discounts[monthlyPercent]" class="form-control" min="0" max="80" value="<%= listing.discounts?.monthlyPercent || 0 %>" />
+            </div>
+            <div class="new-field">
+              <label for="hostDiscWeekday">Weekday (%)</label>
+              <input id="hostDiscWeekday" type="number" name="discounts[weekdayPercent]" class="form-control" min="0" max="80" value="<%= listing.discounts?.weekdayPercent || 0 %>" />
+            </div>
+          </div>
+          <button type="submit" class="confirm-booking-btn w-100">Save capacity &amp; discounts</button>
+        </form>
+      </section>
+
+      <section class="host-calendar-card" aria-labelledby="guideEditorHeading">
+        <span class="section-kicker">Guest arrival pass</span>
+        <h2 id="guideEditorHeading">Automated check-in guide</h2>
+        <form method="POST" action="/host/listings/<%= listing._id %>/guide" class="host-cal-form">
+          <div class="host-cal-row-2">
+            <div class="new-field">
+              <label for="guideWifiName">Wi-Fi name</label>
+              <input id="guideWifiName" type="text" name="checkInGuide[wifiName]" class="form-control" value="<%= listing.checkInGuide?.wifiName || '' %>" />
+            </div>
+            <div class="new-field">
+              <label for="guideWifiPass">Wi-Fi password</label>
+              <input id="guideWifiPass" type="text" name="checkInGuide[wifiPassword]" class="form-control" value="<%= listing.checkInGuide?.wifiPassword || '' %>" />
+            </div>
+            <div class="new-field">
+              <label for="guideGateCode">Gate code</label>
+              <input id="guideGateCode" type="text" name="checkInGuide[gateCode]" class="form-control" value="<%= listing.checkInGuide?.gateCode || '' %>" />
+            </div>
+            <div class="new-field">
+              <label for="guideDoorCode">Door / keypad code</label>
+              <input id="guideDoorCode" type="text" name="checkInGuide[doorCode]" class="form-control" value="<%= listing.checkInGuide?.doorCode || '' %>" />
+            </div>
+          </div>
+          <div class="new-field">
+            <label for="guideParking">Parking info</label>
+            <input id="guideParking" type="text" name="checkInGuide[parkingInfo]" class="form-control" value="<%= listing.checkInGuide?.parkingInfo || '' %>" />
+          </div>
+          <div class="new-field">
+            <label for="guideArrival">Arrival instructions</label>
+            <textarea id="guideArrival" name="checkInGuide[arrivalInstructions]" rows="2" class="form-control"><%= listing.checkInGuide?.arrivalInstructions || '' %></textarea>
+          </div>
+          <div class="new-field">
+            <label for="guideDirections">Directions</label>
+            <textarea id="guideDirections" name="checkInGuide[directions]" rows="2" class="form-control"><%= listing.checkInGuide?.directions || '' %></textarea>
+          </div>
+          <button type="submit" class="confirm-booking-btn w-100">Save check-in guide</button>
+        </form>
+      </section>
+    </aside>
+  </div>
+</main>
+<script src="/js/visualCalendar.js"></script>

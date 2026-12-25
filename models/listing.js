@@ -42,6 +42,27 @@ const listingSchema = new Schema({
     default: 1,
     min: 1,
   },
+  maxGuests: {
+    type: Number,
+    default: 4,
+    min: 1,
+    max: 50,
+  },
+  discounts: {
+    longStay3Percent: { type: Number, default: 0, min: 0, max: 80 },
+    weeklyPercent: { type: Number, default: 0, min: 0, max: 80 },
+    monthlyPercent: { type: Number, default: 0, min: 0, max: 80 },
+    weekdayPercent: { type: Number, default: 0, min: 0, max: 80 },
+  },
+  checkInGuide: {
+    arrivalInstructions: { type: String, trim: true, maxlength: 1000, default: "" },
+    directions: { type: String, trim: true, maxlength: 1000, default: "" },
+    wifiName: { type: String, trim: true, maxlength: 120, default: "" },
+    wifiPassword: { type: String, trim: true, maxlength: 120, default: "" },
+    parkingInfo: { type: String, trim: true, maxlength: 400, default: "" },
+    gateCode: { type: String, trim: true, maxlength: 120, default: "" },
+    doorCode: { type: String, trim: true, maxlength: 120, default: "" },
+  },
   turnoverBufferMinutes: {
     type: Number,
     default: 0,

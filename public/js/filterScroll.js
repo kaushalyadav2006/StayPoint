@@ -53,13 +53,13 @@ if (filters && leftBtn && rightBtn) {
 // Filter, country, and sort changes update the results area smoothly without requiring a full page reload.
 let latestFilterRequest = 0;
 
-const syncClearFilter = (category, searchQuery = "", country = "") => {
+const syncClearFilter = (category, searchQuery = "", country = "", guests = "") => {
   const toolbar = document.querySelector(".filters-toolbar");
   const filtersScrollWrap = toolbar?.querySelector(".filters-scroll-wrap");
   if (!toolbar || !filtersScrollWrap) return;
 
   const existingClearButton = toolbar.querySelector("#clearFilter");
-  if (!category && !searchQuery && !country) {
+  if (!category && !searchQuery && !country && !guests) {
     existingClearButton?.remove();
     updateScrollButtons();
     return;
@@ -83,6 +83,7 @@ const getCurrentParams = () => {
     category: params.get("category") || "",
     country: countrySelect?.value || params.get("country") || "",
     sort: sortSelect?.value || params.get("sort") || "featured",
+    guests: params.get("guests") || "",
     checkIn: params.get("checkIn") || "",
     checkOut: params.get("checkOut") || "",
     startTime: params.get("startTime") || "",
@@ -97,6 +98,7 @@ const buildQueryString = ({
   category,
   country,
   sort,
+  guests,
   checkIn,
   checkOut,
   startTime,
@@ -109,6 +111,7 @@ const buildQueryString = ({
   if (category) params.set("category", category);
   if (country) params.set("country", country);
   if (sort && sort !== "featured") params.set("sort", sort);
+  if (guests && Number(guests) > 0) params.set("guests", String(guests));
   if (startAt) params.set("startAt", startAt);
   if (endAt) params.set("endAt", endAt);
   if (checkIn) params.set("checkIn", checkIn);
@@ -158,7 +161,7 @@ const updateListings = async (nextState) => {
       window.syncFeaturedMenuState?.(sortSelect.value);
     }
 
-    syncClearFilter(nextState.category, nextState.q, nextState.country);
+    syncClearFilter(nextState.category, nextState.q, nextState.country, nextState.guests);
     history.pushState({}, "", `/listings${query}`);
 
     document.querySelectorAll(".filter").forEach((item) => {

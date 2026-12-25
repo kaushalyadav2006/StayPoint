@@ -24,10 +24,17 @@ const defaultCheckOutMin = checkOutInput?.min;
 
 const estimateBox = document.getElementById("bookingEstimate");
 const estimateNights = document.getElementById("bookingEstimateNights");
+const estimateDiscountRow = document.getElementById("bookingEstimateDiscountRow");
+const estimateDiscountLabel = document.getElementById("bookingEstimateDiscountLabel");
+const estimateDiscount = document.getElementById("bookingEstimateDiscount");
 const estimateSubtotal = document.getElementById("bookingEstimateSubtotal");
 const estimateGstLabel = document.getElementById("bookingEstimateGstLabel");
 const estimateGst = document.getElementById("bookingEstimateGst");
 const estimateTotal = document.getElementById("bookingEstimateTotal");
+const maxGuestsLimit = Math.max(
+  1,
+  Math.min(50, Number(bookingForm?.dataset.maxGuests || guestCountInput?.max || 50)),
+);
 const conflictAlert = document.getElementById("bookingConflictAlert");
 const checkInFeedback = document.getElementById("checkInDateFeedback");
 const checkOutFeedback = document.getElementById("checkOutDateFeedback");
@@ -156,10 +163,16 @@ function formatRangeNotice(range, source) {
     return `You already have an active booking during ${rangeText}. Please pick non-overlapping dates.`;
   }
   if (Number(range.totalRooms || 1) > 1) {
-    return `Sold out: all ${range.totalRooms} rooms for this stay are booked from ${rangeText}. Please select different dates.`;
+    return `Sold out: all ${range.totalRooms} rooms for this stay are unavailable from ${rangeText}. Please select different dates.`;
   }
   const statusText =
-    range.status === "confirmed" ? "confirmed booking" : "pending request";
+    range.status === "blocked"
+      ? "host block"
+      : range.status === "held"
+        ? "active payment hold"
+        : range.status === "confirmed"
+          ? "confirmed booking"
+          : "pending request";
   return `Unavailable dates: this stay already has a ${statusText} from ${rangeText}. Please select different dates.`;
 }
 
@@ -253,7 +266,7 @@ function updateGuestCompletionStates() {
 function renderGuestFields() {
   if (!guestDemographicsFields || !guestCountInput) return;
   const guestCount = Number(guestCountInput.value);
-  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > 50) return;
+  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > maxGuestsLimit) return;
 
   const existingCards = Array.from(
     guestDemographicsFields.querySelectorAll(".show-guest-accordion-card"),
@@ -442,8 +455,8 @@ function validateGuestNames() {
   if (!guestCountInput) return true;
   const guestCount = Number(guestCountInput.value);
   guestCountInput.setCustomValidity("");
-  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > 50) {
-    guestCountInput.setCustomValidity("Select between 1 and 50 guests.");
+  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > maxGuestsLimit) {
+    guestCountInput.setCustomValidity(`Select between 1 and ${maxGuestsLimit} guests.`);
     return false;
   }
 
@@ -599,6 +612,14 @@ function computeCheckoutQuote() {
   if (!Number.isFinite(nightlyPrice) || nightlyPrice <= 0) return null;
   const listingGstOverride =
     estimateBox.dataset.gstRate === "0" ? { gstRate: 0 } : undefined;
+  let listingDiscounts = null;
+  if (estimateBox.dataset.discounts) {
+    try {
+      listingDiscounts = JSON.parse(estimateBox.dataset.discounts);
+    } catch {
+      listingDiscounts = null;
+    }
+  }
 
   const startAtMs = buildUtcTimestampMs(
     checkInInput.value,
@@ -616,7 +637,11 @@ function computeCheckoutQuote() {
 
   if (window.StayPointPricing && typeof window.StayPointPricing.priceQuote === "function") {
     return window.StayPointPricing.priceQuote({
-      listing: listingGstOverride,
+      listing: {
+        ...(listingGstOverride || {}),
+        ...(listingDiscounts ? { discounts: listingDiscounts } : {}),
+      },
+      discounts: listingDiscounts || undefined,
       nightlyRate: nightlyPrice,
       startAt: new Date(startAtMs),
       endAt: new Date(endAtMs),
@@ -655,6 +680,7 @@ function computeCheckoutQuote() {
 function updateBookingEstimate() {
   if (!checkInInput || !checkOutInput) return;
   const areDatesValid = validateBookingDates();
+  window.StayPointCalendar?.refresh?.();
   if (!estimateBox) return;
 
   const quote = areDatesValid ? computeCheckoutQuote() : null;
@@ -665,6 +691,19 @@ function updateBookingEstimate() {
 
   if (estimateNights) {
     estimateNights.textContent = `${quote.durationLabel} · ₹${quote.nightlyRate.toLocaleString("en-IN")}/night rate`;
+  }
+  if (estimateDiscountRow) {
+    if (quote.discountAmount > 0) {
+      if (estimateDiscountLabel) {
+        estimateDiscountLabel.textContent = quote.discountLabel || `Discount (${quote.discountPercent}%)`;
+      }
+      if (estimateDiscount) {
+        estimateDiscount.textContent = `- ₹ ${quote.discountAmount.toLocaleString("en-IN")}`;
+      }
+      estimateDiscountRow.hidden = false;
+    } else {
+      estimateDiscountRow.hidden = true;
+    }
   }
   if (estimateSubtotal)
     estimateSubtotal.textContent = `₹ ${quote.subtotal.toLocaleString("en-IN")}`;
@@ -773,6 +812,16 @@ function populateBookingReview() {
   setBookingReviewValue("reviewCheckIn", checkInLabel);
   setBookingReviewValue("reviewCheckOut", checkOutLabel);
   setBookingReviewValue("reviewNights", durationLabel);
+  const reviewDiscRow = document.getElementById("reviewDiscountRow");
+  if (reviewDiscRow) {
+    if (quote.discountAmount > 0) {
+      setBookingReviewValue("reviewDiscountLabel", quote.discountLabel || `Discount (${quote.discountPercent}%)`);
+      setBookingReviewValue("reviewDiscount", `- ${formatInr(quote.discountAmount)}`);
+      reviewDiscRow.hidden = false;
+    } else {
+      reviewDiscRow.hidden = true;
+    }
+  }
   setBookingReviewValue("reviewSubtotal", formatInr(subtotal));
   setBookingReviewValue("reviewGstLabel", gstLabel || "GST");
   setBookingReviewValue("reviewGst", formatInr(gst));
@@ -817,6 +866,42 @@ if (checkInInput && checkOutInput) {
   startTimeInput?.addEventListener("input", updateBookingEstimate);
   endTimeInput?.addEventListener("change", updateBookingEstimate);
   endTimeInput?.addEventListener("input", updateBookingEstimate);
+
+  const presetButtons = document.querySelectorAll("[data-stay-preset]");
+  const addUtcDaysIso = (isoStr, days) => {
+    const ms = parseIsoUtcMs(isoStr);
+    if (Number.isNaN(ms)) return "";
+    return new Date(ms + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  };
+  const PRESET_DEFS = {
+    day_use_6: { days: 0, startTime: "11:00", endTime: "17:00" },
+    half_day_12: { days: 0, startTime: "09:00", endTime: "21:00" },
+    standard_night: { days: 1, startTime: "14:00", endTime: "11:00" },
+    one_half_days_36: { days: 1, startTime: "09:00", endTime: "21:00" },
+  };
+  presetButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cfg = PRESET_DEFS[btn.dataset.stayPreset];
+      if (!cfg) return;
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const baseStart =
+        checkInInput.value && checkInInput.value >= todayStr
+          ? checkInInput.value
+          : todayStr;
+      checkInInput.value = baseStart;
+      checkOutInput.min = baseStart;
+      checkOutInput.value = addUtcDaysIso(baseStart, cfg.days);
+      if (startTimeInput) startTimeInput.value = cfg.startTime;
+      if (endTimeInput) endTimeInput.value = cfg.endTime;
+      presetButtons.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-pressed", String(active));
+      });
+      updateBookingEstimate();
+    });
+  });
+
   updateBookingEstimate();
 }
 

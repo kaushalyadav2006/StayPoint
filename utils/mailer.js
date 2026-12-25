@@ -370,6 +370,10 @@ function buildBookingConfirmationEmailContent(booking) {
   const mapUrl = getListingMapUrl(listing);
   const {
     durationLabel,
+    baseSubtotal,
+    discountPercent,
+    discountLabel,
+    discountAmount,
     subtotal,
     gstAmount,
     gstLabel,
@@ -419,6 +423,12 @@ function buildBookingConfirmationEmailContent(booking) {
     ),
     "",
     `Payment Breakdown:`,
+    ...(discountAmount > 0
+      ? [
+          `- Base stay tariff: Rs. ${baseSubtotal.toLocaleString("en-IN")}`,
+          `- ${discountLabel || `Discount (${discountPercent}%)`}: -Rs. ${discountAmount.toLocaleString("en-IN")}`,
+        ]
+      : []),
     `- Stay charges: Rs. ${subtotal.toLocaleString("en-IN")}`,
     `- ${gstLabel}: Rs. ${gstAmount.toLocaleString("en-IN")}`,
     `- Total Paid: Rs. ${totalAmount.toLocaleString("en-IN")}`,
@@ -453,6 +463,18 @@ function buildBookingConfirmationEmailContent(booking) {
     ],
     guestRows: guestDetails,
     summaryRows: [
+      ...(discountAmount > 0
+        ? [
+            {
+              label: `Base stay (${durationLabel})`,
+              value: `₹ ${baseSubtotal.toLocaleString("en-IN")}`,
+            },
+            {
+              label: discountLabel || `Discount (${discountPercent}%)`,
+              value: `-₹ ${discountAmount.toLocaleString("en-IN")}`,
+            },
+          ]
+        : []),
       {
         label: `Stay charges (${durationLabel})`,
         value: `₹ ${subtotal.toLocaleString("en-IN")}`,

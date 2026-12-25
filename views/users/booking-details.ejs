@@ -197,6 +197,16 @@
             </span>
           </div>
           <div class="booking-price-summary">
+            <% if (quote.discountAmount > 0) { %>
+              <div>
+                <span>Base stay (<%= durationLabel %>)</span>
+                <strong>&#8377; <%= Number(quote.baseSubtotal).toLocaleString("en-IN") %></strong>
+              </div>
+              <div class="booking-discount-line">
+                <span><%= quote.discountLabel || `Long-stay discount (${quote.discountPercent}%)` %></span>
+                <strong>- &#8377; <%= Number(quote.discountAmount).toLocaleString("en-IN") %></strong>
+              </div>
+            <% } %>
             <% if (listingNightly > 0) { %>
               <div>
                 <span>&#8377; <%= listingNightly.toLocaleString("en-IN") %>/night &middot; <%= durationLabel %></span>
@@ -258,6 +268,16 @@
             </span>
           </div>
           <div class="booking-price-summary">
+            <% if (quote.discountAmount > 0) { %>
+              <div>
+                <span>Base stay (<%= durationLabel %>)</span>
+                <strong>&#8377; <%= Number(quote.baseSubtotal).toLocaleString("en-IN") %></strong>
+              </div>
+              <div class="booking-discount-line">
+                <span><%= quote.discountLabel || `Long-stay discount (${quote.discountPercent}%)` %></span>
+                <strong>- &#8377; <%= Number(quote.discountAmount).toLocaleString("en-IN") %></strong>
+              </div>
+            <% } %>
             <div>
               <span>Stay subtotal (<%= durationLabel %>)</span>
               <strong>&#8377; <%= subtotal.toLocaleString("en-IN") %></strong>
@@ -398,7 +418,108 @@
         const showReceiptBtn = paymentStatus === "paid" || paymentStatus === "refunded";
         const showExtendSection = typeof canExtendBooking !== "undefined" && canExtendBooking;
         const currentExtensionHold = typeof activeExtensionHold !== "undefined" ? activeExtensionHold : null;
+        const guestCheckInAccess = typeof checkInAccess !== "undefined" ? checkInAccess : null;
       %>
+      <% if (!isListingHost && guestCheckInAccess) { %>
+        <section class="booking-checkin-card is-<%= guestCheckInAccess.state %>" aria-labelledby="bookingCheckInHeading">
+          <div class="booking-extension-head">
+            <div>
+              <span class="section-kicker">Arrival pass</span>
+              <h3 id="bookingCheckInHeading">Automated Check-in Guide &amp; PIN</h3>
+            </div>
+            <span class="booking-checkin-state-pill is-<%= guestCheckInAccess.state %>">
+              <%= guestCheckInAccess.unlocked ? "Unlocked" : guestCheckInAccess.state === "locked" ? "Locked" : guestCheckInAccess.state === "expired" ? "Expired" : "Pending" %>
+            </span>
+          </div>
+
+          <% if (guestCheckInAccess.unlocked) { %>
+            <div class="booking-checkin-credentials">
+              <div class="booking-checkin-pin-box">
+                <small>Your 4-digit check-in PIN</small>
+                <strong class="booking-checkin-pin-code"><%= guestCheckInAccess.pin %></strong>
+                <% if (guestCheckInAccess.checkedInAt) { %>
+                  <span class="booking-checkin-verified-tag">
+                    <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Verified at property
+                  </span>
+                <% } else { %>
+                  <span class="booking-checkin-expiry-note">Valid until check-out</span>
+                <% } %>
+              </div>
+              <% if (guestCheckInAccess.qrSvg) { %>
+                <div class="booking-checkin-qr-wrap">
+                  <%- guestCheckInAccess.qrSvg %>
+                  <small>Scan at check-in</small>
+                </div>
+              <% } %>
+            </div>
+
+            <% const guideInfo = guestCheckInAccess.guide || {}; %>
+            <dl class="booking-detail-meta-list booking-checkin-guide-list">
+              <% if (guideInfo.arrivalInstructions) { %>
+                <div><dt>Arrival guide</dt><dd><%= guideInfo.arrivalInstructions %></dd></div>
+              <% } %>
+              <% if (guideInfo.directions) { %>
+                <div><dt>Directions</dt><dd><%= guideInfo.directions %></dd></div>
+              <% } %>
+              <% if (guideInfo.wifiName || guideInfo.wifiPassword) { %>
+                <div>
+                  <dt>Wi-Fi access</dt>
+                  <dd><%= guideInfo.wifiName || "Guest Wi-Fi" %><% if (guideInfo.wifiPassword) { %> &middot; Password: <code><%= guideInfo.wifiPassword %></code><% } %></dd>
+                </div>
+              <% } %>
+              <% if (guideInfo.parkingInfo) { %>
+                <div><dt>Parking</dt><dd><%= guideInfo.parkingInfo %></dd></div>
+              <% } %>
+              <% if (guideInfo.gateCode) { %>
+                <div><dt>Gate code</dt><dd><code><%= guideInfo.gateCode %></code></dd></div>
+              <% } %>
+              <% if (guideInfo.doorCode) { %>
+                <div><dt>Door code</dt><dd><code><%= guideInfo.doorCode %></code></dd></div>
+              <% } %>
+            </dl>
+          <% } else { %>
+            <p class="booking-checkin-locked-msg">
+              <i class="fa-solid <%= guestCheckInAccess.state === 'expired' ? 'fa-clock-rotate-left' : 'fa-lock' %>" aria-hidden="true"></i>
+              <span><%= guestCheckInAccess.message %></span>
+            </p>
+          <% } %>
+        </section>
+      <% } %>
+      <% if (isListingHost && status === "confirmed" && paymentStatus === "paid") { %>
+        <section class="booking-checkin-card booking-host-pin-box" aria-labelledby="hostPinVerifyHeading">
+          <div class="booking-extension-head">
+            <div>
+              <span class="section-kicker">Guest arrival</span>
+              <h3 id="hostPinVerifyHeading">Verify Guest Check-in PIN</h3>
+            </div>
+            <% if (booking.checkedInAt) { %>
+              <span class="booking-checkin-state-pill is-unlocked">Checked in</span>
+            <% } %>
+          </div>
+          <% if (booking.checkedInAt) { %>
+            <p class="booking-checkin-locked-msg">
+              <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+              <span>Guest PIN verified on <%= new Date(booking.checkedInAt).toLocaleString("en-IN") %>.</span>
+            </p>
+          <% } else { %>
+            <form method="POST" action="/bookings/<%= booking._id %>/checkin/verify-pin" class="booking-host-pin-form">
+              <label for="hostVerifyPinInput" class="visually-hidden">4-digit guest check-in PIN</label>
+              <input
+                id="hostVerifyPinInput"
+                type="text"
+                name="pin"
+                inputmode="numeric"
+                pattern="\d{4}"
+                maxlength="4"
+                required
+                placeholder="Enter 4-digit PIN"
+                autocomplete="one-time-code"
+              >
+              <button type="submit" class="confirm-booking-btn">Verify PIN</button>
+            </form>
+          <% } %>
+        </section>
+      <% } %>
       <% if (booking.roomChangeNotice) { %>
         <div class="booking-extension-notice" role="status">
           <i class="fa-solid fa-right-left" aria-hidden="true"></i>
