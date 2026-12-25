@@ -48,6 +48,11 @@ const listingSchema = new Schema({
     min: 1,
     max: 50,
   },
+  guestPricing: {
+    extraChildChargePerNight: { type: Number, default: 0, min: 0 },
+    extraInfantChargePerNight: { type: Number, default: 0, min: 0 },
+    idRequiredForCheckIn: { type: Boolean, default: true },
+  },
   discounts: {
     longStay3Percent: { type: Number, default: 0, min: 0, max: 80 },
     weeklyPercent: { type: Number, default: 0, min: 0, max: 80 },

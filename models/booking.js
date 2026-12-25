@@ -3,12 +3,19 @@ const Schema = mongoose.Schema;
 const guestDetailSchema = new Schema(
   {
     name: { type: String, required: true, trim: true, minlength: 2, maxlength: 80 },
-    age: { type: Number, required: true, min: 0, max: 120 },
+    category: {
+      type: String,
+      enum: ["adult", "child", "infant"],
+      default: "adult",
+    },
+    age: { type: Number, min: 0, max: 120, default: null },
     gender: {
       type: String,
-      required: true,
-      enum: ["male", "female", "prefer-not-to-say"],
+      enum: ["male", "female", "prefer-not-to-say", ""],
+      default: "",
     },
+    isPrimary: { type: Boolean, default: false },
+    nationality: { type: String, trim: true, maxlength: 60, default: "Indian" },
   },
   { _id: false },
 );
@@ -80,6 +87,72 @@ const bookingSchema = new Schema(
       required: true,
       min: 1,
     },
+    guestCounts: {
+      adults: { type: Number, min: 1, default: 1 },
+      children: { type: Number, min: 0, default: 0 },
+      infants: { type: Number, min: 0, default: 0 },
+    },
+    childChargeAmount: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    infantChargeAmount: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    checkInVerification: {
+      status: {
+        type: String,
+        enum: ["not_submitted", "pending_review", "verified", "rejected"],
+        default: "not_submitted",
+      },
+      submittedAt: { type: Date },
+      reviewedAt: { type: Date },
+      reviewedBy: { type: Schema.Types.ObjectId, ref: "User" },
+      rejectionReason: { type: String, trim: true, maxlength: 300, default: "" },
+      guestDocs: [
+        {
+          guestName: { type: String, required: true, trim: true, maxlength: 80 },
+          idType: {
+            type: String,
+            required: true,
+            enum: ["aadhaar", "passport", "driving_license", "voter_id"],
+          },
+          encryptedIdNumber: { type: String, required: true },
+          maskedIdNumber: { type: String, required: true },
+          nationality: { type: String, trim: true, maxlength: 60, default: "Indian" },
+          city: { type: String, trim: true, maxlength: 80, default: "" },
+          submittedAt: { type: Date, default: Date.now },
+        },
+      ],
+    },
+    leadGuestChange: {
+      requestedName: { type: String, trim: true, maxlength: 80 },
+      requestedEmail: { type: String, trim: true, lowercase: true },
+      requestedPhone: { type: String, trim: true },
+      reason: { type: String, trim: true, maxlength: 300 },
+      verifiedByGuest: { type: Boolean, default: false },
+      status: {
+        type: String,
+        enum: ["none", "pending_approval", "approved", "rejected"],
+        default: "none",
+      },
+      requestedAt: { type: Date },
+      reviewedAt: { type: Date },
+      reviewedBy: { type: Schema.Types.ObjectId, ref: "User" },
+      reviewNotes: { type: String, trim: true, maxlength: 300 },
+    },
+    guestAuditLog: [
+      {
+        action: { type: String, trim: true },
+        actorId: { type: Schema.Types.ObjectId, ref: "User" },
+        actorRole: { type: String, trim: true },
+        summary: { type: String, trim: true, maxlength: 300 },
+        at: { type: Date, default: Date.now },
+      },
+    ],
     baseSubtotal: {
       type: Number,
       min: 0,

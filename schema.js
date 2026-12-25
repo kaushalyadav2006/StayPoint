@@ -25,6 +25,11 @@ module.exports.listingSchema = Joi.object({
       .optional(),
     totalRooms: Joi.number().integer().min(1).max(500).empty("").default(1),
     maxGuests: Joi.number().integer().min(1).max(50).empty("").default(4),
+    guestPricing: Joi.object({
+      extraChildChargePerNight: Joi.number().min(0).max(50000).empty("").default(0),
+      extraInfantChargePerNight: Joi.number().min(0).max(50000).empty("").default(0),
+      idRequiredForCheckIn: Joi.any().optional(),
+    }).optional(),
     discounts: Joi.object({
       longStay3Percent: Joi.number().min(0).max(80).empty("").default(0),
       weeklyPercent: Joi.number().min(0).max(80).empty("").default(0),
@@ -110,18 +115,21 @@ module.exports.bookingSchema = Joi.object({
     guestAges: Joi.alternatives()
       .try(
         Joi.array()
-          .items(Joi.number().integer().min(0).max(120))
+          .items(Joi.number().integer().min(0).max(120).allow("", null))
           .min(1)
           .max(50),
-        Joi.number().integer().min(0).max(120),
+        Joi.number().integer().min(0).max(120).allow("", null),
       )
-      .required(),
+      .optional(),
     guestGenders: Joi.alternatives()
       .try(
-        Joi.array().items(Joi.string().valid(...GUEST_GENDERS)).min(1).max(50),
-        Joi.string().valid(...GUEST_GENDERS),
+        Joi.array().items(Joi.string().valid(...GUEST_GENDERS, "")).min(1).max(50),
+        Joi.string().valid(...GUEST_GENDERS, ""),
       )
-      .required(),
+      .optional(),
+    adults: Joi.number().integer().min(1).max(50).optional(),
+    children: Joi.number().integer().min(0).max(50).optional(),
+    infants: Joi.number().integer().min(0).max(50).optional(),
     guestEmail: Joi.string()
       .trim()
       .email({ tlds: { allow: true } })

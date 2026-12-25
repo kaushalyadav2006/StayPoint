@@ -188,6 +188,50 @@ router.post(
   wrapAsync(bookingController.verifyBookingCheckInPin),
 );
 
+router.post(
+  "/bookings/:id/guests",
+  isloggedIn,
+  wrapAsync(bookingController.upsertBookingGuest),
+);
+
+router.post(
+  "/bookings/:id/guests/:guestIndex/remove",
+  isloggedIn,
+  wrapAsync(bookingController.removeBookingGuest),
+);
+
+router.delete(
+  "/bookings/:id/guests/:guestIndex",
+  isloggedIn,
+  wrapAsync(bookingController.removeBookingGuest),
+);
+
+router.post(
+  "/bookings/:id/checkin/identity",
+  isloggedIn,
+  wrapAsync(bookingController.submitBookingCheckInIdentity),
+);
+
+router.post(
+  "/bookings/:id/checkin/identity/review",
+  isloggedIn,
+  isHost,
+  wrapAsync(bookingController.reviewBookingCheckInIdentity),
+);
+
+router.post(
+  "/bookings/:id/lead-guest/request",
+  isloggedIn,
+  wrapAsync(bookingController.requestLeadGuestChange),
+);
+
+router.post(
+  "/bookings/:id/lead-guest/decision",
+  isloggedIn,
+  isHost,
+  wrapAsync(bookingController.decideLeadGuestChange),
+);
+
 router.get(
   "/host/listings/:id/calendar",
   isloggedIn,

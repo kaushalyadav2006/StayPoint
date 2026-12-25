@@ -227,7 +227,19 @@
               <label for="hostExt12Pct">12h fallback (% nightly)</label>
               <input id="hostExt12Pct" type="number" name="extensionPricing[hours12Percent]" class="form-control" min="1" max="100" value="<%= listing.extensionPricing?.hours12Percent || 60 %>" />
             </div>
+            <div class="new-field">
+              <label for="hostChildCharge">Child surcharge / night (&#8377;)</label>
+              <input id="hostChildCharge" type="number" name="guestPricing[extraChildChargePerNight]" class="form-control" min="0" value="<%= listing.guestPricing?.extraChildChargePerNight || 0 %>" />
+            </div>
+            <div class="new-field">
+              <label for="hostInfantCharge">Infant surcharge / night (&#8377;)</label>
+              <input id="hostInfantCharge" type="number" name="guestPricing[extraInfantChargePerNight]" class="form-control" min="0" value="<%= listing.guestPricing?.extraInfantChargePerNight || 0 %>" />
+            </div>
           </div>
+          <label class="guest-transfer-ack">
+            <input type="checkbox" name="guestPricing[idRequiredForCheckIn]" value="true" <%= listing.guestPricing?.idRequiredForCheckIn !== false ? "checked" : "" %>>
+            <span>Require pre-check-in government ID verification</span>
+          </label>
           <button type="submit" class="confirm-booking-btn w-100">Save capacity, discounts &amp; extensions</button>
         </form>
       </section>

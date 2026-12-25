@@ -490,6 +490,12 @@ function sanitizeExtensionPct(val, fallback) {
   return Math.min(100, Math.round(n));
 }
 
+function sanitizeGuestNightlyFee(val) {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(50000, Math.round(n));
+}
+
 function buildSanitizedListingFields(bodyListing, { totalRooms, location, country }) {
   const {
     longitude: _lng,
@@ -499,6 +505,7 @@ function buildSanitizedListingFields(bodyListing, { totalRooms, location, countr
     maxGuests: rawMaxGuests,
     discounts: rawDiscounts,
     extensionPricing: rawExtPricing,
+    guestPricing: rawGuestPricing,
     checkInGuide: rawGuide,
     ...rest
   } = bodyListing || {};
@@ -551,6 +558,16 @@ function buildSanitizedListingFields(bodyListing, { totalRooms, location, countr
       .trim()
       .slice(0, 60),
   };
+  const guestPricing = {
+    extraChildChargePerNight: sanitizeGuestNightlyFee(rawGuestPricing?.extraChildChargePerNight),
+    extraInfantChargePerNight: sanitizeGuestNightlyFee(rawGuestPricing?.extraInfantChargePerNight),
+    idRequiredForCheckIn:
+      rawGuestPricing?.idRequiredForCheckIn === "false" ||
+      rawGuestPricing?.idRequiredForCheckIn === false ||
+      rawGuestPricing?.idRequiredForCheckIn === "off"
+        ? false
+        : true,
+  };
   return {
     ...rest,
     ...(location !== undefined ? { location } : {}),
@@ -560,6 +577,7 @@ function buildSanitizedListingFields(bodyListing, { totalRooms, location, countr
     maxGuests,
     discounts,
     extensionPricing,
+    guestPricing,
     checkInGuide,
     hostEmail: String(bodyListing?.hostEmail || "")
       .trim()

@@ -327,8 +327,41 @@
       durationHours,
     });
 
-    const rawBaseSubtotal =
+    const rawBaseRoomSubtotal =
       nightlyRate > 0 ? Math.max(1, Math.round(nightlyRate * billableUnits)) : 0;
+    const guestPricingCfg = input.guestPricing || input.listing?.guestPricing || {};
+    const childrenCount = Math.max(
+      0,
+      Math.floor(Number(input.children ?? input.guestCounts?.children ?? 0) || 0),
+    );
+    const infantsCount = Math.max(
+      0,
+      Math.floor(Number(input.infants ?? input.guestCounts?.infants ?? 0) || 0),
+    );
+    const perChildRate = Math.max(
+      0,
+      Math.round(Number(guestPricingCfg.extraChildChargePerNight) || 0),
+    );
+    const perInfantRate = Math.max(
+      0,
+      Math.round(Number(guestPricingCfg.extraInfantChargePerNight) || 0),
+    );
+    const childChargeAmount =
+      input.childChargeAmount !== undefined && input.childChargeAmount !== null
+        ? Math.max(0, Math.round(Number(input.childChargeAmount) || 0))
+        : perChildRate > 0 && childrenCount > 0
+          ? Math.round(perChildRate * childrenCount * billableUnits)
+          : 0;
+    const infantChargeAmount =
+      input.infantChargeAmount !== undefined && input.infantChargeAmount !== null
+        ? Math.max(0, Math.round(Number(input.infantChargeAmount) || 0))
+        : perInfantRate > 0 && infantsCount > 0
+          ? Math.round(perInfantRate * infantsCount * billableUnits)
+          : 0;
+    const rawBaseSubtotal =
+      rawBaseRoomSubtotal > 0
+        ? rawBaseRoomSubtotal + childChargeAmount + infantChargeAmount
+        : 0;
 
     const hasStoredTotal =
       input.totalAmount !== undefined &&
@@ -448,6 +481,8 @@
       durationLabel,
       nightlyRate,
       perNightAllIn,
+      childChargeAmount,
+      infantChargeAmount,
       baseSubtotal,
       discountPercent,
       discountLabel,

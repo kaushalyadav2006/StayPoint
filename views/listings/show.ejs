@@ -23,6 +23,9 @@
 <% const canReviewStay = typeof canLeaveVerifiedReview !== 'undefined' ? Boolean(canLeaveVerifiedReview) : false; %>
 <% const reviewEligibleBooking = typeof eligibleReviewBooking !== 'undefined' ? eligibleReviewBooking : null; %>
 <% const listingDiscounts = listing.discounts || {}; %>
+<% const listingGuestPricing = listing.guestPricing || {}; %>
+<% const extraChildFee = Math.max(0, Number(listingGuestPricing.extraChildChargePerNight) || 0); %>
+<% const extraInfantFee = Math.max(0, Number(listingGuestPricing.extraInfantChargePerNight) || 0); %>
 
 <main class="listing-show-page">
   <div class="show-breadcrumb">
@@ -271,69 +274,89 @@
               </div>
 
               <div class="show-compact-field show-guest-count-field">
-                <label for="guests">Guests <span class="required-star" aria-hidden="true">*</span></label>
-                <input id="guests" name="booking[guests]" type="number" required min="1" max="<%= maxGuestsLimit %>" value="1">
+                <label for="guests">Total Guests <span class="required-star" aria-hidden="true">*</span></label>
+                <input id="guests" name="booking[guests]" type="number" required min="1" max="<%= maxGuestsLimit %>" value="1" readonly aria-live="polite">
+                <input id="adultsInput" name="booking[adults]" type="hidden" value="1">
+                <input id="childrenInput" name="booking[children]" type="hidden" value="0">
+                <input id="infantsInput" name="booking[infants]" type="hidden" value="0">
+              </div>
+            </div>
+
+            <div class="smart-guest-counter" data-max-guests="<%= maxGuestsLimit %>" aria-label="Guest breakdown">
+              <div class="smart-guest-row">
+                <div>
+                  <strong>Adults</strong>
+                  <small>Ages 13+</small>
+                </div>
+                <div class="smart-stepper">
+                  <button type="button" class="smart-step-btn" data-guest-step="adults" data-delta="-1" aria-label="Decrease adults">&minus;</button>
+                  <span id="adultsCountDisplay">1</span>
+                  <button type="button" class="smart-step-btn" data-guest-step="adults" data-delta="1" aria-label="Increase adults">+</button>
+                </div>
+              </div>
+              <div class="smart-guest-row">
+                <div>
+                  <strong>Children</strong>
+                  <small><%= extraChildFee > 0 ? `Ages 2–12 · ₹${extraChildFee.toLocaleString("en-IN")}/night` : 'Ages 2–12 · Free' %></small>
+                </div>
+                <div class="smart-stepper">
+                  <button type="button" class="smart-step-btn" data-guest-step="children" data-delta="-1" aria-label="Decrease children">&minus;</button>
+                  <span id="childrenCountDisplay">0</span>
+                  <button type="button" class="smart-step-btn" data-guest-step="children" data-delta="1" aria-label="Increase children">+</button>
+                </div>
+              </div>
+              <div class="smart-guest-row">
+                <div>
+                  <strong>Infants</strong>
+                  <small><%= extraInfantFee > 0 ? `Under 2 · ₹${extraInfantFee.toLocaleString("en-IN")}/night` : 'Under 2 · Free' %></small>
+                </div>
+                <div class="smart-stepper">
+                  <button type="button" class="smart-step-btn" data-guest-step="infants" data-delta="-1" aria-label="Decrease infants">&minus;</button>
+                  <span id="infantsCountDisplay">0</span>
+                  <button type="button" class="smart-step-btn" data-guest-step="infants" data-delta="1" aria-label="Increase infants">+</button>
+                </div>
               </div>
             </div>
 
             <div id="bookingConflictAlert" class="booking-conflict-alert" role="alert" hidden></div>
 
-            <div id="bookingEstimate" class="booking-estimate" data-nightly-price="<%= basePrice %>" data-gst-rate="<%= listing.gstRate === 0 ? '0' : '' %>" data-discounts='<%- JSON.stringify(listingDiscounts).replace(/'/g, "&#39;") %>' hidden>
+            <div
+              id="bookingEstimate"
+              class="booking-estimate"
+              data-nightly-price="<%= basePrice %>"
+              data-gst-rate="<%= listing.gstRate === 0 ? '0' : '' %>"
+              data-discounts='<%- JSON.stringify(listingDiscounts).replace(/'/g, "&#39;") %>'
+              data-guest-pricing='<%- JSON.stringify(listingGuestPricing).replace(/'/g, "&#39;") %>'
+              hidden
+            >
               <div id="bookingEstimateDiscountRow" class="booking-discount-line" hidden><span id="bookingEstimateDiscountLabel">Discount</span><strong id="bookingEstimateDiscount"></strong></div>
+              <div id="bookingEstimateGuestFeeRow" hidden><span id="bookingEstimateGuestFeeLabel">Child / Infant charges</span><strong id="bookingEstimateGuestFee"></strong></div>
               <div><span id="bookingEstimateNights"></span><strong id="bookingEstimateSubtotal"></strong></div>
               <div><span id="bookingEstimateGstLabel"><%= nightlyQuote.gstLabel || "GST" %></span><strong id="bookingEstimateGst"></strong></div>
               <div class="booking-estimate-total"><span>Estimated total</span><strong id="bookingEstimateTotal"></strong></div>
             </div>
 
-            <section class="show-guest-demographics-section" aria-labelledby="guestDemographicsHeading">
+            <section class="show-guest-demographics-section show-primary-guest-minimal" aria-labelledby="primaryGuestHeading">
               <div class="show-guest-demographics-heading">
-                <h3 id="guestDemographicsHeading"><i class="fa-solid fa-users" aria-hidden="true"></i> Guest details</h3>
-                <span>Required for booking</span>
+                <h3 id="primaryGuestHeading"><i class="fa-solid fa-user-check" aria-hidden="true"></i> Primary guest details</h3>
+                <span>Optional guests added after confirmation</span>
               </div>
-              <div id="guestDemographicsFields" class="show-guest-demographics-grid">
-                <article class="show-guest-accordion-card is-single-guest">
-                  <div class="show-guest-single-heading">
-                    <span class="show-guest-accordion-title"><i class="fa-solid fa-user" aria-hidden="true"></i> Guest 1</span>
-                    <span class="show-guest-completion">Details needed</span>
-                  </div>
-                  <div class="show-guest-accordion-content">
-                    <div class="show-guest-accordion-content-inner">
-                      <div class="show-compact-field">
-                        <label id="guestNameLabel" for="guestName">Full name <span class="required-star" aria-hidden="true">*</span></label>
-                        <input id="guestName" name="booking[guestNames][]" type="text" required minlength="2" maxlength="80" value="<%= currUser.username || '' %>" autocomplete="name" placeholder="Your full name">
-                      </div>
-                      <div class="show-guest-demographic-fields">
-                        <div class="show-compact-field">
-                          <label for="guestAge1">Age <span class="required-star" aria-hidden="true">*</span></label>
-                          <input id="guestAge1" name="booking[guestAges][]" type="number" inputmode="numeric" min="0" max="120" step="1" required placeholder="Age">
-                        </div>
-                        <div class="show-compact-field">
-                          <label for="guestGender1">Gender <span class="required-star" aria-hidden="true">*</span></label>
-                          <select id="guestGender1" name="booking[guestGenders][]" required>
-                            <option value="" selected disabled>Select gender</option>
-                            <option value="male">Male</option>
-                            <option value="female">Female</option>
-                            <option value="prefer-not-to-say">Prefer not to say</option>
-                          </select>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </article>
+              <div class="show-compact-field">
+                <label id="guestNameLabel" for="guestName">Full Name <span class="required-star" aria-hidden="true">*</span></label>
+                <input id="guestName" name="booking[guestName]" type="text" required minlength="2" maxlength="80" value="<%= currUser.username || '' %>" autocomplete="name" placeholder="Primary guest full name">
+              </div>
+              <div class="show-contact-fields-grid">
+                <div class="show-compact-field">
+                  <label for="guestPhone">Mobile Number <span class="required-star" aria-hidden="true">*</span></label>
+                  <input id="guestPhone" name="booking[guestPhone]" type="tel" inputmode="numeric" required minlength="10" maxlength="10" pattern="^\d{10}$" value="<%= currUser.phone || '' %>" autocomplete="tel-national" placeholder="10-digit mobile">
+                </div>
+
+                <div class="show-compact-field">
+                  <label for="guestEmail">Email <span class="required-star" aria-hidden="true">*</span></label>
+                  <input id="guestEmail" name="booking[guestEmail]" type="email" required pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$" value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
+                </div>
               </div>
             </section>
-
-            <div class="show-contact-fields-grid">
-              <div class="show-compact-field">
-                <label for="guestPhone">Contact Number<span class="required-star" aria-hidden="true">*</span></label>
-                <input id="guestPhone" name="booking[guestPhone]" type="tel" inputmode="numeric" required minlength="10" maxlength="10" pattern="^\d{10}$" autocomplete="tel-national" placeholder="Phone Number">
-              </div>
-
-              <div class="show-compact-field">
-                <label for="guestEmail">Email <span class="required-star" aria-hidden="true">*</span></label>
-                <input id="guestEmail" name="booking[guestEmail]" type="email" required pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$" value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
-              </div>
-            </div>
 
             <div id="bookingPaymentAlert" class="booking-payment-alert" role="alert" hidden></div>
             <button class="booking-submit-btn show-inline-submit" type="submit">Review booking <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>

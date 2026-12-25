@@ -12,6 +12,13 @@ const checkOutInput = document.getElementById("checkOut");
 const startTimeInput = document.getElementById("startTime");
 const endTimeInput = document.getElementById("endTime");
 const guestCountInput = document.getElementById("guests");
+const adultsInput = document.getElementById("adultsInput");
+const childrenInput = document.getElementById("childrenInput");
+const infantsInput = document.getElementById("infantsInput");
+const adultsCountDisplay = document.getElementById("adultsCountDisplay");
+const childrenCountDisplay = document.getElementById("childrenCountDisplay");
+const infantsCountDisplay = document.getElementById("infantsCountDisplay");
+const guestNameInput = document.getElementById("guestName");
 const guestDemographicsFields = document.getElementById(
   "guestDemographicsFields",
 );
@@ -24,6 +31,8 @@ const defaultCheckOutMin = checkOutInput?.min;
 
 const estimateBox = document.getElementById("bookingEstimate");
 const estimateNights = document.getElementById("bookingEstimateNights");
+const estimateGuestFeeRow = document.getElementById("bookingEstimateGuestFeeRow");
+const estimateGuestFee = document.getElementById("bookingEstimateGuestFee");
 const estimateDiscountRow = document.getElementById("bookingEstimateDiscountRow");
 const estimateDiscountLabel = document.getElementById("bookingEstimateDiscountLabel");
 const estimateDiscount = document.getElementById("bookingEstimateDiscount");
@@ -452,6 +461,21 @@ function renderGuestFields() {
 }
 
 function validateGuestNames() {
+  if (guestNameInput && !guestDemographicsFields) {
+    const primary = guestNameInput.value.trim();
+    const valid = primary.length >= 2 && primary.length <= 80;
+    guestNameInput.setCustomValidity(valid ? "" : "Enter full name (2–80 characters)");
+    const total = Number(guestCountInput?.value || 1);
+    if (guestCountInput) {
+      guestCountInput.setCustomValidity(
+        total >= 1 && total <= maxGuestsLimit
+          ? ""
+          : `Select between 1 and ${maxGuestsLimit} guests.`,
+      );
+    }
+    return valid && total >= 1 && total <= maxGuestsLimit;
+  }
+
   if (!guestCountInput) return true;
   const guestCount = Number(guestCountInput.value);
   guestCountInput.setCustomValidity("");
@@ -474,6 +498,7 @@ function validateGuestNames() {
 }
 
 function validateGuestDemographics() {
+  if (!guestDemographicsFields) return true;
   if (!guestCountInput) return true;
   const guestCount = Number(guestCountInput.value);
   if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > 50) {
@@ -620,6 +645,17 @@ function computeCheckoutQuote() {
       listingDiscounts = null;
     }
   }
+  let listingGuestPricing = null;
+  if (estimateBox.dataset.guestPricing) {
+    try {
+      listingGuestPricing = JSON.parse(estimateBox.dataset.guestPricing);
+    } catch {
+      listingGuestPricing = null;
+    }
+  }
+
+  const childrenCount = Math.max(0, Number(childrenInput?.value || 0));
+  const infantsCount = Math.max(0, Number(infantsInput?.value || 0));
 
   const startAtMs = buildUtcTimestampMs(
     checkInInput.value,
@@ -640,8 +676,12 @@ function computeCheckoutQuote() {
       listing: {
         ...(listingGstOverride || {}),
         ...(listingDiscounts ? { discounts: listingDiscounts } : {}),
+        ...(listingGuestPricing ? { guestPricing: listingGuestPricing } : {}),
       },
       discounts: listingDiscounts || undefined,
+      guestPricing: listingGuestPricing || undefined,
+      children: childrenCount,
+      infants: infantsCount,
       nightlyRate: nightlyPrice,
       startAt: new Date(startAtMs),
       endAt: new Date(endAtMs),
@@ -692,6 +732,18 @@ function updateBookingEstimate() {
   if (estimateNights) {
     estimateNights.textContent = `${quote.durationLabel} · ₹${quote.nightlyRate.toLocaleString("en-IN")}/night rate`;
   }
+  const extraGuestSurcharge =
+    Number(quote.childChargeAmount || 0) + Number(quote.infantChargeAmount || 0);
+  if (estimateGuestFeeRow) {
+    if (extraGuestSurcharge > 0) {
+      if (estimateGuestFee) {
+        estimateGuestFee.textContent = `₹ ${extraGuestSurcharge.toLocaleString("en-IN")}`;
+      }
+      estimateGuestFeeRow.hidden = false;
+    } else {
+      estimateGuestFeeRow.hidden = true;
+    }
+  }
   if (estimateDiscountRow) {
     if (quote.discountAmount > 0) {
       if (estimateDiscountLabel) {
@@ -734,6 +786,26 @@ function setBookingReviewValue(id, value) {
 function renderBookingReviewGuestDetails(guestCount) {
   const guestList = document.getElementById("reviewGuestDetails");
   if (!guestList) return;
+
+  if (!guestDemographicsFields && guestNameInput) {
+    const item = document.createElement("div");
+    item.className = "booking-review-guest-row";
+    const left = document.createElement("span");
+    left.className = "booking-review-guest-name";
+    left.textContent = guestNameInput.value.trim() || "—";
+    const adultsCnt = Number(adultsInput?.value || 1);
+    const childrenCnt = Number(childrenInput?.value || 0);
+    const infantsCnt = Number(infantsInput?.value || 0);
+    const right = document.createElement("span");
+    right.className = "booking-review-guest-meta";
+    const parts = [`${adultsCnt} adult${adultsCnt === 1 ? "" : "s"}`];
+    if (childrenCnt > 0) parts.push(`${childrenCnt} child${childrenCnt === 1 ? "" : "ren"}`);
+    if (infantsCnt > 0) parts.push(`${infantsCnt} infant${infantsCnt === 1 ? "" : "s"}`);
+    right.textContent = `Lead guest · ${parts.join(", ")}`;
+    item.append(left, right);
+    guestList.replaceChildren(item);
+    return;
+  }
 
   const guestNames = getGuestNameInputs();
   const guestAges = getGuestDemographicInputs("booking[guestAges][]");
@@ -812,6 +884,17 @@ function populateBookingReview() {
   setBookingReviewValue("reviewCheckIn", checkInLabel);
   setBookingReviewValue("reviewCheckOut", checkOutLabel);
   setBookingReviewValue("reviewNights", durationLabel);
+  const reviewGuestFeeRow = document.getElementById("reviewGuestFeeRow");
+  if (reviewGuestFeeRow) {
+    const extraGuestFee =
+      Number(quote.childChargeAmount || 0) + Number(quote.infantChargeAmount || 0);
+    if (extraGuestFee > 0) {
+      setBookingReviewValue("reviewGuestFee", formatInr(extraGuestFee));
+      reviewGuestFeeRow.hidden = false;
+    } else {
+      reviewGuestFeeRow.hidden = true;
+    }
+  }
   const reviewDiscRow = document.getElementById("reviewDiscountRow");
   if (reviewDiscRow) {
     if (quote.discountAmount > 0) {
@@ -848,6 +931,53 @@ if (guestPhoneInput) {
 renderGuestFields();
 guestCountInput?.addEventListener("input", renderGuestFields);
 guestCountInput?.addEventListener("change", renderGuestFields);
+
+function syncSmartGuestCounters() {
+  if (!adultsInput || !childrenInput || !infantsInput || !guestCountInput) return;
+  const a = Math.max(1, Number(adultsInput.value || 1));
+  const c = Math.max(0, Number(childrenInput.value || 0));
+  const i = Math.max(0, Number(infantsInput.value || 0));
+  const total = a + c + i;
+  guestCountInput.value = String(total);
+  if (adultsCountDisplay) adultsCountDisplay.textContent = String(a);
+  if (childrenCountDisplay) childrenCountDisplay.textContent = String(c);
+  if (infantsCountDisplay) infantsCountDisplay.textContent = String(i);
+
+  document.querySelectorAll("[data-guest-step]").forEach((btn) => {
+    const role = btn.dataset.guestStep;
+    const delta = Number(btn.dataset.delta || 0);
+    if (delta > 0) {
+      btn.disabled = total >= maxGuestsLimit;
+    } else if (role === "adults") {
+      btn.disabled = a <= 1;
+    } else if (role === "children") {
+      btn.disabled = c <= 0;
+    } else if (role === "infants") {
+      btn.disabled = i <= 0;
+    }
+  });
+  updateBookingEstimate();
+}
+
+document.querySelectorAll("[data-guest-step]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    if (!adultsInput || !childrenInput || !infantsInput) return;
+    const role = btn.dataset.guestStep;
+    const delta = Number(btn.dataset.delta || 0);
+    let a = Math.max(1, Number(adultsInput.value || 1));
+    let c = Math.max(0, Number(childrenInput.value || 0));
+    let i = Math.max(0, Number(infantsInput.value || 0));
+    if (delta > 0 && a + c + i >= maxGuestsLimit) return;
+    if (role === "adults") a = Math.max(1, a + delta);
+    if (role === "children") c = Math.max(0, c + delta);
+    if (role === "infants") i = Math.max(0, i + delta);
+    adultsInput.value = String(a);
+    childrenInput.value = String(c);
+    infantsInput.value = String(i);
+    syncSmartGuestCounters();
+  });
+});
+syncSmartGuestCounters();
 
 if (checkInInput && checkOutInput) {
   const handleCheckInUpdate = () => {
@@ -1030,23 +1160,39 @@ if (bookingForm) {
     }
 
     const quote = computeCheckoutQuote();
-    const bookingPayload = {
-      guestNames: getGuestNameInputs().map((input) => input.value.trim()),
-      guestName: getGuestNameInputs()[0]?.value?.trim() || "",
-      guestAges: getGuestDemographicInputs("booking[guestAges][]").map(
-        (input) => input.value,
-      ),
-      guestGenders: getGuestGenderInputs().map((input) => input.value),
-      guestEmail: guestEmailInput?.value?.trim() || "",
-      guestPhone: guestPhoneInput?.value?.trim() || "",
-      checkIn: checkInInput?.value || "",
-      checkOut: checkOutInput?.value || "",
-      startTime: startTimeInput?.value || "14:00",
-      endTime: endTimeInput?.value || "11:00",
-      startAt: quote?.startAt ? quote.startAt.toISOString() : "",
-      endAt: quote?.endAt ? quote.endAt.toISOString() : "",
-      guests: guestCountInput?.value || "1",
-    };
+    const bookingPayload = guestDemographicsFields
+      ? {
+          guestNames: getGuestNameInputs().map((input) => input.value.trim()),
+          guestName: getGuestNameInputs()[0]?.value?.trim() || "",
+          guestAges: getGuestDemographicInputs("booking[guestAges][]").map(
+            (input) => input.value,
+          ),
+          guestGenders: getGuestGenderInputs().map((input) => input.value),
+          guestEmail: guestEmailInput?.value?.trim() || "",
+          guestPhone: guestPhoneInput?.value?.trim() || "",
+          checkIn: checkInInput?.value || "",
+          checkOut: checkOutInput?.value || "",
+          startTime: startTimeInput?.value || "14:00",
+          endTime: endTimeInput?.value || "11:00",
+          startAt: quote?.startAt ? quote.startAt.toISOString() : "",
+          endAt: quote?.endAt ? quote.endAt.toISOString() : "",
+          guests: guestCountInput?.value || "1",
+        }
+      : {
+          guestName: guestNameInput?.value?.trim() || "",
+          guestEmail: guestEmailInput?.value?.trim() || "",
+          guestPhone: guestPhoneInput?.value?.trim() || "",
+          checkIn: checkInInput?.value || "",
+          checkOut: checkOutInput?.value || "",
+          startTime: startTimeInput?.value || "14:00",
+          endTime: endTimeInput?.value || "11:00",
+          startAt: quote?.startAt ? quote.startAt.toISOString() : "",
+          endAt: quote?.endAt ? quote.endAt.toISOString() : "",
+          adults: adultsInput?.value || "1",
+          children: childrenInput?.value || "0",
+          infants: infantsInput?.value || "0",
+          guests: guestCountInput?.value || "1",
+        };
 
     try {
       const orderRes = await fetch(`/listings/${listingId}/bookings/payment/order`, {

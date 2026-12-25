@@ -343,8 +343,8 @@ async function run() {
       2,
     ),
     [
-      { name: "Guest One", age: 35, gender: "male" },
-      { name: "Guest Two", age: 0, gender: "prefer-not-to-say" },
+      { name: "Guest One", category: "adult", age: 35, gender: "male", isPrimary: true },
+      { name: "Guest Two", category: "adult", age: 0, gender: "prefer-not-to-say", isPrimary: false },
     ],
   );
   assert.strictEqual(
@@ -1158,27 +1158,14 @@ async function run() {
     bookingFieldOrder,
     [...bookingFieldOrder].sort((a, b) => a - b),
   );
-  assert(bookingFormTemplate.includes('name="booking[guestNames][]"'));
-  assert(bookingFormTemplate.includes('id="guestDemographicsFields"'));
-  assert(
-    bookingFormTemplate.includes(
-      'class="show-guest-accordion-card is-single-guest"',
-    ),
-  );
+  assert(bookingFormTemplate.includes('name="booking[guestName]"'));
+  assert(bookingFormTemplate.includes('id="adultsInput"'));
+  assert(bookingFormTemplate.includes('id="childrenInput"'));
+  assert(bookingFormTemplate.includes('id="infantsInput"'));
+  assert(bookingFormTemplate.includes('class="smart-guest-counter"'));
   assert(!bookingFormTemplate.includes('<details class="show-guest-accordion-card"'));
-  assert(bookingFormTemplate.includes('class="show-guest-completion"'));
-  assert(bookingFormTemplate.includes('min="0" max="120" step="1" required'));
   assert(bookingReviewTemplate.includes('id="reviewGuestDetails"'));
   assert(!bookingReviewTemplate.includes('id="reviewGuestNames"'));
-  const genderOptionValues = Array.from(
-    bookingFormTemplate.matchAll(/<option value="([^"]+)">/g),
-    (match) => match[1],
-  ).filter((value) => value !== "");
-  assert.deepStrictEqual(genderOptionValues, [
-    "male",
-    "female",
-    "prefer-not-to-say",
-  ]);
   const cancellationPreviewHtml = await ejs.renderFile(
     path.join(__dirname, "..", "views/users/booking-details.ejs"),
     {

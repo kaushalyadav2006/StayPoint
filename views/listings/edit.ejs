@@ -451,6 +451,14 @@
               <label for="extMinCharge">Min extension charge (&#8377;)</label>
               <input id="extMinCharge" type="number" min="0" step="1" name="listing[extensionPricing][minCharge]" class="form-control" value="<%= listing.extensionPricing?.minCharge || 0 %>" />
             </div>
+            <div class="new-field">
+              <label for="extraChildFee">Child charge / night (&#8377;)</label>
+              <input id="extraChildFee" type="number" min="0" step="1" name="listing[guestPricing][extraChildChargePerNight]" class="form-control" value="<%= listing.guestPricing?.extraChildChargePerNight || 0 %>" />
+            </div>
+            <div class="new-field">
+              <label for="extraInfantFee">Infant charge / night (&#8377;)</label>
+              <input id="extraInfantFee" type="number" min="0" step="1" name="listing[guestPricing][extraInfantChargePerNight]" class="form-control" value="<%= listing.guestPricing?.extraInfantChargePerNight || 0 %>" />
+            </div>
           </div>
 
           <div class="new-form-grid">

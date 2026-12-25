@@ -24,6 +24,17 @@ const {
   computeHostAnalytics,
 } = require("../utils/hostEarnings.js");
 const {
+  ID_TYPES,
+  GUEST_CATEGORIES,
+  normalizeSmartGuestCounts,
+  normalizeGovernmentIdNumber,
+  maskIdNumber,
+  encryptSensitiveId,
+  computeGuestCompletionStatus,
+  buildSanitizedGuestVerificationView,
+  appendBookingGuestAudit,
+} = require("../utils/guestManagement.js");
+const {
   EXTENSION_HOLD_DURATION_MS,
   logExtensionEvent,
   getListingTurnoverBufferMs,
@@ -78,47 +89,66 @@ function normalizeBookingGuestDetails(
   guestCount,
 ) {
   const names = normalizeBookingGuestNames({ guestName, guestNames }, guestCount);
+  if (!names) {
+    return null;
+  }
+
+  const hasAges = guestAges !== undefined && guestAges !== null;
+  const hasGenders = guestGenders !== undefined && guestGenders !== null;
   const ages = Array.isArray(guestAges)
     ? guestAges
-    : guestAges === undefined || guestAges === null
-      ? []
-      : [guestAges];
+    : hasAges
+      ? [guestAges]
+      : [];
   const genders = Array.isArray(guestGenders)
     ? guestGenders
-    : guestGenders === undefined || guestGenders === null
-      ? []
-      : [guestGenders];
+    : hasGenders
+      ? [guestGenders]
+      : [];
 
   if (
-    !names ||
-    ages.length !== guestCount ||
-    genders.length !== guestCount
+    (hasAges && ages.length !== guestCount) ||
+    (hasGenders && genders.length !== guestCount)
   ) {
     return null;
   }
 
   const details = [];
   for (let index = 0; index < guestCount; index += 1) {
-    const rawAge = ages[index];
-    const age =
-      typeof rawAge === "number"
-        ? rawAge
-        : typeof rawAge === "string" && rawAge.trim()
-          ? Number(rawAge)
-          : NaN;
-    const gender =
-      typeof genders[index] === "string"
-        ? genders[index].trim().toLowerCase()
-        : "";
-    if (
-      !Number.isInteger(age) ||
-      age < 0 ||
-      age > 120 ||
-      !GUEST_GENDERS.has(gender)
-    ) {
-      return null;
+    let age = null;
+    if (hasAges && ages[index] !== "" && ages[index] !== null && ages[index] !== undefined) {
+      const rawAge = ages[index];
+      const parsedAge =
+        typeof rawAge === "number"
+          ? rawAge
+          : typeof rawAge === "string" && rawAge.trim()
+            ? Number(rawAge)
+            : NaN;
+      if (!Number.isInteger(parsedAge) || parsedAge < 0 || parsedAge > 120) {
+        return null;
+      }
+      age = parsedAge;
     }
-    details.push({ name: names[index], age, gender });
+
+    let gender = "";
+    if (hasGenders && genders[index] !== "" && genders[index] !== null && genders[index] !== undefined) {
+      const parsedGender =
+        typeof genders[index] === "string"
+          ? genders[index].trim().toLowerCase()
+          : "";
+      if (parsedGender && !GUEST_GENDERS.has(parsedGender)) {
+        return null;
+      }
+      gender = parsedGender;
+    }
+
+    details.push({
+      name: names[index],
+      category: "adult",
+      age,
+      gender,
+      isPrimary: index === 0,
+    });
   }
 
   return details;
@@ -846,8 +876,24 @@ module.exports.renderHostBookings = async (req, res) => {
     bookings: scopedAnalyticsBookings,
   });
 
+  const sanitizedHostBookings = bookings.map((b) => {
+    const obj = typeof b.toObject === "function" ? b.toObject() : { ...b };
+    obj.guestCompletion = computeGuestCompletionStatus(obj);
+    obj.checkInVerificationView = buildSanitizedGuestVerificationView(obj);
+    if (obj.checkInVerification) {
+      obj.checkInVerification = {
+        status: obj.checkInVerification.status || "not_submitted",
+        submittedAt: obj.checkInVerification.submittedAt,
+        reviewedAt: obj.checkInVerification.reviewedAt,
+        rejectionReason: obj.checkInVerification.rejectionReason || "",
+        guestDocs: obj.checkInVerificationView.guestDocs,
+      };
+    }
+    return obj;
+  });
+
   res.render("users/host-bookings.ejs", {
-    bookings,
+    bookings: sanitizedHostBookings,
     listings,
     selectedListing,
     statusFilter,
@@ -1100,6 +1146,9 @@ async function acquireRoomHold({
             startAt: data.startAt,
             endAt: data.endAt,
             guests: data.guests,
+            guestCounts: data.guestCounts,
+            childChargeAmount: data.childChargeAmount,
+            infantChargeAmount: data.infantChargeAmount,
             subtotal: data.subtotal,
             baseSubtotal: data.baseSubtotal,
             discountPercent: data.discountPercent,
@@ -1142,6 +1191,9 @@ async function acquireRoomHold({
         startAt: data.startAt,
         endAt: data.endAt,
         guests: data.guests,
+        guestCounts: data.guestCounts,
+        childChargeAmount: data.childChargeAmount,
+        infantChargeAmount: data.infantChargeAmount,
         subtotal: data.subtotal,
         baseSubtotal: data.baseSubtotal,
         discountPercent: data.discountPercent,
@@ -1460,6 +1512,9 @@ async function validateBookingCreationInput({
     startTime,
     endTime,
     guests,
+    adults,
+    children,
+    infants,
   } = bookingPayload || {};
 
   if (!mongoose.isValidObjectId(listingId)) {
@@ -1528,51 +1583,74 @@ async function validateBookingCreationInput({
     };
   }
 
-  const guestCount = Number(guests);
+  const smartCounts = normalizeSmartGuestCounts({
+    guests,
+    adults,
+    children,
+    infants,
+  });
+  const guestCount = smartCounts ? smartCounts.totalGuests : NaN;
   const maxGuestsAllowed = Math.max(
     1,
     Math.min(50, Math.floor(Number(listing.maxGuests) || 4)),
   );
-  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > maxGuestsAllowed) {
+  if (!smartCounts || guestCount < 1 || guestCount > maxGuestsAllowed) {
     return {
       ok: false,
       statusCode: 400,
       message:
-        guestCount > maxGuestsAllowed
+        Number.isInteger(guestCount) && guestCount > maxGuestsAllowed
           ? `This property accommodates up to ${maxGuestsAllowed} guest${maxGuestsAllowed === 1 ? "" : "s"}.`
-          : `Select between 1 and ${maxGuestsAllowed} guests.`,
+          : `Select at least 1 adult and up to ${maxGuestsAllowed} total guests.`,
       redirectUrl: `/listings/${listingId}#booking`,
     };
   }
 
-  const normalizedGuestNames = normalizeBookingGuestNames(
+  let normalizedGuestNames = normalizeBookingGuestNames(
     { guestName, guestNames },
     guestCount,
   );
-  if (!normalizedGuestNames) {
-    return {
-      ok: false,
-      statusCode: 400,
-      message: "Enter the full name of every guest.",
-      redirectUrl: `/listings/${listingId}#booking`,
-    };
-  }
-
-  const normalizedGuestDetails = normalizeBookingGuestDetails(
-    {
-      guestNames: normalizedGuestNames,
-      guestAges,
-      guestGenders,
-    },
-    guestCount,
-  );
-  if (!normalizedGuestDetails) {
-    return {
-      ok: false,
-      statusCode: 400,
-      message: "Enter an age from 0 to 120 and select a gender for every guest.",
-      redirectUrl: `/listings/${listingId}#booking`,
-    };
+  let normalizedGuestDetails = null;
+  if (normalizedGuestNames) {
+    normalizedGuestDetails = normalizeBookingGuestDetails(
+      {
+        guestNames: normalizedGuestNames,
+        guestAges,
+        guestGenders,
+      },
+      guestCount,
+    );
+    if (!normalizedGuestDetails) {
+      return {
+        ok: false,
+        statusCode: 400,
+        message: "Enter valid optional guest details (age 0–120).",
+        redirectUrl: `/listings/${listingId}#booking`,
+      };
+    }
+  } else {
+    // Minimal booking flow: only Primary Guest Name + Phone + Email required at booking time.
+    const primaryCandidate = String(
+      (Array.isArray(guestNames) ? guestNames[0] : guestNames) || guestName || "",
+    ).trim();
+    if (primaryCandidate.length < 2 || primaryCandidate.length > 80) {
+      return {
+        ok: false,
+        statusCode: 400,
+        message: "Enter the primary guest full name (2–80 characters).",
+        redirectUrl: `/listings/${listingId}#booking`,
+      };
+    }
+    normalizedGuestNames = [primaryCandidate];
+    normalizedGuestDetails = [
+      {
+        name: primaryCandidate,
+        category: "adult",
+        age: null,
+        gender: "",
+        isPrimary: true,
+      },
+    ];
   }
 
   const normalizedGuestEmail = String(guestEmail || "").trim().toLowerCase();
@@ -1600,6 +1678,8 @@ async function validateBookingCreationInput({
     nightlyRate: nightlyPrice,
     startAt: interval.startAt,
     endAt: interval.endAt,
+    children: smartCounts.children,
+    infants: smartCounts.infants,
   });
   const totalAmount = quote.totalAmount;
   const commission = computeBookingCommissionSnapshot({
@@ -1608,7 +1688,7 @@ async function validateBookingCreationInput({
   });
   const data = {
     guestName: normalizedGuestDetails[0].name,
-    guestNames: normalizedGuestDetails.map(({ name }) => name),
+    guestNames: normalizedGuestNames,
     guestDetails: normalizedGuestDetails,
     guestEmail: normalizedGuestEmail,
     guestPhone: normalizedGuestPhone,
@@ -1617,6 +1697,13 @@ async function validateBookingCreationInput({
     startAt: interval.startAt,
     endAt: interval.endAt,
     guests: guestCount,
+    guestCounts: {
+      adults: smartCounts.adults,
+      children: smartCounts.children,
+      infants: smartCounts.infants,
+    },
+    childChargeAmount: quote.childChargeAmount || 0,
+    infantChargeAmount: quote.infantChargeAmount || 0,
     subtotal: quote.subtotal,
     baseSubtotal: quote.baseSubtotal,
     discountPercent: quote.discountPercent,
@@ -1964,6 +2051,9 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
         startAt: data.startAt,
         endAt: data.endAt,
         guests: data.guests,
+        guestCounts: data.guestCounts,
+        childChargeAmount: data.childChargeAmount,
+        infantChargeAmount: data.infantChargeAmount,
         subtotal: data.subtotal,
         baseSubtotal: data.baseSubtotal,
         discountPercent: data.discountPercent,
@@ -2097,6 +2187,9 @@ module.exports.createBooking = async (req, res) => {
     startAt: data.startAt,
     endAt: data.endAt,
     guests: data.guests,
+    guestCounts: data.guestCounts,
+    childChargeAmount: data.childChargeAmount,
+    infantChargeAmount: data.infantChargeAmount,
     subtotal: data.subtotal,
     baseSubtotal: data.baseSubtotal,
     discountPercent: data.discountPercent,
@@ -2186,6 +2279,8 @@ module.exports.renderBookingDetails = async (req, res) => {
     checkInAccess: isBookingGuest
       ? resolveBookingCheckInAccess(booking, { now })
       : null,
+    guestCompletion: computeGuestCompletionStatus(booking),
+    checkInVerificationView: buildSanitizedGuestVerificationView(booking),
     cancellationPreview:
       canCancelBooking && booking.paymentStatus === "paid"
         ? computeGuestCancellationDetails(booking)
@@ -4602,6 +4697,7 @@ module.exports.updateListingCapacityAndDiscounts = async (req, res) => {
   );
   const rawDiscounts = req.body?.discounts || {};
   const rawExtPricing = req.body?.extensionPricing || {};
+  const rawGuestPricing = req.body?.guestPricing || {};
   listing.maxGuests = maxGuests;
   listing.discounts = {
     longStay3Percent: clampPct(rawDiscounts.longStay3Percent),
@@ -4617,6 +4713,18 @@ module.exports.updateListingCapacityAndDiscounts = async (req, res) => {
       hours12Percent: clampExtPct(rawExtPricing.hours12Percent, 60),
     };
   }
+  if (req.body?.guestPricing !== undefined) {
+    listing.guestPricing = {
+      extraChildChargePerNight: Math.min(50000, nonNegInt(rawGuestPricing.extraChildChargePerNight) || 0),
+      extraInfantChargePerNight: Math.min(50000, nonNegInt(rawGuestPricing.extraInfantChargePerNight) || 0),
+      idRequiredForCheckIn:
+        rawGuestPricing.idRequiredForCheckIn === "false" ||
+        rawGuestPricing.idRequiredForCheckIn === false ||
+        rawGuestPricing.idRequiredForCheckIn === "off"
+          ? false
+          : true,
+    };
+  }
   await listing.save();
 
   if (String(req.headers.accept || "").includes("application/json")) {
@@ -4625,10 +4733,566 @@ module.exports.updateListingCapacityAndDiscounts = async (req, res) => {
       maxGuests: listing.maxGuests,
       discounts: listing.discounts,
       extensionPricing: listing.extensionPricing,
+      guestPricing: listing.guestPricing,
     });
   }
   req.flash("success", "Capacity and discount rules updated.");
   return res.redirect(`/host/listings/${listing._id}/calendar`);
+};
+
+function respondGuestActionError(req, res, bookingId, statusCode, message) {
+  const wantsJson =
+    String(req.headers?.accept || "").includes("application/json") || req.xhr;
+  if (wantsJson) {
+    return res.status(statusCode).json({ ok: false, message });
+  }
+  req.flash("error", message);
+  return res.redirect(bookingId ? `/bookings/${bookingId}` : "/bookings");
+}
+
+function respondGuestActionSuccess(req, res, booking, payload, flashMessage) {
+  const wantsJson =
+    String(req.headers?.accept || "").includes("application/json") || req.xhr;
+  if (wantsJson) {
+    return res.json({
+      ok: true,
+      message: flashMessage,
+      guestCompletion: computeGuestCompletionStatus(booking),
+      verification: buildSanitizedGuestVerificationView(booking),
+      ...payload,
+    });
+  }
+  req.flash("success", flashMessage);
+  return res.redirect(`/bookings/${booking._id}`);
+}
+
+module.exports.upsertBookingGuest = async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    return respondGuestActionError(req, res, null, 400, "Invalid booking link.");
+  }
+
+  const booking = await Booking.findById(id).populate("listing", "owner maxGuests");
+  if (!booking) {
+    return respondGuestActionError(req, res, null, 404, "Booking not found.");
+  }
+
+  const guestId = booking.guest?._id || booking.guest;
+  if (!guestId || !guestId.equals(req.user._id)) {
+    return respondGuestActionError(
+      req,
+      res,
+      id,
+      403,
+      "Only the primary booking guest can manage accompanying guests.",
+    );
+  }
+
+  if (booking.status !== "confirmed" || booking.paymentStatus !== "paid") {
+    return respondGuestActionError(
+      req,
+      res,
+      id,
+      409,
+      "Accompanying guests can be managed after booking confirmation.",
+    );
+  }
+
+  const rawName = String(req.body?.name || "").trim();
+  if (rawName.length < 2 || rawName.length > 80) {
+    return respondGuestActionError(
+      req,
+      res,
+      id,
+      400,
+      "Guest name must be between 2 and 80 characters.",
+    );
+  }
+
+  const rawCategory = String(req.body?.category || "adult").trim().toLowerCase();
+  const category = GUEST_CATEGORIES.includes(rawCategory) ? rawCategory : "adult";
+  const rawAge = req.body?.age;
+  let age = null;
+  if (rawAge !== undefined && rawAge !== null && String(rawAge).trim() !== "") {
+    const nAge = Number(rawAge);
+    if (!Number.isInteger(nAge) || nAge < 0 || nAge > 120) {
+      return respondGuestActionError(req, res, id, 400, "Age must be between 0 and 120.");
+    }
+    age = nAge;
+  }
+  const rawGender = String(req.body?.gender || "").trim().toLowerCase();
+  const gender = GUEST_GENDERS.has(rawGender) ? rawGender : "";
+  const nationality = String(req.body?.nationality || "Indian").trim().slice(0, 60) || "Indian";
+
+  if (!Array.isArray(booking.guestDetails) || !booking.guestDetails.length) {
+    booking.guestDetails = [
+      {
+        name: booking.guestName,
+        category: "adult",
+        isPrimary: true,
+        age: null,
+        gender: "",
+        nationality: "Indian",
+      },
+    ];
+  }
+
+  const rawIndex = req.body?.guestIndex;
+  const parsedIndex =
+    rawIndex !== undefined && rawIndex !== null && String(rawIndex).trim() !== ""
+      ? Number(rawIndex)
+      : -1;
+
+  if (Number.isInteger(parsedIndex) && parsedIndex >= 0 && parsedIndex < booking.guestDetails.length) {
+    if (parsedIndex === 0) {
+      return respondGuestActionError(
+        req,
+        res,
+        id,
+        400,
+        "Use Request Lead Guest Change to update the primary guest.",
+      );
+    }
+    booking.guestDetails[parsedIndex] = {
+      name: rawName,
+      category,
+      age,
+      gender,
+      isPrimary: false,
+      nationality,
+    };
+    appendBookingGuestAudit(booking, {
+      action: "guest_updated",
+      actorId: req.user._id,
+      actorRole: "guest",
+      summary: `Updated accompanying guest slot #${parsedIndex + 1}: ${rawName}`,
+    });
+  } else {
+    if (booking.guestDetails.length >= booking.guests) {
+      return respondGuestActionError(
+        req,
+        res,
+        id,
+        400,
+        `All ${booking.guests} reserved guest slots are already filled.`,
+      );
+    }
+    booking.guestDetails.push({
+      name: rawName,
+      category,
+      age,
+      gender,
+      isPrimary: false,
+      nationality,
+    });
+    appendBookingGuestAudit(booking, {
+      action: "guest_added",
+      actorId: req.user._id,
+      actorRole: "guest",
+      summary: `Added ${category} guest: ${rawName}`,
+    });
+  }
+
+  booking.guestNames = booking.guestDetails.map((g) => g.name);
+  await booking.save();
+
+  return respondGuestActionSuccess(
+    req,
+    res,
+    booking,
+    { guestDetails: booking.guestDetails },
+    "Guest details saved.",
+  );
+};
+
+module.exports.removeBookingGuest = async (req, res) => {
+  const { id, guestIndex } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    return respondGuestActionError(req, res, null, 400, "Invalid booking link.");
+  }
+
+  const booking = await Booking.findById(id);
+  if (!booking) {
+    return respondGuestActionError(req, res, null, 404, "Booking not found.");
+  }
+
+  const guestId = booking.guest?._id || booking.guest;
+  if (!guestId || !guestId.equals(req.user._id)) {
+    return respondGuestActionError(
+      req,
+      res,
+      id,
+      403,
+      "Only the primary booking guest can remove accompanying guests.",
+    );
+  }
+
+  if (booking.status !== "confirmed" || booking.paymentStatus !== "paid") {
+    return respondGuestActionError(
+      req,
+      res,
+      id,
+      409,
+      "Accompanying guests can only be modified on confirmed bookings.",
+    );
+  }
+
+  const idx = Number(guestIndex);
+  if (!Number.isInteger(idx) || idx < 1 || idx >= (booking.guestDetails?.length || 0)) {
+    return respondGuestActionError(
+      req,
+      res,
+      id,
+      400,
+      "Cannot remove the primary guest or invalid guest index.",
+    );
+  }
+
+  const [removed] = booking.guestDetails.splice(idx, 1);
+  booking.guestNames = booking.guestDetails.map((g) => g.name);
+  appendBookingGuestAudit(booking, {
+    action: "guest_removed",
+    actorId: req.user._id,
+    actorRole: "guest",
+    summary: `Removed accompanying guest: ${removed?.name || `#${idx + 1}`}`,
+  });
+  await booking.save();
+
+  return respondGuestActionSuccess(
+    req,
+    res,
+    booking,
+    { guestDetails: booking.guestDetails },
+    "Accompanying guest removed.",
+  );
+};
+
+module.exports.submitBookingCheckInIdentity = async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    return respondGuestActionError(req, res, null, 400, "Invalid booking link.");
+  }
+
+  const booking = await Booking.findById(id);
+  if (!booking) {
+    return respondGuestActionError(req, res, null, 404, "Booking not found.");
+  }
+
+  const guestId = booking.guest?._id || booking.guest;
+  if (!guestId || !guestId.equals(req.user._id)) {
+    return respondGuestActionError(
+      req,
+      res,
+      id,
+      403,
+      "Only the booking owner can submit check-in identity details.",
+    );
+  }
+
+  if (booking.status !== "confirmed" || booking.paymentStatus !== "paid") {
+    return respondGuestActionError(
+      req,
+      res,
+      id,
+      409,
+      "Check-in ID submission is enabled once booking is confirmed.",
+    );
+  }
+
+  const docGuestName = String(req.body?.guestName || booking.guestName || "").trim();
+  if (docGuestName.length < 2 || docGuestName.length > 80) {
+    return respondGuestActionError(req, res, id, 400, "Enter the guest name matching the ID.");
+  }
+
+  const idCheck = normalizeGovernmentIdNumber(req.body?.idType, req.body?.idNumber);
+  if (!idCheck.ok) {
+    return respondGuestActionError(req, res, id, 400, idCheck.message);
+  }
+
+  const nationality = String(req.body?.nationality || "Indian").trim().slice(0, 60) || "Indian";
+  const city = String(req.body?.city || "").trim().slice(0, 80);
+  const encryptedIdNumber = encryptSensitiveId(idCheck.compact);
+  const maskedIdNumber = maskIdNumber(idCheck.idType, idCheck.compact);
+
+  if (!booking.checkInVerification) {
+    booking.checkInVerification = { status: "pending_review", guestDocs: [] };
+  }
+  const existingDocs = Array.isArray(booking.checkInVerification.guestDocs)
+    ? booking.checkInVerification.guestDocs
+    : [];
+  const existingIdx = existingDocs.findIndex(
+    (d) => d.guestName.toLowerCase() === docGuestName.toLowerCase(),
+  );
+  const newDoc = {
+    guestName: docGuestName,
+    idType: idCheck.idType,
+    encryptedIdNumber,
+    maskedIdNumber,
+    nationality,
+    city,
+    submittedAt: new Date(),
+  };
+  if (existingIdx >= 0) {
+    existingDocs[existingIdx] = newDoc;
+  } else {
+    existingDocs.push(newDoc);
+  }
+
+  booking.checkInVerification.guestDocs = existingDocs;
+  booking.checkInVerification.status = "pending_review";
+  booking.checkInVerification.submittedAt = new Date();
+  booking.checkInVerification.rejectionReason = "";
+
+  appendBookingGuestAudit(booking, {
+    action: "id_submitted",
+    actorId: req.user._id,
+    actorRole: "guest",
+    summary: `Submitted ${idCheck.idType} (${maskedIdNumber}) for ${docGuestName}`,
+  });
+  await booking.save();
+
+  return respondGuestActionSuccess(
+    req,
+    res,
+    booking,
+    {},
+    "Check-in ID securely encrypted and submitted for host review.",
+  );
+};
+
+module.exports.reviewBookingCheckInIdentity = async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    return respondGuestActionError(req, res, null, 400, "Invalid booking link.");
+  }
+
+  const booking = await Booking.findById(id).populate("listing", "owner");
+  if (!booking || !booking.listing) {
+    return respondGuestActionError(req, res, null, 404, "Booking not found.");
+  }
+
+  const hostId = booking.listing.owner?._id || booking.listing.owner;
+  if (!hostId || !hostId.equals(req.user._id)) {
+    return respondGuestActionError(
+      req,
+      res,
+      id,
+      403,
+      "Only the listing host can verify guest check-in identity.",
+    );
+  }
+
+  if (!booking.checkInVerification?.guestDocs?.length) {
+    return respondGuestActionError(
+      req,
+      res,
+      id,
+      400,
+      "No check-in ID document has been submitted yet.",
+    );
+  }
+
+  const decision = String(req.body?.decision || "").trim().toLowerCase();
+  if (!["verified", "rejected"].includes(decision)) {
+    return respondGuestActionError(req, res, id, 400, "Decision must be verified or rejected.");
+  }
+
+  const reason = String(req.body?.rejectionReason || "").trim().slice(0, 300);
+  if (decision === "rejected" && !reason) {
+    return respondGuestActionError(req, res, id, 400, "Provide a reason when requesting ID re-submission.");
+  }
+
+  booking.checkInVerification.status = decision;
+  booking.checkInVerification.reviewedAt = new Date();
+  booking.checkInVerification.reviewedBy = req.user._id;
+  booking.checkInVerification.rejectionReason = decision === "rejected" ? reason : "";
+
+  appendBookingGuestAudit(booking, {
+    action: `id_${decision}`,
+    actorId: req.user._id,
+    actorRole: "host",
+    summary:
+      decision === "verified"
+        ? "Host verified guest check-in ID details."
+        : `Host rejected check-in ID: ${reason}`,
+  });
+  await booking.save();
+
+  return respondGuestActionSuccess(
+    req,
+    res,
+    booking,
+    {},
+    decision === "verified" ? "Guest check-in ID marked verified." : "Requested updated ID from guest.",
+  );
+};
+
+module.exports.requestLeadGuestChange = async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    return respondGuestActionError(req, res, null, 400, "Invalid booking link.");
+  }
+
+  const booking = await Booking.findById(id);
+  if (!booking) {
+    return respondGuestActionError(req, res, null, 404, "Booking not found.");
+  }
+
+  const guestId = booking.guest?._id || booking.guest;
+  if (!guestId || !guestId.equals(req.user._id)) {
+    return respondGuestActionError(
+      req,
+      res,
+      id,
+      403,
+      "Only the account holder of this booking can request a lead guest change.",
+    );
+  }
+
+  if (["cancelled", "declined"].includes(booking.status)) {
+    return respondGuestActionError(
+      req,
+      res,
+      id,
+      409,
+      "Closed bookings cannot change the lead guest.",
+    );
+  }
+
+  const requestedName = String(req.body?.requestedName || "").trim();
+  const requestedEmail = String(req.body?.requestedEmail || "").trim().toLowerCase();
+  const requestedPhone = String(req.body?.requestedPhone || "").trim();
+  const reason = String(req.body?.reason || "").trim().slice(0, 300);
+  const confirmedByGuest = Boolean(
+    req.body?.confirmTransfer === true ||
+      req.body?.confirmTransfer === "true" ||
+      req.body?.confirmTransfer === "on" ||
+      req.body?.confirmTransfer === "1",
+  );
+
+  if (requestedName.length < 2 || requestedName.length > 80) {
+    return respondGuestActionError(req, res, id, 400, "Enter new lead guest full name (2–80 chars).");
+  }
+  if (!EMAIL_REGEX.test(requestedEmail)) {
+    return respondGuestActionError(req, res, id, 400, "Enter a valid new lead guest email.");
+  }
+  if (!PHONE_10_DIGIT_REGEX.test(requestedPhone)) {
+    return respondGuestActionError(req, res, id, 400, "Enter a valid 10-digit new lead guest mobile number.");
+  }
+  if (!confirmedByGuest) {
+    return respondGuestActionError(
+      req,
+      res,
+      id,
+      400,
+      "Please confirm authorization to transfer lead guest responsibilities.",
+    );
+  }
+
+  booking.leadGuestChange = {
+    requestedName,
+    requestedEmail,
+    requestedPhone,
+    reason,
+    verifiedByGuest: true,
+    status: "pending_approval",
+    requestedAt: new Date(),
+  };
+
+  appendBookingGuestAudit(booking, {
+    action: "lead_guest_requested",
+    actorId: req.user._id,
+    actorRole: "guest",
+    summary: `Requested lead guest change from ${booking.guestName} to ${requestedName} (${requestedPhone})`,
+  });
+  await booking.save();
+
+  return respondGuestActionSuccess(
+    req,
+    res,
+    booking,
+    { leadGuestChange: booking.leadGuestChange },
+    "Lead guest change request sent to host for approval.",
+  );
+};
+
+module.exports.decideLeadGuestChange = async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    return respondGuestActionError(req, res, null, 400, "Invalid booking link.");
+  }
+
+  const booking = await Booking.findById(id).populate("listing", "owner");
+  if (!booking || !booking.listing) {
+    return respondGuestActionError(req, res, null, 404, "Booking not found.");
+  }
+
+  const hostId = booking.listing.owner?._id || booking.listing.owner;
+  if (!hostId || !hostId.equals(req.user._id)) {
+    return respondGuestActionError(
+      req,
+      res,
+      id,
+      403,
+      "Only the listing host can approve or reject a lead guest change.",
+    );
+  }
+
+  if (booking.leadGuestChange?.status !== "pending_approval") {
+    return respondGuestActionError(req, res, id, 409, "No pending lead guest change request.");
+  }
+
+  const decision = String(req.body?.decision || "").trim().toLowerCase();
+  if (!["approved", "rejected"].includes(decision)) {
+    return respondGuestActionError(req, res, id, 400, "Decision must be approved or rejected.");
+  }
+
+  const reviewNotes = String(req.body?.reviewNotes || "").trim().slice(0, 300);
+  const prevLead = `${booking.guestName} (${booking.guestPhone})`;
+
+  booking.leadGuestChange.status = decision;
+  booking.leadGuestChange.reviewedAt = new Date();
+  booking.leadGuestChange.reviewedBy = req.user._id;
+  booking.leadGuestChange.reviewNotes = reviewNotes;
+
+  if (decision === "approved") {
+    const { requestedName, requestedEmail, requestedPhone } = booking.leadGuestChange;
+    booking.guestName = requestedName;
+    booking.guestEmail = requestedEmail;
+    booking.guestPhone = requestedPhone;
+    if (Array.isArray(booking.guestDetails) && booking.guestDetails.length > 0) {
+      booking.guestDetails[0].name = requestedName;
+      booking.guestDetails[0].isPrimary = true;
+    } else {
+      booking.guestDetails = [
+        { name: requestedName, category: "adult", isPrimary: true, age: null, gender: "" },
+      ];
+    }
+    booking.guestNames = booking.guestDetails.map((g) => g.name);
+    appendBookingGuestAudit(booking, {
+      action: "lead_guest_approved",
+      actorId: req.user._id,
+      actorRole: "host",
+      summary: `Approved lead guest change: ${prevLead} -> ${requestedName} (${requestedPhone})`,
+    });
+  } else {
+    appendBookingGuestAudit(booking, {
+      action: "lead_guest_rejected",
+      actorId: req.user._id,
+      actorRole: "host",
+      summary: `Rejected lead guest change request for ${booking.leadGuestChange.requestedName}${reviewNotes ? `: ${reviewNotes}` : ""}`,
+    });
+  }
+
+  await booking.save();
+
+  return respondGuestActionSuccess(
+    req,
+    res,
+    booking,
+    { leadGuestChange: booking.leadGuestChange },
+    decision === "approved" ? "Lead guest updated safely." : "Lead guest change request declined.",
+  );
 };
 
 module.exports.evaluateExtensionUnderLock = evaluateExtensionUnderLock;
