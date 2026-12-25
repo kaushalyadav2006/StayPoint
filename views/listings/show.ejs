@@ -26,35 +26,47 @@
 <% const listingGuestPricing = listing.guestPricing || {}; %>
 <% const extraChildFee = Math.max(0, Number(listingGuestPricing.extraChildChargePerNight) || 0); %>
 <% const extraInfantFee = Math.max(0, Number(listingGuestPricing.extraInfantChargePerNight) || 0); %>
+<%
+  const hasWifiAmenity = Boolean(listing.checkInGuide?.wifiName);
+  const hasParkingAmenity = Boolean(listing.checkInGuide?.parkingInfo);
+  const hasSelfCheckIn = Boolean(listing.checkInGuide?.doorCode || listing.checkInGuide?.gateCode || listingGuestPricing.idRequiredForCheckIn !== false);
+  const discountBadges = [];
+  if (Number(listingDiscounts.longStay3Percent) > 0) discountBadges.push(`${listingDiscounts.longStay3Percent}% off 3+ nights`);
+  if (Number(listingDiscounts.weeklyPercent) > 0) discountBadges.push(`${listingDiscounts.weeklyPercent}% weekly`);
+  if (Number(listingDiscounts.monthlyPercent) > 0) discountBadges.push(`${listingDiscounts.monthlyPercent}% monthly`);
+  if (Number(listingDiscounts.weekdayPercent) > 0) discountBadges.push(`${listingDiscounts.weekdayPercent}% Mon–Thu`);
+%>
 
 <main class="listing-show-page">
   <div class="show-breadcrumb">
-    <a href="/listings"><i class="fa-solid fa-arrow-left"></i> Back to stays</a>
+    <a href="/listings"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to stays</a>
     <nav class="show-jump-links" aria-label="Property sections">
-      <a href="#overview"><i class="fa-solid fa-house"></i> Details</a>
-      <a href="#location"><i class="fa-solid fa-location-dot"></i> Map</a>
-      <a href="#reviews"><i class="fa-solid fa-star"></i> Reviews (<%= reviews.length %>)</a>
-      <a href="#booking"><i class="fa-solid fa-calendar-check"></i> Book</a>
+      <a href="#overview"><i class="fa-solid fa-house" aria-hidden="true"></i> Discover</a>
+      <a href="#customize"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Customize</a>
+      <a href="#booking"><i class="fa-solid fa-receipt" aria-hidden="true"></i> Summary</a>
+      <a href="#location"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> Map</a>
+      <a href="#reviews"><i class="fa-solid fa-star" aria-hidden="true"></i> Reviews (<%= reviews.length %>)</a>
     </nav>
   </div>
 
   <header class="show-heading">
     <div>
-      <span class="section-kicker">A stay worth remembering</span>
+      <span class="section-kicker">StayPoint Signature Stay</span>
       <h1><%= listing.title %></h1>
       <div class="show-meta">
-        <span><i class="fa-solid fa-location-dot"></i> <%= listing.location %>, <%= listing.country %></span>
+        <span><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <%= listing.location %>, <%= listing.country %></span>
         <% if (listing.category) { %><span class="show-category"><%= listing.category %></span><% } %>
         <a href="#reviews" class="show-meta-reviews">
-          <% if (averageRating) { %><i class="fa-solid fa-star"></i> <%= averageRating %> &middot; <% } %>
+          <% if (averageRating) { %><i class="fa-solid fa-star" aria-hidden="true"></i> <%= averageRating %> &middot; <% } %>
           <%= reviews.length ? `${reviews.length} ${reviews.length === 1 ? 'review' : 'reviews'}` : 'No reviews yet' %>
         </a>
       </div>
     </div>
   </header>
 
-  <div class="show-layout">
-    <div class="show-main-column">
+  <div class="show-layout show-layout-3col">
+    <!-- COLUMN 1: DISCOVER YOUR STAY -->
+    <div class="show-main-column show-col-discover">
       <article class="listing-detail-card" id="overview">
         <div class="show-gallery">
           <img id="showMainImage" src="<%= galleryImages[0]?.url || '' %>" class="show-main-image" alt="<%= listing.title %>" />
@@ -84,7 +96,7 @@
             </div>
             <div>
               <span>Hosted by</span><strong><%= listing.owner?.username || "StayPoint host" %></strong>
-              <small class="show-host-contact-note"><i class="fa-solid fa-lock" aria-hidden="true"></i> Contact details are shared after booking confirmation.</small>
+              <small class="show-host-contact-note"><i class="fa-solid fa-lock" aria-hidden="true"></i> Host contact &amp; arrival guide unlock after confirmation.</small>
             </div>
           </div>
 
@@ -93,10 +105,29 @@
             <p><%= listing.description %></p>
           </div>
 
-          <div class="show-highlights">
-            <div><i class="fa-solid fa-bed"></i><span><strong><%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %> &middot; Up to <%= maxGuestsLimit %> guests</strong><small>Property room &amp; guest capacity</small></span></div>
-            <div><i class="fa-solid fa-bolt"></i><span><strong>Automatic confirmation</strong><small>Confirmed after payment when rooms are available</small></span></div>
-            <div><i class="fa-solid fa-rotate-left"></i><span><strong>Full refund if unavailable</strong><small>If rooms are no longer available after payment</small></span></div>
+          <div class="show-amenities-section" aria-label="Property amenities and stay privileges">
+            <h3>Amenities &amp; stay details</h3>
+            <ul class="show-amenities-grid">
+              <li><i class="fa-solid fa-bed" aria-hidden="true"></i> <span><%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %> &middot; Up to <%= maxGuestsLimit %> guests</span></li>
+              <% if (hasWifiAmenity) { %>
+                <li><i class="fa-solid fa-wifi" aria-hidden="true"></i> <span>High-speed Wi-Fi included</span></li>
+              <% } %>
+              <% if (hasParkingAmenity) { %>
+                <li><i class="fa-solid fa-square-parking" aria-hidden="true"></i> <span>Parking available</span></li>
+              <% } %>
+              <% if (hasSelfCheckIn) { %>
+                <li><i class="fa-solid fa-qrcode" aria-hidden="true"></i> <span>4-digit PIN &amp; QR check-in pass</span></li>
+              <% } %>
+              <li><i class="fa-solid fa-bolt" aria-hidden="true"></i> <span>Instant confirmation on availability</span></li>
+              <li><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> <span>Full refund if capacity changes</span></li>
+            </ul>
+            <% if (discountBadges.length) { %>
+              <div class="show-discount-ribbons">
+                <% discountBadges.forEach((badge) => { %>
+                  <span class="listing-discount-pill"><i class="fa-solid fa-tag" aria-hidden="true"></i> <%= badge %></span>
+                <% }) %>
+              </div>
+            <% } %>
           </div>
         </div>
       </article>
@@ -104,278 +135,19 @@
       <section class="location-section" id="location">
         <div class="section-heading-row">
           <div>
-            <span class="section-kicker">Find your way</span>
+            <span class="section-kicker">Neighborhood</span>
             <h2>Where you’ll be</h2>
-            <p><i class="fa-solid fa-location-dot"></i> <%= listing.location %>, <%= listing.country %></p>
+            <p><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <%= listing.location %>, <%= listing.country %></p>
           </div>
-          <span class="map-note"><i class="fa-solid fa-circle-info"></i> Exact location shared after booking</span>
+          <span class="map-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Exact location shared after booking</span>
         </div>
         <div id="map" class="show-map"></div>
       </section>
-    </div>
 
-    <aside class="show-side-panel show-right-column" id="booking">
-      <div class="price-panel show-booking-card">
-        <div class="price-panel-top">
-          <span><i class="fa-solid fa-tag" aria-hidden="true"></i> StayPoint booking</span>
-          <span class="show-rate-meta"><%= listing.category || "Stay" %><% if (roomsCount > 1) { %> &middot; <%= roomsCount %> rooms<% } else { %> &middot; <%= listing.country %><% } %></span>
-        </div>
-        <div class="show-price show-price-compact">
-          <span>&#8377;</span><strong><%= totalPrice.toLocaleString("en-IN") %></strong><small> / night</small>
-        </div>
-        <p class="show-compact-tax">
-          <% if (nightlyQuote.gstRate > 0) { %>
-            Base &#8377; <%= basePrice.toLocaleString("en-IN") %> + &#8377; <%= gstAmount.toLocaleString("en-IN") %> <%= nightlyQuote.gstLabel || "GST" %>
-          <% } else { %>
-            Base &#8377; <%= basePrice.toLocaleString("en-IN") %> &middot; <%= nightlyQuote.gstLabel || "GST (0% Exempt)" %>
-          <% } %>
-        </p>
-
-        <% if (isOwner) { %>
-          <div class="show-booking-notice">
-            <i class="fa-solid fa-house-user"></i>
-            <div><strong>You host this stay</strong><small>Manage availability and incoming requests from your host tools.</small></div>
-          </div>
-          <div class="show-booking-host-links">
-            <div class="show-host-compact-actions">
-              <a href="/listings/<%= listing.slug %>/edit" class="show-edit-btn show-host-compact-btn"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</a>
-              <a href="/host/listings/<%= listing._id %>/calendar" class="show-edit-btn show-host-compact-btn"><i class="fa-regular fa-calendar" aria-hidden="true"></i> Calendar</a>
-              <form method="POST" action="/listings/<%= listing.slug %>?_method=DELETE" onsubmit="return confirm('Are you sure you want to delete this listing?');">
-                <button class="show-delete-btn show-host-compact-btn" type="submit"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Delete</button>
-              </form>
-            </div>
-            <a href="/host/bookings" class="show-secondary-link">View guest bookings <i class="fa-solid fa-arrow-right"></i></a>
-          </div>
-        <% } else if (!isBookable) { %>
-          <div class="show-booking-notice" role="status">
-            <i class="fa-solid fa-circle-info"></i>
-            <div><strong>Rate unavailable</strong><small>Bookings are paused until the host sets a valid nightly price.</small></div>
-          </div>
-        <% } else if (!currUser) { %>
-          <p class="price-tax-note"><i class="fa-solid fa-circle-check"></i> GST is included in the displayed total</p>
-          <a href="/listings/<%= listing.slug %>/book" class="show-primary-btn booking-cta">Sign in to check dates <i class="fa-solid fa-arrow-right"></i></a>
-          <div class="price-panel-note"><i class="fa-solid fa-lock"></i> Sign in to select dates. Your booking is confirmed automatically after payment when rooms are available.</div>
-        <% } else { %>
-          <% if (typeof userListingBooking !== 'undefined' && userListingBooking) { %>
-            <% const userBookingStatus = userListingBooking.status || 'pending'; %>
-            <details class="show-user-booking-card">
-              <summary class="show-user-booking-summary">
-                <span>
-                  <small>Your existing booking</small>
-                  <strong><%= new Date(userListingBooking.checkIn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }) %> – <%= new Date(userListingBooking.checkOut).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }) %></strong>
-                </span>
-                <span class="booking-detail-status-pill booking-status-<%= userBookingStatus %>">
-                  <%= userBookingStatus === 'confirmed' ? 'Confirmed' : userBookingStatus === 'cancelled' ? 'Cancelled' : userBookingStatus === 'declined' ? 'Declined' : 'Pending' %>
-                </span>
-                <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-              </summary>
-              <div class="show-user-booking-actions">
-                <a href="/bookings/<%= userListingBooking._id %>" class="show-secondary-link">Reservation #<%= String(userListingBooking._id).slice(-6).toUpperCase() %> · View details <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
-                <% if (typeof canCancelUserListingBooking !== 'undefined' && canCancelUserListingBooking) { %>
-                  <form method="POST" action="/bookings/<%= userListingBooking._id %>/cancel" onsubmit="return confirm('<%= userListingBooking.paymentStatus === "paid" ? "The cancellation charge depends on the time until check-in and will be calculated using the published policy. Continue?" : "Are you sure you want to cancel this booking?" %>');">
-                    <input type="hidden" name="redirectTo" value="/listings/<%= listing.slug %>">
-                    <button type="submit" class="cancel-booking-btn">Cancel Booking</button>
-                  </form>
-                <% } %>
-              </div>
-            </details>
-          <% } %>
-
-          <%
-            const activeBookedRanges = Array.isArray(typeof bookedRanges !== 'undefined' ? bookedRanges : null) ? bookedRanges : [];
-            const activeAvailabilityRanges = Array.isArray(typeof availabilityRanges !== 'undefined' ? availabilityRanges : null)
-              ? availabilityRanges
-              : activeBookedRanges.map((r) => ({ ...r, isSoldOut: true, totalRooms: roomsCount, remainingRooms: 0 }));
-            const activeUserBookedRanges = Array.isArray(typeof userBookedRanges !== 'undefined' ? userBookedRanges : null) ? userBookedRanges : [];
-          %>
-          <details class="booking-availability-box booking-availability-compact show-calendar-panel">
-            <summary class="booking-availability-header">
-              <span><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Availability calendar</span>
-              <span class="booking-availability-count"><%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %> &middot; Up to <%= maxGuestsLimit %> guests</span>
-              <i class="fa-solid fa-chevron-down booking-availability-chevron" aria-hidden="true"></i>
-            </summary>
-            <div class="show-calendar-body">
-              <div class="show-cal-legend">
-                <span class="cal-leg-item"><i class="cal-dot is-available" aria-hidden="true"></i> Available</span>
-                <span class="cal-leg-item"><i class="cal-dot is-booked" aria-hidden="true"></i> Booked</span>
-                <span class="cal-leg-item"><i class="cal-dot is-blocked" aria-hidden="true"></i> Blocked</span>
-                <span class="cal-leg-item"><i class="cal-dot is-held" aria-hidden="true"></i> Held</span>
-              </div>
-              <div
-                id="showVisualCalendar"
-                class="show-visual-calendar"
-                data-availability-ranges='<%- JSON.stringify(activeAvailabilityRanges).replace(/'/g, "&#39;") %>'
-                data-total-rooms="<%= roomsCount %>"
-                data-checkin-input="checkIn"
-                data-checkout-input="checkOut"
-              ></div>
-            </div>
-          </details>
-          <% if (activeAvailabilityRanges.length) { %>
-            <details class="booking-availability-box booking-availability-compact">
-              <summary class="booking-availability-header">
-                <span><i class="fa-regular fa-clock" aria-hidden="true"></i> Scheduled slots</span>
-                <span class="booking-availability-count"><%= activeAvailabilityRanges.length %> slots</span>
-                <i class="fa-solid fa-chevron-down booking-availability-chevron" aria-hidden="true"></i>
-              </summary>
-              <div class="booked-dates-list">
-                <% activeAvailabilityRanges.forEach((range) => { %>
-                  <% if (range.isSoldOut) { %>
-                    <span class="booked-date-pill is-sold-out" title="<%= range.status === 'blocked' ? 'Blocked by host' : (roomsCount > 1 ? 'All ' + range.totalRooms + ' rooms occupied' : (range.status === 'confirmed' ? 'Confirmed booking' : range.status === 'held' ? 'Room temporarily held' : 'Pending booking request')) %>">
-                      <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
-                      <small><%= range.status === 'blocked' ? 'Blocked' : roomsCount > 1 ? 'Sold out' : (range.status === 'confirmed' ? 'Confirmed' : range.status === 'held' ? 'Held' : 'Pending') %></small>
-                    </span>
-                  <% } else if (roomsCount > 1) { %>
-                    <span class="booked-date-pill is-partial" title="Rooms still available on these dates">
-                      <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
-                      <small><%= range.remainingRooms %> of <%= range.totalRooms %> rooms left</small>
-                    </span>
-                  <% } %>
-                <% }) %>
-              </div>
-            </details>
-          <% } %>
-          <form
-            action="/listings/<%= listing._id %>/bookings"
-            method="POST"
-            class="booking-form show-inline-booking-form needs-validation"
-            data-listing-id="<%= listing._id %>"
-            data-total-rooms="<%= roomsCount %>"
-            data-max-guests="<%= maxGuestsLimit %>"
-            data-booked-ranges="<%= JSON.stringify(activeBookedRanges) %>"
-            data-availability-ranges="<%= JSON.stringify(activeAvailabilityRanges) %>"
-            data-user-booked-ranges="<%= JSON.stringify(activeUserBookedRanges) %>"
-            novalidate
-          >
-            <div class="show-preset-row" role="group" aria-label="Quick stay presets">
-              <button type="button" class="show-preset-btn" data-stay-preset="day_use_6" aria-pressed="false">Day Use (6h)</button>
-              <button type="button" class="show-preset-btn" data-stay-preset="half_day_12" aria-pressed="false">Half Day (12h)</button>
-              <button type="button" class="show-preset-btn" data-stay-preset="standard_night" aria-pressed="false">Standard Night</button>
-              <button type="button" class="show-preset-btn" data-stay-preset="one_half_days_36" aria-pressed="false">1.5 Days (36h)</button>
-            </div>
-            <div class="booking-date-guest-grid">
-              <div class="booking-date-grid">
-                <div>
-                  <label for="checkIn">Check-in <span class="required-star" aria-hidden="true">*</span></label>
-                  <input id="checkIn" name="booking[checkIn]" type="date" required min="<%= today %>" value="<%= initialInterval.checkIn %>">
-                </div>
-                <div>
-                  <label for="checkOut">Check-out <span class="required-star" aria-hidden="true">*</span></label>
-                  <input id="checkOut" name="booking[checkOut]" type="date" required min="<%= initialInterval.checkIn || today %>" value="<%= initialInterval.checkOut %>">
-                </div>
-                <div>
-                  <label for="startTime">Check-in time</label>
-                  <input id="startTime" name="booking[startTime]" type="time" value="<%= initialInterval.startTime || '14:00' %>">
-                </div>
-                <div>
-                  <label for="endTime">Check-out time</label>
-                  <input id="endTime" name="booking[endTime]" type="time" value="<%= initialInterval.endTime || '11:00' %>">
-                </div>
-              </div>
-
-              <div class="show-compact-field show-guest-count-field">
-                <label for="guests">Total Guests <span class="required-star" aria-hidden="true">*</span></label>
-                <input id="guests" name="booking[guests]" type="number" required min="1" max="<%= maxGuestsLimit %>" value="1" readonly aria-live="polite">
-                <input id="adultsInput" name="booking[adults]" type="hidden" value="1">
-                <input id="childrenInput" name="booking[children]" type="hidden" value="0">
-                <input id="infantsInput" name="booking[infants]" type="hidden" value="0">
-              </div>
-            </div>
-
-            <div class="smart-guest-counter" data-max-guests="<%= maxGuestsLimit %>" aria-label="Guest breakdown">
-              <div class="smart-guest-row">
-                <div>
-                  <strong>Adults</strong>
-                  <small>Ages 13+</small>
-                </div>
-                <div class="smart-stepper">
-                  <button type="button" class="smart-step-btn" data-guest-step="adults" data-delta="-1" aria-label="Decrease adults">&minus;</button>
-                  <span id="adultsCountDisplay">1</span>
-                  <button type="button" class="smart-step-btn" data-guest-step="adults" data-delta="1" aria-label="Increase adults">+</button>
-                </div>
-              </div>
-              <div class="smart-guest-row">
-                <div>
-                  <strong>Children</strong>
-                  <small><%= extraChildFee > 0 ? `Ages 2–12 · ₹${extraChildFee.toLocaleString("en-IN")}/night` : 'Ages 2–12 · Free' %></small>
-                </div>
-                <div class="smart-stepper">
-                  <button type="button" class="smart-step-btn" data-guest-step="children" data-delta="-1" aria-label="Decrease children">&minus;</button>
-                  <span id="childrenCountDisplay">0</span>
-                  <button type="button" class="smart-step-btn" data-guest-step="children" data-delta="1" aria-label="Increase children">+</button>
-                </div>
-              </div>
-              <div class="smart-guest-row">
-                <div>
-                  <strong>Infants</strong>
-                  <small><%= extraInfantFee > 0 ? `Under 2 · ₹${extraInfantFee.toLocaleString("en-IN")}/night` : 'Under 2 · Free' %></small>
-                </div>
-                <div class="smart-stepper">
-                  <button type="button" class="smart-step-btn" data-guest-step="infants" data-delta="-1" aria-label="Decrease infants">&minus;</button>
-                  <span id="infantsCountDisplay">0</span>
-                  <button type="button" class="smart-step-btn" data-guest-step="infants" data-delta="1" aria-label="Increase infants">+</button>
-                </div>
-              </div>
-            </div>
-
-            <div id="bookingConflictAlert" class="booking-conflict-alert" role="alert" hidden></div>
-
-            <div
-              id="bookingEstimate"
-              class="booking-estimate"
-              data-nightly-price="<%= basePrice %>"
-              data-gst-rate="<%= listing.gstRate === 0 ? '0' : '' %>"
-              data-discounts='<%- JSON.stringify(listingDiscounts).replace(/'/g, "&#39;") %>'
-              data-guest-pricing='<%- JSON.stringify(listingGuestPricing).replace(/'/g, "&#39;") %>'
-              hidden
-            >
-              <div id="bookingEstimateDiscountRow" class="booking-discount-line" hidden><span id="bookingEstimateDiscountLabel">Discount</span><strong id="bookingEstimateDiscount"></strong></div>
-              <div id="bookingEstimateGuestFeeRow" hidden><span id="bookingEstimateGuestFeeLabel">Child / Infant charges</span><strong id="bookingEstimateGuestFee"></strong></div>
-              <div><span id="bookingEstimateNights"></span><strong id="bookingEstimateSubtotal"></strong></div>
-              <div><span id="bookingEstimateGstLabel"><%= nightlyQuote.gstLabel || "GST" %></span><strong id="bookingEstimateGst"></strong></div>
-              <div class="booking-estimate-total"><span>Estimated total</span><strong id="bookingEstimateTotal"></strong></div>
-            </div>
-
-            <section class="show-guest-demographics-section show-primary-guest-minimal" aria-labelledby="primaryGuestHeading">
-              <div class="show-guest-demographics-heading">
-                <h3 id="primaryGuestHeading"><i class="fa-solid fa-user-check" aria-hidden="true"></i> Primary guest details</h3>
-                <span>Optional guests added after confirmation</span>
-              </div>
-              <div class="show-compact-field">
-                <label id="guestNameLabel" for="guestName">Full Name <span class="required-star" aria-hidden="true">*</span></label>
-                <input id="guestName" name="booking[guestName]" type="text" required minlength="2" maxlength="80" value="<%= currUser.username || '' %>" autocomplete="name" placeholder="Primary guest full name">
-              </div>
-              <div class="show-contact-fields-grid">
-                <div class="show-compact-field">
-                  <label for="guestPhone">Mobile Number <span class="required-star" aria-hidden="true">*</span></label>
-                  <input id="guestPhone" name="booking[guestPhone]" type="tel" inputmode="numeric" required minlength="10" maxlength="10" pattern="^\d{10}$" value="<%= currUser.phone || '' %>" autocomplete="tel-national" placeholder="10-digit mobile">
-                </div>
-
-                <div class="show-compact-field">
-                  <label for="guestEmail">Email <span class="required-star" aria-hidden="true">*</span></label>
-                  <input id="guestEmail" name="booking[guestEmail]" type="email" required pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$" value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
-                </div>
-              </div>
-            </section>
-
-            <div id="bookingPaymentAlert" class="booking-payment-alert" role="alert" hidden></div>
-            <button class="booking-submit-btn show-inline-submit" type="submit">Review booking <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
-          </form>
-          <details class="booking-cancellation-policy-toggle">
-            <summary>Cancellation policy</summary>
-            <%- include("_booking-cancellation-policy.ejs") %>
-          </details>
-          <%- include("_booking-review-dialog.ejs") %>
-          <div class="show-card-footer">
-            <span><i class="fa-solid fa-lock" aria-hidden="true"></i> Details kept private</span>
-          </div>
-        <% } %>
-      </div>
-
-      <section class="reviews-section show-sidebar-reviews" id="reviews">
+      <section class="reviews-section show-discover-reviews" id="reviews">
         <div class="section-heading-row">
           <div><span class="section-kicker">Guestbook</span><h2>Guest reviews</h2></div>
-          <span class="review-count"><i class="fa-solid fa-star"></i> <%= reviews.length %> <%= reviews.length === 1 ? 'review' : 'reviews' %></span>
+          <span class="review-count"><i class="fa-solid fa-star" aria-hidden="true"></i> <%= reviews.length %> <%= reviews.length === 1 ? 'review' : 'reviews' %></span>
         </div>
 
         <% if (currUser && canReviewStay && reviewEligibleBooking) { %>
@@ -438,12 +210,329 @@
           <div class="reviews-empty"><i class="fa-regular fa-comment-dots"></i><strong>Be the first to share a thought</strong><span>This stay does not have a review yet.</span></div>
         <% } %>
       </section>
+    </div>
+
+    <!-- COLUMN 2: CUSTOMIZE YOUR STAY -->
+    <section class="show-col-customize" id="customize" aria-labelledby="customizeStayHeading">
+      <div class="price-panel show-customize-card">
+        <div class="show-col-header">
+          <span class="section-kicker">Customize stay</span>
+          <h2 id="customizeStayHeading">Dates, times &amp; guests</h2>
+        </div>
+
+        <% if (isOwner) { %>
+          <div class="show-booking-notice">
+            <i class="fa-solid fa-house-user"></i>
+            <div><strong>You host this stay</strong><small>Manage room availability blocks, pricing rules, and incoming requests.</small></div>
+          </div>
+          <div class="show-booking-host-links">
+            <div class="show-host-compact-actions">
+              <a href="/listings/<%= listing.slug %>/edit" class="show-edit-btn show-host-compact-btn"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</a>
+              <a href="/host/listings/<%= listing._id %>/calendar" class="show-edit-btn show-host-compact-btn"><i class="fa-regular fa-calendar" aria-hidden="true"></i> Calendar</a>
+              <form method="POST" action="/listings/<%= listing.slug %>?_method=DELETE" onsubmit="return confirm('Are you sure you want to delete this listing?');">
+                <button class="show-delete-btn show-host-compact-btn" type="submit"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Delete</button>
+              </form>
+            </div>
+            <a href="/host/bookings" class="show-secondary-link">View guest bookings <i class="fa-solid fa-arrow-right"></i></a>
+          </div>
+        <% } else if (!isBookable) { %>
+          <div class="show-booking-notice" role="status">
+            <i class="fa-solid fa-circle-info"></i>
+            <div><strong>Rate unavailable</strong><small>Bookings are paused until the host sets a valid nightly price.</small></div>
+          </div>
+        <% } else if (!currUser) { %>
+          <div class="show-booking-notice">
+            <i class="fa-solid fa-calendar-check"></i>
+            <div><strong>Flexible hourly &amp; nightly booking</strong><small>Sign in to pick 6h/12h/Night/36h presets, check live room availability, and reserve.</small></div>
+          </div>
+          <a href="/listings/<%= listing.slug %>/book" class="show-primary-btn booking-cta">Sign in to customize stay <i class="fa-solid fa-arrow-right"></i></a>
+        <% } else { %>
+          <% if (typeof userListingBooking !== 'undefined' && userListingBooking) { %>
+            <% const userBookingStatus = userListingBooking.status || 'pending'; %>
+            <details class="show-user-booking-card">
+              <summary class="show-user-booking-summary">
+                <span>
+                  <small>Your existing booking</small>
+                  <strong><%= new Date(userListingBooking.checkIn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }) %> – <%= new Date(userListingBooking.checkOut).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }) %></strong>
+                </span>
+                <span class="booking-detail-status-pill booking-status-<%= userBookingStatus %>">
+                  <%= userBookingStatus === 'confirmed' ? 'Confirmed' : userBookingStatus === 'cancelled' ? 'Cancelled' : userBookingStatus === 'declined' ? 'Declined' : 'Pending' %>
+                </span>
+                <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+              </summary>
+              <div class="show-user-booking-actions">
+                <a href="/bookings/<%= userListingBooking._id %>" class="show-secondary-link">Reservation #<%= String(userListingBooking._id).slice(-6).toUpperCase() %> &middot; View details <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+                <% if (typeof canCancelUserListingBooking !== 'undefined' && canCancelUserListingBooking) { %>
+                  <form method="POST" action="/bookings/<%= userListingBooking._id %>/cancel" onsubmit="return confirm('<%= userListingBooking.paymentStatus === "paid" ? "The cancellation charge depends on the time until check-in and will be calculated using the published policy. Continue?" : "Are you sure you want to cancel this booking?" %>');">
+                    <input type="hidden" name="redirectTo" value="/listings/<%= listing.slug %>">
+                    <button type="submit" class="cancel-booking-btn">Cancel Booking</button>
+                  </form>
+                <% } %>
+              </div>
+            </details>
+          <% } %>
+
+          <%
+            const activeBookedRanges = Array.isArray(typeof bookedRanges !== 'undefined' ? bookedRanges : null) ? bookedRanges : [];
+            const activeAvailabilityRanges = Array.isArray(typeof availabilityRanges !== 'undefined' ? availabilityRanges : null)
+              ? availabilityRanges
+              : activeBookedRanges.map((r) => ({ ...r, isSoldOut: true, totalRooms: roomsCount, remainingRooms: 0 }));
+            const activeUserBookedRanges = Array.isArray(typeof userBookedRanges !== 'undefined' ? userBookedRanges : null) ? userBookedRanges : [];
+          %>
+
+          <form
+            id="bookingForm"
+            action="/listings/<%= listing._id %>/bookings"
+            method="POST"
+            class="booking-form show-inline-booking-form needs-validation"
+            data-listing-id="<%= listing._id %>"
+            data-total-rooms="<%= roomsCount %>"
+            data-max-guests="<%= maxGuestsLimit %>"
+            data-booked-ranges="<%= JSON.stringify(activeBookedRanges) %>"
+            data-availability-ranges="<%= JSON.stringify(activeAvailabilityRanges) %>"
+            data-user-booked-ranges="<%= JSON.stringify(activeUserBookedRanges) %>"
+            novalidate
+          >
+            <div class="show-customize-block">
+              <span class="show-step-label">Quick stay presets</span>
+              <div class="show-preset-row" role="group" aria-label="Quick stay presets">
+                <button type="button" class="show-preset-btn" data-stay-preset="day_use_6" aria-pressed="false">Day Use (6h)</button>
+                <button type="button" class="show-preset-btn" data-stay-preset="half_day_12" aria-pressed="false">Half Day (12h)</button>
+                <button type="button" class="show-preset-btn" data-stay-preset="standard_night" aria-pressed="false">Standard Night</button>
+                <button type="button" class="show-preset-btn" data-stay-preset="one_half_days_36" aria-pressed="false">1.5 Days (36h)</button>
+              </div>
+            </div>
+
+            <div class="show-customize-block">
+              <span class="show-step-label">Check-in &amp; check-out</span>
+              <div class="booking-date-grid">
+                <div>
+                  <label for="checkIn">Check-in <span class="required-star" aria-hidden="true">*</span></label>
+                  <input id="checkIn" name="booking[checkIn]" type="date" required min="<%= today %>" value="<%= initialInterval.checkIn %>">
+                </div>
+                <div>
+                  <label for="checkOut">Check-out <span class="required-star" aria-hidden="true">*</span></label>
+                  <input id="checkOut" name="booking[checkOut]" type="date" required min="<%= initialInterval.checkIn || today %>" value="<%= initialInterval.checkOut %>">
+                </div>
+                <div>
+                  <label for="startTime">Check-in time</label>
+                  <input id="startTime" name="booking[startTime]" type="time" value="<%= initialInterval.startTime || '14:00' %>">
+                </div>
+                <div>
+                  <label for="endTime">Check-out time</label>
+                  <input id="endTime" name="booking[endTime]" type="time" value="<%= initialInterval.endTime || '11:00' %>">
+                </div>
+              </div>
+            </div>
+
+            <div class="show-customize-block">
+              <div class="show-availability-status-row">
+                <span class="show-step-label">Live room availability</span>
+                <span id="liveAvailabilityPill" class="live-availability-pill is-idle" aria-live="polite">Select dates</span>
+              </div>
+              <div id="bookingConflictAlert" class="booking-conflict-alert" role="alert" hidden></div>
+
+              <details class="booking-availability-box booking-availability-compact show-calendar-panel">
+                <summary class="booking-availability-header">
+                  <span><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Availability calendar</span>
+                  <span class="booking-availability-count"><%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %></span>
+                  <i class="fa-solid fa-chevron-down booking-availability-chevron" aria-hidden="true"></i>
+                </summary>
+                <div class="show-calendar-body">
+                  <div class="show-cal-legend">
+                    <span class="cal-leg-item"><i class="cal-dot is-available" aria-hidden="true"></i> Available</span>
+                    <span class="cal-leg-item"><i class="cal-dot is-booked" aria-hidden="true"></i> Booked</span>
+                    <span class="cal-leg-item"><i class="cal-dot is-blocked" aria-hidden="true"></i> Blocked</span>
+                    <span class="cal-leg-item"><i class="cal-dot is-held" aria-hidden="true"></i> Held</span>
+                  </div>
+                  <div
+                    id="showVisualCalendar"
+                    class="show-visual-calendar"
+                    data-availability-ranges='<%- JSON.stringify(activeAvailabilityRanges).replace(/'/g, "&#39;") %>'
+                    data-total-rooms="<%= roomsCount %>"
+                    data-checkin-input="checkIn"
+                    data-checkout-input="checkOut"
+                  ></div>
+                </div>
+              </details>
+              <% if (activeAvailabilityRanges.length) { %>
+                <details class="booking-availability-box booking-availability-compact">
+                  <summary class="booking-availability-header">
+                    <span><i class="fa-regular fa-clock" aria-hidden="true"></i> Scheduled slots</span>
+                    <span class="booking-availability-count"><%= activeAvailabilityRanges.length %> slots</span>
+                    <i class="fa-solid fa-chevron-down booking-availability-chevron" aria-hidden="true"></i>
+                  </summary>
+                  <div class="booked-dates-list">
+                    <% activeAvailabilityRanges.forEach((range) => { %>
+                      <% if (range.isSoldOut) { %>
+                        <span class="booked-date-pill is-sold-out" title="<%= range.status === 'blocked' ? 'Blocked by host' : (roomsCount > 1 ? 'All ' + range.totalRooms + ' rooms occupied' : (range.status === 'confirmed' ? 'Confirmed booking' : range.status === 'held' ? 'Room temporarily held' : 'Pending booking request')) %>">
+                          <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
+                          <small><%= range.status === 'blocked' ? 'Blocked' : roomsCount > 1 ? 'Sold out' : (range.status === 'confirmed' ? 'Confirmed' : range.status === 'held' ? 'Held' : 'Pending') %></small>
+                        </span>
+                      <% } else if (roomsCount > 1) { %>
+                        <span class="booked-date-pill is-partial" title="Rooms still available on these dates">
+                          <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
+                          <small><%= range.remainingRooms %> of <%= range.totalRooms %> rooms left</small>
+                        </span>
+                      <% } %>
+                    <% }) %>
+                  </div>
+                </details>
+              <% } %>
+            </div>
+
+            <div class="show-customize-block">
+              <div class="show-compact-field show-guest-count-field show-guest-total-header">
+                <label for="guests">Guests <span class="show-guest-cap-hint">(Max <%= maxGuestsLimit %>)</span></label>
+                <input id="guests" name="booking[guests]" type="number" required min="1" max="<%= maxGuestsLimit %>" value="1" readonly aria-live="polite">
+                <input id="adultsInput" name="booking[adults]" type="hidden" value="1">
+                <input id="childrenInput" name="booking[children]" type="hidden" value="0">
+                <input id="infantsInput" name="booking[infants]" type="hidden" value="0">
+              </div>
+
+              <div class="smart-guest-counter" data-max-guests="<%= maxGuestsLimit %>" aria-label="Guest breakdown">
+                <div class="smart-guest-row">
+                  <div><strong>Adults</strong><small>Ages 13+</small></div>
+                  <div class="smart-stepper">
+                    <button type="button" class="smart-step-btn" data-guest-step="adults" data-delta="-1" aria-label="Decrease adults">&minus;</button>
+                    <span id="adultsCountDisplay">1</span>
+                    <button type="button" class="smart-step-btn" data-guest-step="adults" data-delta="1" aria-label="Increase adults">+</button>
+                  </div>
+                </div>
+                <div class="smart-guest-row">
+                  <div><strong>Children</strong><small><%= extraChildFee > 0 ? `Ages 2–12 · ₹${extraChildFee.toLocaleString("en-IN")}/night` : 'Ages 2–12 · Free' %></small></div>
+                  <div class="smart-stepper">
+                    <button type="button" class="smart-step-btn" data-guest-step="children" data-delta="-1" aria-label="Decrease children">&minus;</button>
+                    <span id="childrenCountDisplay">0</span>
+                    <button type="button" class="smart-step-btn" data-guest-step="children" data-delta="1" aria-label="Increase children">+</button>
+                  </div>
+                </div>
+                <div class="smart-guest-row">
+                  <div><strong>Infants</strong><small><%= extraInfantFee > 0 ? `Under 2 · ₹${extraInfantFee.toLocaleString("en-IN")}/night` : 'Under 2 · Free' %></small></div>
+                  <div class="smart-stepper">
+                    <button type="button" class="smart-step-btn" data-guest-step="infants" data-delta="-1" aria-label="Decrease infants">&minus;</button>
+                    <span id="infantsCountDisplay">0</span>
+                    <button type="button" class="smart-step-btn" data-guest-step="infants" data-delta="1" aria-label="Increase infants">+</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Revealed cleanly ONLY after valid & available dates/room selection -->
+            <section id="primaryGuestSection" class="show-guest-demographics-section show-primary-guest-minimal" aria-labelledby="primaryGuestHeading" hidden>
+              <div class="show-guest-demographics-heading">
+                <h3 id="primaryGuestHeading"><i class="fa-solid fa-user-check" aria-hidden="true"></i> Primary guest details</h3>
+                <span>Optional guests later</span>
+              </div>
+              <div class="show-compact-field">
+                <label id="guestNameLabel" for="guestName">Full Name <span class="required-star" aria-hidden="true">*</span></label>
+                <input id="guestName" name="booking[guestName]" type="text" required minlength="2" maxlength="80" value="<%= currUser.username || '' %>" autocomplete="name" placeholder="Primary guest full name">
+              </div>
+              <div class="show-contact-fields-grid">
+                <div class="show-compact-field">
+                  <label for="guestPhone">Mobile Number <span class="required-star" aria-hidden="true">*</span></label>
+                  <input id="guestPhone" name="booking[guestPhone]" type="tel" inputmode="numeric" required minlength="10" maxlength="10" pattern="^\d{10}$" value="<%= currUser.phone || '' %>" autocomplete="tel-national" placeholder="10-digit mobile">
+                </div>
+
+                <div class="show-compact-field">
+                  <label for="guestEmail">Email <span class="required-star" aria-hidden="true">*</span></label>
+                  <input id="guestEmail" name="booking[guestEmail]" type="email" required pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$" value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
+                </div>
+              </div>
+            </section>
+          </form>
+        <% } %>
+      </div>
+    </section>
+
+    <!-- COLUMN 3: STICKY BOOKING SUMMARY -->
+    <aside class="show-side-panel show-col-summary" id="booking" aria-label="Booking summary">
+      <div class="price-panel show-booking-card show-summary-sticky-card">
+        <div class="price-panel-top">
+          <span><i class="fa-solid fa-receipt" aria-hidden="true"></i> Booking summary</span>
+          <span class="show-rate-meta"><%= roomsCount > 1 ? `${roomsCount} rooms` : 'Entire stay' %></span>
+        </div>
+
+        <div class="show-price show-price-compact">
+          <span>&#8377;</span><strong><%= totalPrice.toLocaleString("en-IN") %></strong><small> / night incl. tax</small>
+        </div>
+        <p class="show-compact-tax">
+          <% if (nightlyQuote.gstRate > 0) { %>
+            Base &#8377; <%= basePrice.toLocaleString("en-IN") %> + &#8377; <%= gstAmount.toLocaleString("en-IN") %> <%= nightlyQuote.gstLabel || "GST" %>
+          <% } else { %>
+            Base &#8377; <%= basePrice.toLocaleString("en-IN") %> &middot; <%= nightlyQuote.gstLabel || "GST (0% Exempt)" %>
+          <% } %>
+        </p>
+
+        <% if (isOwner) { %>
+          <div class="summary-empty-state">
+            <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+            <p>You own this listing. Open your host calendar to block slots or adjust discount and child pricing rules.</p>
+          </div>
+        <% } else if (!isBookable) { %>
+          <div class="summary-empty-state">
+            <i class="fa-solid fa-circle-pause" aria-hidden="true"></i>
+            <p>Pricing unavailable while rate setup is paused by host.</p>
+          </div>
+        <% } else if (!currUser) { %>
+          <div class="summary-empty-state">
+            <i class="fa-solid fa-lock" aria-hidden="true"></i>
+            <p>Sign in to calculate exact all-in fare, discounts, and Taxes for your dates.</p>
+          </div>
+          <a href="/listings/<%= listing.slug %>/book" class="show-primary-btn booking-cta w-100">Continue to book <i class="fa-solid fa-arrow-right"></i></a>
+        <% } else { %>
+          <div id="summaryEmptyPrompt" class="summary-empty-state">
+            <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+            <p>Select your stay preset or check-in/out dates to see live availability &amp; total price.</p>
+          </div>
+
+          <div
+            id="bookingEstimate"
+            class="booking-estimate show-summary-estimate"
+            data-nightly-price="<%= basePrice %>"
+            data-gst-rate="<%= listing.gstRate === 0 ? '0' : '' %>"
+            data-discounts='<%- JSON.stringify(listingDiscounts).replace(/'/g, "&#39;") %>'
+            data-guest-pricing='<%- JSON.stringify(listingGuestPricing).replace(/'/g, "&#39;") %>'
+            hidden
+          >
+            <div class="summary-selection-pill" id="summarySelectionMeta"></div>
+            <div id="bookingEstimateDiscountRow" class="booking-discount-line" hidden><span id="bookingEstimateDiscountLabel">Discount</span><strong id="bookingEstimateDiscount"></strong></div>
+            <div id="bookingEstimateGuestFeeRow" hidden><span id="bookingEstimateGuestFeeLabel">Child / Infant charges</span><strong id="bookingEstimateGuestFee"></strong></div>
+            <div><span id="bookingEstimateNights"></span><strong id="bookingEstimateSubtotal"></strong></div>
+            <div><span id="bookingEstimateGstLabel"><%= nightlyQuote.gstLabel || "GST" %></span><strong id="bookingEstimateGst"></strong></div>
+            <div class="booking-estimate-total"><span>Total payable</span><strong id="bookingEstimateTotal"></strong></div>
+          </div>
+
+          <div id="bookingPaymentAlert" class="booking-payment-alert" role="alert" hidden></div>
+
+          <button id="bookingContinueBtn" form="bookingForm" class="booking-submit-btn show-inline-submit" type="submit" disabled>
+            Continue to payment <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </button>
+
+          <details class="booking-cancellation-policy-toggle">
+            <summary>Cancellation policy</summary>
+            <%- include("_booking-cancellation-policy.ejs") %>
+          </details>
+          <%- include("_booking-review-dialog.ejs") %>
+
+          <div class="show-card-footer">
+            <span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> 15-min room hold before Razorpay checkout</span>
+          </div>
+        <% } %>
+      </div>
     </aside>
   </div>
+
   <% if (!isOwner && isBookable) { %>
-    <div class="mobile-booking-bar">
-      <span><strong>&#8377; <%= totalPrice.toLocaleString("en-IN") %></strong><small>/ night, incl. GST</small></span>
-      <a href="<%= currUser ? '#booking' : `/listings/${listing.slug}/book` %>"><%= currUser ? 'Choose dates' : 'Sign in to book' %><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+    <div class="mobile-booking-bar" id="mobileBookingBar">
+      <span>
+        <strong id="mobileBarPrice">&#8377; <%= totalPrice.toLocaleString("en-IN") %></strong>
+        <small id="mobileBarSub">/ night &middot; incl. GST</small>
+      </span>
+      <a href="<%= currUser ? '#customize' : `/listings/${listing.slug}/book` %>" id="mobileBarCta">
+        <%= currUser ? 'Customize & Book' : 'Sign in to book' %>
+        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+      </a>
     </div>
   <% } %>
 </main>
@@ -453,4 +542,4 @@
 <script src="/js/listingGallery.js"></script>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script src="/js/visualCalendar.js"></script>
-<script src="/js/booking.js?v=9"></script>
+<script src="/js/booking.js?v=10"></script>

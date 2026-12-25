@@ -2926,12 +2926,37 @@ html.dark-mode .flash-wishlist .flash-close {
 .show-heading-mark i {
   color: #e6a646;
 }
+.container:has(.listing-show-page) {
+  max-width: 1360px;
+}
+
 .show-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.38fr) minmax(360px, 1fr);
   align-items: start;
   gap: 1.45rem;
   overflow: visible;
+}
+
+.show-layout.show-layout-3col {
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1.05fr) minmax(300px, 0.92fr);
+  gap: 1.4rem;
+}
+
+@media (max-width: 1240px) {
+  .show-layout.show-layout-3col {
+    grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.95fr);
+  }
+  .show-layout.show-layout-3col .show-col-summary {
+    grid-column: 1 / -1;
+    position: static;
+  }
+}
+
+@media (max-width: 900px) {
+  .show-layout.show-layout-3col {
+    grid-template-columns: 1fr;
+  }
 }
 .show-main-column {
   display: grid;
@@ -14202,6 +14227,209 @@ html.dark-mode .host-calendar-table caption {
 .host-verify-pill.is-missing {
   background: #f3efec;
   color: #6b5f5a;
+}
+
+/* =========================================================
+   3-Column StayPoint Booking Page Polish
+   ========================================================= */
+
+.show-col-header {
+  margin-bottom: 0.8rem;
+}
+
+.show-col-header h2 {
+  margin: 0.15rem 0 0;
+  font-size: 1.12rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #241e1c;
+}
+
+.show-customize-card {
+  padding: 1.15rem 1.2rem;
+  border-radius: 1.25rem;
+  border: 1px solid #ede2dc;
+  background: #fff;
+  box-shadow: 0 12px 30px rgba(55, 38, 31, 0.05);
+}
+
+.show-customize-block {
+  margin-top: 0.85rem;
+}
+
+.show-step-label {
+  display: block;
+  margin-bottom: 0.38rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #776a64;
+}
+
+.show-availability-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.38rem;
+}
+
+.show-availability-status-row .show-step-label {
+  margin-bottom: 0;
+}
+
+.live-availability-pill {
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.live-availability-pill.is-idle {
+  background: #f5efec;
+  color: #716661;
+}
+
+.live-availability-pill.is-available {
+  background: #e9f7f0;
+  color: #167a56;
+}
+
+.live-availability-pill.is-unavailable {
+  background: #fdebec;
+  color: #b42338;
+}
+
+.show-guest-total-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.show-guest-total-header input {
+  inline-size: 64px;
+  text-align: center;
+  font-weight: 800;
+  background: #faf6f4;
+}
+
+.show-guest-cap-hint {
+  font-weight: 600;
+  color: #81736d;
+  font-size: 0.72rem;
+}
+
+.show-summary-sticky-card {
+  position: sticky;
+  top: 86px;
+  border-top: 3px solid #ff385c;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.summary-empty-state {
+  padding: 0.85rem;
+  border: 1px dashed #e4d7d0;
+  border-radius: 0.85rem;
+  background: #fcf9f7;
+  color: #6b5f5a;
+  font-size: 0.79rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+}
+
+.summary-empty-state i {
+  color: #ff385c;
+  margin-top: 0.15rem;
+}
+
+.summary-empty-state p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.summary-selection-pill {
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.55rem;
+  background: #fff0f3;
+  color: #b42338;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.show-amenities-section {
+  margin-top: 1.15rem;
+  padding-top: 1rem;
+  border-top: 1px solid #f0e6e0;
+}
+
+.show-amenities-section h3 {
+  font-size: 0.94rem;
+  font-weight: 800;
+  margin-bottom: 0.6rem;
+  color: #292321;
+}
+
+.show-amenities-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.85rem;
+  font-size: 0.8rem;
+  color: #4f4541;
+}
+
+.show-amenities-grid li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.show-amenities-grid i {
+  color: #ff385c;
+  inline-size: 16px;
+  text-align: center;
+}
+
+.show-discount-ribbons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.7rem;
+}
+
+@media (max-width: 640px) {
+  .show-amenities-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+html.dark-mode .show-customize-card {
+  background: #231f1f;
+  border-color: #3f3736;
+  color: #f1ece9;
+}
+
+html.dark-mode .show-col-header h2,
+html.dark-mode .show-amenities-section h3 {
+  color: #f1ece9;
+}
+
+html.dark-mode .show-amenities-grid,
+html.dark-mode .show-step-label {
+  color: #b7ada8;
+}
+
+html.dark-mode .summary-empty-state {
+  color: #b7ada8;
+  background: #1c1919;
+  border-color: #3f3736;
 }
 
 html.dark-mode .booking-priority-banner,

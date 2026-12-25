@@ -45,9 +45,17 @@ const maxGuestsLimit = Math.max(
   Math.min(50, Number(bookingForm?.dataset.maxGuests || guestCountInput?.max || 50)),
 );
 const conflictAlert = document.getElementById("bookingConflictAlert");
+const liveAvailabilityPill = document.getElementById("liveAvailabilityPill");
+const primaryGuestSection = document.getElementById("primaryGuestSection");
+const summaryEmptyPrompt = document.getElementById("summaryEmptyPrompt");
+const summarySelectionMeta = document.getElementById("summarySelectionMeta");
+const mobileBarPrice = document.getElementById("mobileBarPrice");
+const mobileBarSub = document.getElementById("mobileBarSub");
 const checkInFeedback = document.getElementById("checkInDateFeedback");
 const checkOutFeedback = document.getElementById("checkOutDateFeedback");
-const submitButton = bookingForm?.querySelector('button[type="submit"]');
+const submitButton =
+  bookingForm?.querySelector('button[type="submit"]') ||
+  document.querySelector('button[type="submit"][form="bookingForm"]');
 
 function parseBookedRangesAttr(attrValue) {
   if (!attrValue) return [];
@@ -146,6 +154,12 @@ function findRangeContainingDate(ranges, startAtMs) {
   });
 }
 
+function setLiveAvailabilityStatus(state, text) {
+  if (!liveAvailabilityPill) return;
+  liveAvailabilityPill.className = `live-availability-pill is-${state}`;
+  liveAvailabilityPill.textContent = text;
+}
+
 function setConflictState(message) {
   if (conflictAlert) {
     conflictAlert.textContent = "";
@@ -157,6 +171,7 @@ function setConflictState(message) {
       text.textContent = message;
       conflictAlert.append(icon, text);
       conflictAlert.hidden = false;
+      setLiveAvailabilityStatus("unavailable", "Unavailable");
     } else {
       conflictAlert.hidden = true;
     }
@@ -721,12 +736,46 @@ function updateBookingEstimate() {
   if (!checkInInput || !checkOutInput) return;
   const areDatesValid = validateBookingDates();
   window.StayPointCalendar?.refresh?.();
-  if (!estimateBox) return;
+
+  if (primaryGuestSection) {
+    primaryGuestSection.hidden = !areDatesValid;
+  }
+
+  if (areDatesValid) {
+    setLiveAvailabilityStatus("available", "Available");
+  } else if (!conflictAlert || conflictAlert.hidden) {
+    setLiveAvailabilityStatus("idle", checkInInput.value && !checkOutInput.value ? "Pick check-out" : "Select dates");
+  }
 
   const quote = areDatesValid ? computeCheckoutQuote() : null;
+  if (submitButton) {
+    submitButton.disabled = !areDatesValid || !quote;
+  }
+
+  if (!estimateBox) return;
+
   if (!quote) {
     estimateBox.hidden = true;
+    if (summaryEmptyPrompt) summaryEmptyPrompt.hidden = false;
     return;
+  }
+
+  if (summaryEmptyPrompt) summaryEmptyPrompt.hidden = true;
+  if (summarySelectionMeta) {
+    const a = Number(adultsInput?.value || 1);
+    const c = Number(childrenInput?.value || 0);
+    const i = Number(infantsInput?.value || 0);
+    const p = [`${a} adult${a === 1 ? "" : "s"}`];
+    if (c > 0) p.push(`${c} child${c === 1 ? "" : "ren"}`);
+    if (i > 0) p.push(`${i} infant${i === 1 ? "" : "s"}`);
+    summarySelectionMeta.textContent = `${quote.durationLabel} · ${p.join(", ")}`;
+  }
+
+  if (mobileBarPrice) {
+    mobileBarPrice.textContent = `₹ ${quote.totalAmount.toLocaleString("en-IN")}`;
+  }
+  if (mobileBarSub) {
+    mobileBarSub.textContent = `${quote.durationLabel} · incl. ${quote.gstLabel || "GST"}`;
   }
 
   if (estimateNights) {
