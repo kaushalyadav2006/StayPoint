@@ -14767,6 +14767,49 @@ html.dark-mode {
   .sp-calendar-dropdown .sp-guests-trigger > span,
   .sp-scheduled-slots-block > strong { color: var(--text); }
   .sp-scheduled-slots-block { border-top-color: #393133; }
+  .sp-availability-link { color: #ff6b81; }
+  .sp-availability-link:hover,
+  .sp-availability-link:focus-visible { color: #ff859d; }
+  .sp-availability-disclosure .sp-calendar-menu {
+    background: var(--surface);
+    border-color: var(--line);
+  }
+}
+
+.sp-availability-disclosure {
+  display: block;
+}
+
+.sp-availability-link {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 0;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #e11d48;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.sp-availability-link::-webkit-details-marker {
+  display: none;
+}
+
+.sp-availability-link:hover,
+.sp-availability-link:focus-visible {
+  color: #be123c;
+  outline-offset: 3px;
+}
+
+.sp-availability-disclosure .sp-calendar-menu {
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid #eadbd8;
+  border-radius: 12px;
+  background: #ffffff;
 }
 
 .sp-calendar-dropdown .sp-guests-trigger > span {
