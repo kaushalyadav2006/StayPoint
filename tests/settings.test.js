@@ -375,11 +375,122 @@ async function run() {
       assert(wrongOtpReq._flashes.some((f) => f.type === "error"));
       fresh = await User.findById(guest._id).lean();
       assert.strictEqual(fresh.email, `setguest_${suffix}@example.com`);
+      assert.strictEqual(fresh.emailChangeOtpAttempts, 1);
 
-      // Correct OTP replaces old email & clears pending fields
+      // Resend cooldown: immediate resend within 60s is blocked
+      const earlyResendReq = createMockReq({
+        user: await User.findById(guest._id),
+      });
+      await userController.resendEmailChangeOtp(earlyResendReq, createMockRes(), (err) => {
+        if (err) throw err;
+      });
+      assert(earlyResendReq._flashes.some((f) => f.type === "error" && f.msg.includes("wait")));
+
+      // After 60s cooldown, resend succeeds with a new code and resets attempts to 0
+      await User.findByIdAndUpdate(guest._id, {
+        emailChangeOtpSentAt: new Date(Date.now() - 61 * 1000),
+      });
+      let resentCode = "";
+      mailerService.sendEmailChangeOtp = async ({ code }) => {
+        resentCode = code;
+        return { sent: true };
+      };
+      const okResendReq = createMockReq({
+        user: await User.findById(guest._id),
+      });
+      await userController.resendEmailChangeOtp(okResendReq, createMockRes(), (err) => {
+        if (err) throw err;
+      });
+      assert(okResendReq._flashes.some((f) => f.type === "success"));
+      assert.strictEqual(resentCode.length, 6);
+      assert.strictEqual((await User.findById(guest._id).lean()).emailChangeOtpAttempts, 0);
+
+      // Hourly resend limit: 5 sends per hour blocks further resends
+      await User.findByIdAndUpdate(guest._id, {
+        emailChangeOtpSentAt: new Date(Date.now() - 61 * 1000),
+        emailChangeResendCount: 5,
+        emailChangeResendWindowStart: new Date(Date.now() - 5 * 60 * 1000),
+      });
+      const limitResendReq = createMockReq({
+        user: await User.findById(guest._id),
+      });
+      await userController.resendEmailChangeOtp(limitResendReq, createMockRes(), (err) => {
+        if (err) throw err;
+      });
+      assert(limitResendReq._flashes.some((f) => f.type === "error" && f.msg.includes("Too many")));
+
+      // Attempt limit: 5 wrong OTP guesses clears pending state cleanly
+      for (let i = 0; i < 5; i++) {
+        const tryWrong = createMockReq({
+          user: await User.findById(guest._id),
+          body: { otp: "111111" },
+        });
+        await userController.verifyEmailChangeOtp(tryWrong, createMockRes(), (err) => {
+          if (err) throw err;
+        });
+        assert(tryWrong._flashes.some((f) => f.type === "error"));
+      }
+      assert.strictEqual((await User.findById(guest._id).lean()).pendingEmail || "", "");
+
+      // Expired code test: expired timestamp rejects even with the right OTP
+      await User.findByIdAndUpdate(guest._id, {
+        emailChangeOtpSentAt: new Date(Date.now() - 120 * 1000),
+        emailChangeResendCount: 1,
+        emailChangeResendWindowStart: new Date(Date.now() - 120 * 1000),
+      });
+      let expCode = "";
+      mailerService.sendEmailChangeOtp = async ({ code }) => {
+        expCode = code;
+        return { sent: true };
+      };
+      await userController.requestEmailChangeOtp(
+        createMockReq({
+          user: await User.findById(guest._id),
+          body: { currentPassword: "OldPass@123", email: `expired_${suffix}@example.com` },
+        }),
+        createMockRes(),
+        (err) => {
+          if (err) throw err;
+        },
+      );
+      await User.findByIdAndUpdate(guest._id, {
+        emailChangeOtpExpiresAt: new Date(Date.now() - 5 * 1000),
+      });
+      const expiredVerifyReq = createMockReq({
+        user: await User.findById(guest._id),
+        body: { otp: expCode },
+      });
+      await userController.verifyEmailChangeOtp(expiredVerifyReq, createMockRes(), (err) => {
+        if (err) throw err;
+      });
+      assert(expiredVerifyReq._flashes.some((f) => f.type === "error" && /expired/i.test(f.msg)));
+      fresh = await User.findById(guest._id).lean();
+      assert.strictEqual(fresh.email, `setguest_${suffix}@example.com`);
+      assert.strictEqual(fresh.pendingEmail || "", "");
+
+      // Fresh valid request + valid OTP replaces old email cleanly
+      await User.findByIdAndUpdate(guest._id, {
+        emailChangeOtpSentAt: new Date(Date.now() - 120 * 1000),
+        emailChangeResendCount: 1,
+      });
+      let finalCode = "";
+      mailerService.sendEmailChangeOtp = async ({ code }) => {
+        finalCode = code;
+        return { sent: true };
+      };
+      await userController.requestEmailChangeOtp(
+        createMockReq({
+          user: await User.findById(guest._id),
+          body: { currentPassword: "OldPass@123", email: `verified_${suffix}@example.com` },
+        }),
+        createMockRes(),
+        (err) => {
+          if (err) throw err;
+        },
+      );
       const verifyReq = createMockReq({
         user: await User.findById(guest._id),
-        body: { otp: capturedCode },
+        body: { otp: finalCode },
       });
       const verifyRes = createMockRes();
       await userController.verifyEmailChangeOtp(verifyReq, verifyRes, (err) => {
@@ -393,6 +504,14 @@ async function run() {
 
     // 5. Password validation: <8 chars, mismatch, wrong current password, valid >=8 matching
     {
+      const wrongCurrentPwReq = createMockReq({
+        user: await User.findById(guest._id),
+        body: { currentPassword: "WrongCurrent@1", newPassword: "NewPass@123", confirmPassword: "NewPass@123" },
+      });
+      await userController.updateSettingsPassword(wrongCurrentPwReq, createMockRes(), (err) => {
+        if (err) throw err;
+      });
+      assert(wrongCurrentPwReq._flashes.some((f) => f.type === "error" && /incorrect/i.test(f.msg)));
       const shortReq = createMockReq({
         user: await User.findById(guest._id),
         body: { currentPassword: "OldPass@123", newPassword: "Abc123!", confirmPassword: "Abc123!" },

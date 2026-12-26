@@ -77,6 +77,18 @@ const userSchema = new Schema({
         type: Number,
         default: 0,
     },
+    emailChangeOtpSentAt: {
+        type: Date,
+        default: undefined,
+    },
+    emailChangeResendCount: {
+        type: Number,
+        default: 0,
+    },
+    emailChangeResendWindowStart: {
+        type: Date,
+        default: undefined,
+    },
     role: {
         type: String,
         enum: ["guest", "host"],

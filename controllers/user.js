@@ -806,6 +806,12 @@ module.exports.switchAccountMode = (req, res) => {
   return res.redirect(redirectTarget);
 };
 
+const EMAIL_CHANGE_OTP_TTL_MS = 10 * 60 * 1000;
+const EMAIL_CHANGE_RESEND_COOLDOWN_MS = 60 * 1000;
+const EMAIL_CHANGE_RESEND_WINDOW_MS = 60 * 60 * 1000;
+const EMAIL_CHANGE_MAX_RESENDS_PER_HOUR = 5;
+const EMAIL_CHANGE_MAX_ATTEMPTS = 5;
+
 function clearEmailChangeState(user) {
   user.pendingEmail = undefined;
   user.emailChangeOtpHash = undefined;
@@ -813,32 +819,78 @@ function clearEmailChangeState(user) {
   user.emailChangeOtpAttempts = 0;
 }
 
+function getEmailChangeResendAllowance(user, nowMs = Date.now()) {
+  const lastSentMs = user.emailChangeOtpSentAt
+    ? new Date(user.emailChangeOtpSentAt).getTime()
+    : 0;
+  if (lastSentMs && nowMs - lastSentMs < EMAIL_CHANGE_RESEND_COOLDOWN_MS) {
+    const waitSeconds = Math.max(
+      1,
+      Math.ceil((EMAIL_CHANGE_RESEND_COOLDOWN_MS - (nowMs - lastSentMs)) / 1000),
+    );
+    return {
+      allowed: false,
+      reason: "cooldown",
+      waitSeconds,
+      message: `Please wait ${waitSeconds}s before requesting another verification code.`,
+    };
+  }
+
+  const windowStartMs = user.emailChangeResendWindowStart
+    ? new Date(user.emailChangeResendWindowStart).getTime()
+    : 0;
+  const inActiveWindow =
+    Boolean(windowStartMs) && nowMs - windowStartMs < EMAIL_CHANGE_RESEND_WINDOW_MS;
+  const countInWindow = inActiveWindow ? Number(user.emailChangeResendCount || 0) : 0;
+  if (countInWindow >= EMAIL_CHANGE_MAX_RESENDS_PER_HOUR) {
+    return {
+      allowed: false,
+      reason: "hourly_limit",
+      waitSeconds: Math.ceil((EMAIL_CHANGE_RESEND_WINDOW_MS - (nowMs - windowStartMs)) / 1000),
+      message: "Too many verification codes requested. Please try again in an hour.",
+    };
+  }
+
+  return { allowed: true, inActiveWindow, countInWindow };
+}
+
+function markEmailChangeOtpSent(user, now, resendAllowance) {
+  user.emailChangeOtpSentAt = now;
+  if (resendAllowance.inActiveWindow) {
+    user.emailChangeResendCount = (resendAllowance.countInWindow || 0) + 1;
+  } else {
+    user.emailChangeResendWindowStart = now;
+    user.emailChangeResendCount = 1;
+  }
+}
+
 module.exports.requestEmailChangeOtp = async (req, res) => {
   const cleanEmail = String(req.body?.email || "").trim().toLowerCase();
   const currentPassword = String(req.body?.currentPassword || "");
+  const settingsEmailRedirect = "/profile?security=email#tab-settings";
 
   if (!EMAIL_REGEX.test(cleanEmail)) {
     req.flash(
       "error",
       "Please enter a valid email address (e.g. name@example.com).",
     );
-    return res.redirect("/profile#tab-settings");
+    return res.redirect(settingsEmailRedirect);
   }
 
   if (!currentPassword) {
     req.flash("error", "Enter your current password to verify an email change.");
-    return res.redirect("/profile#tab-settings");
+    return res.redirect(settingsEmailRedirect);
   }
 
   if (cleanEmail === String(req.user.email || "").trim().toLowerCase()) {
     req.flash("error", "New email address must be different from your current email.");
-    return res.redirect("/profile#tab-settings");
+    return res.redirect(settingsEmailRedirect);
   }
 
   const authentication = await req.user.authenticate(currentPassword);
   if (!authentication?.user) {
     req.flash("error", "Your current password is incorrect.");
-    return res.redirect("/profile#tab-settings");
+    return res.redirect(settingsEmailRedirect);
   }
 
   const duplicateEmail = await User.findOne({
@@ -848,13 +900,20 @@ module.exports.requestEmailChangeOtp = async (req, res) => {
 
   if (duplicateEmail) {
     req.flash("error", "That email address is already registered to another account.");
-    return res.redirect("/profile#tab-settings");
+    return res.redirect(settingsEmailRedirect);
+  }
+
+  const now = new Date();
+  const resendAllowance = getEmailChangeResendAllowance(req.user, now.getTime());
+  if (!resendAllowance.allowed) {
+    req.flash("error", resendAllowance.message);
+    return res.redirect(settingsEmailRedirect);
   }
 
   const code = String(crypto.randomInt(100000, 1000000));
   req.user.pendingEmail = cleanEmail;
   req.user.emailChangeOtpHash = hashRecoveryOtp(code);
-  req.user.emailChangeOtpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  req.user.emailChangeOtpExpiresAt = new Date(now.getTime() + EMAIL_CHANGE_OTP_TTL_MS);
   req.user.emailChangeOtpAttempts = 0;
   await req.user.save();
 
@@ -870,17 +929,68 @@ module.exports.requestEmailChangeOtp = async (req, res) => {
       "error",
       "Could not send the verification code to that email address. Please check email service configuration and try again.",
     );
-    return res.redirect("/profile#tab-settings");
+    return res.redirect(settingsEmailRedirect);
   }
+
+  markEmailChangeOtpSent(req.user, now, resendAllowance);
+  await req.user.save();
 
   req.flash(
     "success",
-    `Verification code sent to ${cleanEmail}. Enter the 6-digit code below to finish updating your email.`,
+    `Verification code sent to ${cleanEmail}. It expires in 10 minutes.`,
   );
-  return res.redirect("/profile#tab-settings");
+  return res.redirect(settingsEmailRedirect);
+};
+
+module.exports.resendEmailChangeOtp = async (req, res) => {
+  const settingsEmailRedirect = "/profile?security=email#tab-settings";
+  const pendingEmail = String(req.user.pendingEmail || "").trim().toLowerCase();
+  const now = new Date();
+  const expiresAt = req.user.emailChangeOtpExpiresAt
+    ? new Date(req.user.emailChangeOtpExpiresAt).getTime()
+    : 0;
+
+  if (!pendingEmail || !req.user.emailChangeOtpHash || expiresAt <= now.getTime()) {
+    clearEmailChangeState(req.user);
+    await req.user.save();
+    req.flash("error", "Your email verification session expired. Please request a new code.");
+    return res.redirect(settingsEmailRedirect);
+  }
+
+  const resendAllowance = getEmailChangeResendAllowance(req.user, now.getTime());
+  if (!resendAllowance.allowed) {
+    req.flash("error", resendAllowance.message);
+    return res.redirect(settingsEmailRedirect);
+  }
+
+  const code = String(crypto.randomInt(100000, 1000000));
+  req.user.emailChangeOtpHash = hashRecoveryOtp(code);
+  req.user.emailChangeOtpExpiresAt = new Date(now.getTime() + EMAIL_CHANGE_OTP_TTL_MS);
+  req.user.emailChangeOtpAttempts = 0;
+  await req.user.save();
+
+  const delivery = await mailerService.sendEmailChangeOtp({
+    to: pendingEmail,
+    username: req.user.username,
+    code,
+  });
+  if (!delivery.sent) {
+    req.flash(
+      "error",
+      "Could not resend the verification code right now. Please try again shortly.",
+    );
+    return res.redirect(settingsEmailRedirect);
+  }
+
+  markEmailChangeOtpSent(req.user, now, resendAllowance);
+  await req.user.save();
+
+  req.flash("success", `A new 6-digit verification code was sent to ${pendingEmail}.`);
+  return res.redirect(settingsEmailRedirect);
 };
 
 module.exports.verifyEmailChangeOtp = async (req, res, next) => {
+  const settingsEmailRedirect = "/profile?security=email#tab-settings";
   const code = String(req.body?.otp || "").trim();
   const pendingEmail = String(req.user.pendingEmail || "").trim().toLowerCase();
   const expiresAt = req.user.emailChangeOtpExpiresAt
@@ -891,17 +1001,24 @@ module.exports.verifyEmailChangeOtp = async (req, res, next) => {
     clearEmailChangeState(req.user);
     await req.user.save();
     req.flash("error", "Your email verification code expired. Please request a new code.");
-    return res.redirect("/profile#tab-settings");
+    return res.redirect(settingsEmailRedirect);
+  }
+
+  if ((req.user.emailChangeOtpAttempts || 0) >= EMAIL_CHANGE_MAX_ATTEMPTS) {
+    clearEmailChangeState(req.user);
+    await req.user.save();
+    req.flash("error", "Too many incorrect attempts. Please request a new email verification code.");
+    return res.redirect(settingsEmailRedirect);
   }
 
   if (!/^\d{6}$/.test(code)) {
     req.flash("error", "Enter the 6-digit verification code sent to your new email.");
-    return res.redirect("/profile#tab-settings");
+    return res.redirect(settingsEmailRedirect);
   }
 
   if (!isRecoveryOtpMatch(code, req.user.emailChangeOtpHash)) {
     req.user.emailChangeOtpAttempts = (req.user.emailChangeOtpAttempts || 0) + 1;
-    const remaining = Math.max(0, 5 - req.user.emailChangeOtpAttempts);
+    const remaining = Math.max(0, EMAIL_CHANGE_MAX_ATTEMPTS - req.user.emailChangeOtpAttempts);
     if (remaining === 0) {
       clearEmailChangeState(req.user);
     }
@@ -912,7 +1029,7 @@ module.exports.verifyEmailChangeOtp = async (req, res, next) => {
         ? `Incorrect verification code. ${remaining} ${remaining === 1 ? "attempt" : "attempts"} left.`
         : "Too many incorrect attempts. Please request a new email verification code.",
     );
-    return res.redirect("/profile#tab-settings");
+    return res.redirect(settingsEmailRedirect);
   }
 
   const duplicateEmail = await User.findOne({
@@ -924,7 +1041,7 @@ module.exports.verifyEmailChangeOtp = async (req, res, next) => {
     clearEmailChangeState(req.user);
     await req.user.save();
     req.flash("error", "That email address is already registered to another account.");
-    return res.redirect("/profile#tab-settings");
+    return res.redirect(settingsEmailRedirect);
   }
 
   req.user.email = pendingEmail;
@@ -943,8 +1060,8 @@ module.exports.verifyEmailChangeOtp = async (req, res, next) => {
 module.exports.cancelEmailChangeOtp = async (req, res) => {
   clearEmailChangeState(req.user);
   await req.user.save();
-  req.flash("success", "Pending email change cancelled.");
-  return res.redirect("/profile#tab-settings");
+  req.flash("success", "Enter a different email address to continue.");
+  return res.redirect("/profile?security=email#tab-settings");
 };
 
 module.exports.updateSettingsEmail = module.exports.requestEmailChangeOtp;
@@ -989,19 +1106,20 @@ module.exports.updateSettingsPassword = async (req, res, next) => {
   const newPassword = String(req.body?.newPassword || "");
   const confirmPassword = String(req.body?.confirmPassword || "");
 
+  const settingsPasswordRedirect = "/profile?security=password#tab-settings";
   if (!currentPassword || !newPassword || !confirmPassword) {
     req.flash("error", "Please complete all password fields.");
-    return res.redirect("/profile#tab-settings");
+    return res.redirect(settingsPasswordRedirect);
   }
 
   if (newPassword.length < 8) {
     req.flash("error", "New password must be at least 8 characters long.");
-    return res.redirect("/profile#tab-settings");
+    return res.redirect(settingsPasswordRedirect);
   }
 
   if (newPassword !== confirmPassword) {
     req.flash("error", "New passwords do not match.");
-    return res.redirect("/profile#tab-settings");
+    return res.redirect(settingsPasswordRedirect);
   }
 
   try {
@@ -1022,7 +1140,7 @@ module.exports.updateSettingsPassword = async (req, res, next) => {
     } else {
       req.flash("error", err?.message || "Unable to update password.");
     }
-    return res.redirect("/profile#tab-settings");
+    return res.redirect(settingsPasswordRedirect);
   }
 };
 

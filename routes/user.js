@@ -80,6 +80,12 @@ router.post(
   wrapAsync(userController.requestEmailChangeOtp),
 );
 router.post(
+  "/profile/settings/email/resend",
+  isloggedIn,
+  authLimiter,
+  wrapAsync(userController.resendEmailChangeOtp),
+);
+router.post(
   "/profile/settings/email/verify",
   isloggedIn,
   authLimiter,

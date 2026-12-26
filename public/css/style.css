@@ -15427,3 +15427,142 @@ html.dark-mode .sp-edit-photo-preview {
   border-color: #7f1d35;
   color: #fda4af;
 }
+
+.sp-security-row {
+  border: 1px solid var(--sp-border);
+  border-radius: 12px;
+  background: var(--sp-surface);
+  overflow: hidden;
+}
+
+.sp-security-row + .sp-security-row {
+  margin-top: 0.75rem;
+}
+
+.sp-security-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.88rem 1rem;
+}
+
+.sp-security-summary-text .sp-sub-heading {
+  margin: 0 0 0.14rem;
+  font-size: 0.92rem;
+}
+
+.sp-security-panel {
+  padding: 0.95rem 1rem 1.05rem;
+  border-top: 1px solid var(--sp-border);
+  background: var(--sp-surface-subtle);
+}
+
+.sp-security-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 480px;
+}
+
+.sp-security-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.15rem;
+}
+
+.sp-security-actions .sp-btn-accent:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.sp-label-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.sp-forgot-inline {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.sp-live-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.sp-live-check-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  font-size: 0.78rem;
+  color: var(--sp-text-muted);
+}
+
+.sp-live-check-item.is-met {
+  color: #15803d;
+  font-weight: 600;
+}
+
+.sp-pending-email-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.sp-pending-email-head strong {
+  display: block;
+  font-size: 0.86rem;
+}
+
+.sp-pending-email-head small {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.78rem;
+  color: var(--sp-text-muted);
+}
+
+.sp-pending-email-head small.is-expired {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.sp-resend-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.sp-resend-row .sp-link-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.sp-status-pending {
+  color: #b45309;
+  font-weight: 600;
+}
+
+html.dark-mode .sp-status-pending {
+  color: #fbbf24;
+}
+
+html.dark-mode .sp-live-check-item.is-met {
+  color: #4ade80;
+}
+
+html.dark-mode .sp-pending-email-head small.is-expired {
+  color: #f87171;
+}

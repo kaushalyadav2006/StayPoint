@@ -1561,6 +1561,67 @@ async function run() {
   assert(guestProfileHtml.includes('id="editProfilePhotoInput"'));
   assert(guestProfileHtml.includes('enctype="multipart/form-data"'));
   assert(/SP-[A-F0-9]{8}/.test(guestProfileHtml), "Expected readable SP-XXXXXXXX User ID");
+  assert(guestProfileHtml.includes('data-security-open="email"'));
+  assert(guestProfileHtml.includes('data-security-open="password"'));
+  assert(guestProfileHtml.includes('data-security-cancel="email"'));
+  assert(guestProfileHtml.includes('data-security-cancel="password"'));
+  assert(guestProfileHtml.includes('href="/forgot"'));
+  assert(guestProfileHtml.includes('id="pwCheckLength"'));
+  assert(guestProfileHtml.includes('id="pwCheckMatch"'));
+  assert(guestProfileHtml.includes("sp-security-form-stack"));
+
+  const pendingEmailProfileHtml = profileTemplate({
+    layout: () => "",
+    currUser: {
+      _id: new mongoose.Types.ObjectId(),
+      username: "pendinguser",
+      email: "old@example.com",
+      pendingEmail: "new@example.com",
+      emailChangeOtpExpiresAt: new Date(Date.now() + 9 * 60 * 1000),
+      emailChangeOtpSentAt: new Date(Date.now() - 10 * 1000),
+      role: "guest",
+      notificationPreferences: {},
+      privacySettings: {},
+    },
+    canHost: false,
+    activeAccountMode: "guest",
+    listingCount: 0,
+    profileStats: {
+      upcomingTripsCount: 0,
+      pastTripsCount: 0,
+      totalTrips: 0,
+      totalListings: 0,
+      totalHostBookings: 0,
+      pendingHostRequestsCount: 0,
+      confirmedHostBookingsCount: 0,
+      totalReviews: 0,
+    },
+    upcomingTrips: [],
+    allTrips: [],
+    yourListings: [],
+    hostBookingsList: [],
+    myReviews: [],
+    recentActivities: [],
+    wishlistCatalog: [],
+    deletionEligibility: {
+      eligible: true,
+      canPauseListings: false,
+      blockers: [],
+      counts: {
+        guestUpcomingBookings: 0,
+        guestActiveHolds: 0,
+        hostUpcomingBookings: 0,
+        hostActiveHolds: 0,
+        ownedListingsCount: 0,
+        activeListingsCount: 0,
+        authoredReviewsCount: 0,
+      },
+    },
+  });
+  assert(pendingEmailProfileHtml.includes('id="settingsEmailOtpInput"'));
+  assert(pendingEmailProfileHtml.includes('id="emailOtpExpiryCountdown"'));
+  assert(pendingEmailProfileHtml.includes('id="emailOtpResendBtn"'));
+  assert(pendingEmailProfileHtml.includes("Change email"));
 
   console.log("ALL SMOKE TESTS PASSED");
 }

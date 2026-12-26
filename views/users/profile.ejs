@@ -895,108 +895,201 @@
         </section>
 
         <!-- 2. Security -->
-        <section id="settings-security" class="sp-block sp-settings-card" aria-labelledby="settingsSecurityHeading">
+        <%
+          const emailOtpExpiresAtMs = pendingEmailActive
+            ? new Date(currUser.emailChangeOtpExpiresAt).getTime()
+            : 0;
+          const emailOtpSentAtMs = pendingEmailActive && currUser.emailChangeOtpSentAt
+            ? new Date(currUser.emailChangeOtpSentAt).getTime()
+            : 0;
+          const emailResendAvailableAtMs = emailOtpSentAtMs ? emailOtpSentAtMs + 60 * 1000 : 0;
+          const emailOtpExpiryClock = pendingEmailActive
+            ? new Date(emailOtpExpiresAtMs).toLocaleTimeString("en-IN", {
+                hour: "numeric",
+                minute: "2-digit",
+              })
+            : "";
+        %>
+        <section
+          id="settings-security"
+          class="sp-block sp-settings-card"
+          aria-labelledby="settingsSecurityHeading"
+          data-pending-email-active="<%= pendingEmailActive ? 'true' : 'false' %>"
+          data-current-email="<%= currUser.email %>"
+        >
           <div class="sp-block-head">
             <div>
               <h2 id="settingsSecurityHeading">Security</h2>
-              <p class="sp-muted-sub">Verify email changes with a 6-digit code and keep a strong password.</p>
+              <p class="sp-muted-sub">Manage your verified email address and account password.</p>
             </div>
           </div>
 
-          <div class="sp-settings-subsection" aria-labelledby="settingsEmailHeading">
-            <h3 id="settingsEmailHeading" class="sp-sub-heading">Email address</h3>
-            <p class="sp-muted-sub">Current email: <strong><%= currUser.email %></strong>. Confirm with your current password and verify the new email before replacing it.</p>
-
-            <% if (pendingEmailActive) { %>
-              <div class="sp-pending-email-box" role="status">
-                <div>
-                  <strong>Pending verification:</strong> <span><%= currUser.pendingEmail %></span>
-                  <small>Enter the 6-digit code sent to your new email address (valid 10 minutes).</small>
-                </div>
-                <form action="/profile/settings/email/verify" method="POST" class="sp-form-row sp-submit-loading-form" novalidate>
-                  <div class="sp-form-field">
-                    <label for="settingsEmailOtpInput" class="form-label">Verification code <span aria-hidden="true">*</span></label>
-                    <input
-                      type="text"
-                      id="settingsEmailOtpInput"
-                      name="otp"
-                      class="form-control"
-                      inputmode="numeric"
-                      pattern="^\d{6}$"
-                      maxlength="6"
-                      placeholder="6-digit code"
-                      required
-                    >
-                  </div>
-                  <div class="sp-form-submit-align sp-btn-pair">
-                    <button type="submit" class="sp-btn-accent">Verify &amp; Replace</button>
-                  </div>
-                </form>
-                <form action="/profile/settings/email/cancel" method="POST" class="mt-2">
-                  <button type="submit" class="sp-link-btn">Cancel pending email change</button>
-                </form>
+          <!-- Email Summary Row + Single-Column Form -->
+          <div class="sp-security-row" id="securityEmailCard" data-security-card="email">
+            <div class="sp-security-summary-row">
+              <div class="sp-security-summary-text">
+                <h3 id="settingsEmailHeading" class="sp-sub-heading">Email address</h3>
+                <p class="sp-muted-sub mb-0">
+                  <strong><%= currUser.email %></strong>
+                  <% if (pendingEmailActive) { %>
+                    · <span class="sp-status-pending">Code sent to <%= currUser.pendingEmail %></span>
+                  <% } else { %>
+                    · Verified
+                  <% } %>
+                </p>
               </div>
-            <% } %>
+              <button
+                type="button"
+                class="sp-btn-outline sp-btn-sm"
+                data-security-open="email"
+                aria-expanded="<%= pendingEmailActive ? 'true' : 'false' %>"
+                aria-controls="securityEmailPanel"
+                <%= pendingEmailActive ? "hidden" : "" %>
+              >
+                Change
+              </button>
+            </div>
 
-            <form action="/profile/settings/email/request-otp" method="POST" id="settingsEmailForm" class="sp-settings-form sp-submit-loading-form mt-2" novalidate>
-              <div class="sp-password-grid">
-                <div class="sp-form-field">
-                  <label for="settingsEmailInput" class="form-label">New email address <span aria-hidden="true">*</span></label>
-                  <input
-                    type="email"
-                    id="settingsEmailInput"
-                    name="email"
-                    class="form-control"
-                    value="<%= pendingEmailActive ? currUser.pendingEmail : '' %>"
-                    placeholder="new-email@example.com"
-                    autocomplete="email"
-                    autocorrect="off"
-                    autocapitalize="none"
-                    spellcheck="false"
-                    required
-                  >
-                  <div class="invalid-feedback">Please enter a valid new email address.</div>
+            <div id="securityEmailPanel" class="sp-security-panel" data-security-panel="email" <%= pendingEmailActive ? "" : "hidden" %>>
+              <% if (pendingEmailActive) { %>
+                <div class="sp-security-form-stack sp-pending-email-box" role="status">
+                  <div class="sp-pending-email-head">
+                    <div>
+                      <strong>Verify new email: <span><%= currUser.pendingEmail %></span></strong>
+                      <small
+                        id="emailOtpExpiryCountdown"
+                        data-expires-at="<%= emailOtpExpiresAtMs %>"
+                        data-expiry-clock="<%= emailOtpExpiryClock %>"
+                      >
+                        Expires at <%= emailOtpExpiryClock %>
+                      </small>
+                    </div>
+                    <form action="/profile/settings/email/cancel" method="POST">
+                      <button type="submit" class="sp-link-btn" id="securityChangeEmailBtn">Change email</button>
+                    </form>
+                  </div>
+
+                  <form action="/profile/settings/email/verify" method="POST" id="settingsEmailOtpForm" class="sp-settings-form sp-security-form-stack sp-submit-loading-form" novalidate>
+                    <div class="sp-form-field">
+                      <label for="settingsEmailOtpInput" class="form-label">6-digit verification code <span aria-hidden="true">*</span></label>
+                      <input
+                        type="text"
+                        id="settingsEmailOtpInput"
+                        name="otp"
+                        class="form-control"
+                        inputmode="numeric"
+                        pattern="^\d{6}$"
+                        maxlength="6"
+                        autocomplete="one-time-code"
+                        placeholder="Enter 6-digit code"
+                        required
+                      >
+                      <div class="invalid-feedback">Enter the 6-digit code sent to your new email.</div>
+                    </div>
+
+                    <div class="sp-security-actions">
+                      <button type="submit" id="settingsEmailOtpSubmitBtn" class="sp-btn-accent sp-btn-sm" disabled>
+                        Verify &amp; update email
+                      </button>
+                      <button type="button" class="sp-btn-outline sp-btn-sm" data-security-cancel="email">
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+
+                  <form action="/profile/settings/email/resend" method="POST" class="sp-resend-row">
+                    <button
+                      type="submit"
+                      id="emailOtpResendBtn"
+                      class="sp-link-btn"
+                      data-resend-available-at="<%= emailResendAvailableAtMs %>"
+                    >
+                      Resend code
+                    </button>
+                    <span id="emailOtpResendTimer" class="sp-muted-sub mb-0"></span>
+                  </form>
                 </div>
-
-                <div class="sp-form-field">
-                  <label for="settingsEmailPasswordInput" class="form-label">Current password <span aria-hidden="true">*</span></label>
-                  <div class="sp-password-wrap">
+              <% } else { %>
+                <form action="/profile/settings/email/request-otp" method="POST" id="settingsEmailForm" class="sp-settings-form sp-security-form-stack sp-submit-loading-form" novalidate>
+                  <div class="sp-form-field">
+                    <label for="settingsEmailInput" class="form-label">New email address <span aria-hidden="true">*</span></label>
                     <input
-                      type="password"
-                      id="settingsEmailPasswordInput"
-                      name="currentPassword"
+                      type="email"
+                      id="settingsEmailInput"
+                      name="email"
                       class="form-control"
-                      autocomplete="current-password"
+                      placeholder="new-email@example.com"
+                      autocomplete="email"
+                      autocorrect="off"
+                      autocapitalize="none"
+                      spellcheck="false"
                       required
                     >
-                    <button
-                      type="button"
-                      class="sp-password-toggle"
-                      data-toggle-password="settingsEmailPasswordInput"
-                      aria-pressed="false"
-                      aria-label="Show current password"
-                    >
-                      <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                    <div class="invalid-feedback">Please enter a valid new email address.</div>
+                  </div>
+
+                  <div class="sp-form-field">
+                    <label for="settingsEmailPasswordInput" class="form-label">Current password <span aria-hidden="true">*</span></label>
+                    <div class="sp-password-wrap">
+                      <input
+                        type="password"
+                        id="settingsEmailPasswordInput"
+                        name="currentPassword"
+                        class="form-control"
+                        autocomplete="current-password"
+                        required
+                      >
+                      <button
+                        type="button"
+                        class="sp-password-toggle"
+                        data-toggle-password="settingsEmailPasswordInput"
+                        aria-pressed="false"
+                        aria-label="Show current password"
+                      >
+                        <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                      </button>
+                    </div>
+                    <div class="invalid-feedback">Please enter your current password.</div>
+                  </div>
+
+                  <div class="sp-security-actions">
+                    <button type="submit" id="settingsEmailSubmitBtn" class="sp-btn-accent sp-btn-sm" disabled>
+                      Send verification code
+                    </button>
+                    <button type="button" class="sp-btn-outline sp-btn-sm" data-security-cancel="email">
+                      Cancel
                     </button>
                   </div>
-                  <div class="invalid-feedback">Please enter your current password.</div>
-                </div>
-              </div>
-              <div class="sp-form-footer">
-                <button type="submit" class="sp-btn-accent"><%= pendingEmailActive ? "Resend Verification Code" : "Send Verification Code" %></button>
-              </div>
-            </form>
+                </form>
+              <% } %>
+            </div>
           </div>
 
-          <hr class="sp-divider">
+          <!-- Password Summary Row + Single-Column Form -->
+          <div class="sp-security-row" id="securityPasswordCard" data-security-card="password">
+            <div class="sp-security-summary-row">
+              <div class="sp-security-summary-text">
+                <h3 id="settingsPasswordHeading" class="sp-sub-heading">Password</h3>
+                <p class="sp-muted-sub mb-0">Minimum 8 characters required.</p>
+              </div>
+              <button
+                type="button"
+                class="sp-btn-outline sp-btn-sm"
+                data-security-open="password"
+                aria-expanded="false"
+                aria-controls="securityPasswordPanel"
+              >
+                Change
+              </button>
+            </div>
 
-          <div class="sp-settings-subsection" aria-labelledby="settingsPasswordHeading">
-            <h3 id="settingsPasswordHeading" class="sp-sub-heading">Change password</h3>
-            <p class="sp-muted-sub">Minimum 8 characters required.</p>
-            <form action="/profile/settings/password" method="POST" class="sp-settings-form sp-password-form sp-submit-loading-form" novalidate>
-              <div class="sp-password-grid">
-                <div class="sp-form-field sp-password-current">
-                  <label for="currentPasswordInput" class="form-label">Current password <span aria-hidden="true">*</span></label>
+            <div id="securityPasswordPanel" class="sp-security-panel" data-security-panel="password" hidden>
+              <form action="/profile/settings/password" method="POST" class="sp-settings-form sp-password-form sp-security-form-stack sp-submit-loading-form" novalidate>
+                <div class="sp-form-field">
+                  <div class="sp-label-between">
+                    <label for="currentPasswordInput" class="form-label">Current password <span aria-hidden="true">*</span></label>
+                    <a href="/forgot" class="sp-inline-link sp-forgot-inline">Forgot password?</a>
+                  </div>
                   <div class="sp-password-wrap">
                     <input
                       type="password"
@@ -1068,12 +1161,28 @@
                   </div>
                   <div id="passwordMismatchFeedback" class="invalid-feedback" hidden>New passwords do not match.</div>
                 </div>
-              </div>
 
-              <div class="sp-form-footer">
-                <button type="submit" class="sp-btn-outline">Update Password</button>
-              </div>
-            </form>
+                <ul class="sp-live-checks" aria-live="polite">
+                  <li id="pwCheckLength" class="sp-live-check-item">
+                    <i class="fa-regular fa-circle-check" aria-hidden="true"></i>
+                    <span>At least 8 characters</span>
+                  </li>
+                  <li id="pwCheckMatch" class="sp-live-check-item">
+                    <i class="fa-regular fa-circle-check" aria-hidden="true"></i>
+                    <span>Passwords match</span>
+                  </li>
+                </ul>
+
+                <div class="sp-security-actions">
+                  <button type="submit" id="settingsPasswordSubmitBtn" class="sp-btn-accent sp-btn-sm" disabled>
+                    Update password
+                  </button>
+                  <button type="button" class="sp-btn-outline sp-btn-sm" data-security-cancel="password">
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </section>
 

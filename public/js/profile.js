@@ -750,16 +750,117 @@
       });
     }
 
-    // 2. Email change form (requires valid new email + current password)
+    // 2. Security section: single open form at a time, live checks, timers, disabled buttons until valid
+    const securitySection = document.getElementById("settings-security");
+    const emailPanel = document.getElementById("securityEmailPanel");
+    const passwordPanel = document.getElementById("securityPasswordPanel");
+    const openSecurityButtons = Array.from(document.querySelectorAll("[data-security-open]"));
+    const cancelSecurityButtons = Array.from(document.querySelectorAll("[data-security-cancel]"));
+    const currentEmailLower = String(
+      securitySection?.getAttribute("data-current-email") || "",
+    )
+      .trim()
+      .toLowerCase();
+
+    const setActiveSecurityPanel = (panelName) => {
+      const target = panelName === "email" || panelName === "password" ? panelName : null;
+      [
+        { name: "email", panel: emailPanel },
+        { name: "password", panel: passwordPanel },
+      ].forEach(({ name, panel }) => {
+        if (!panel) return;
+        const isOpen = name === target;
+        panel.hidden = !isOpen;
+        const openBtn = document.querySelector(`[data-security-open="${name}"]`);
+        if (openBtn) {
+          openBtn.hidden = isOpen;
+          openBtn.setAttribute("aria-expanded", String(isOpen));
+        }
+      });
+    };
+
+    openSecurityButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.getAttribute("data-security-open");
+        setActiveSecurityPanel(target);
+        const targetPanel = target === "email" ? emailPanel : passwordPanel;
+        const firstInput = targetPanel?.querySelector("input:not([type='hidden'])");
+        firstInput?.focus?.();
+      });
+    });
+
+    cancelSecurityButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.getAttribute("data-security-cancel");
+        const targetPanel = target === "email" ? emailPanel : passwordPanel;
+        const form = targetPanel?.querySelector("form");
+        if (form) {
+          form.classList.remove("was-validated");
+          if (target === "password") {
+            form.reset();
+            [currentPw, newPw, confirmPw].forEach((input) => {
+              if (!input) return;
+              input.setCustomValidity("");
+              input.classList.remove("is-invalid", "is-valid");
+            });
+            updatePasswordChecks();
+          } else if (emailForm && target === "email") {
+            emailForm.reset();
+            [settingsEmailInput, settingsEmailPw].forEach((input) => {
+              if (!input) return;
+              input.setCustomValidity("");
+              input.classList.remove("is-invalid", "is-valid");
+            });
+            syncEmailRequestButton();
+          }
+        }
+        setActiveSecurityPanel(null);
+      });
+    });
+
+    const securityQuery = new URLSearchParams(window.location?.search || "").get("security");
+    const hasPendingEmail =
+      securitySection?.getAttribute("data-pending-email-active") === "true";
+    if (hasPendingEmail || securityQuery === "email") {
+      setActiveSecurityPanel("email");
+    } else if (securityQuery === "password") {
+      setActiveSecurityPanel("password");
+    }
+
+    // 2a. Email request form (single-column, disabled until valid email != current & password present)
     const emailForm = document.getElementById("settingsEmailForm");
     const settingsEmailInput = document.getElementById("settingsEmailInput");
     const settingsEmailPw = document.getElementById("settingsEmailPasswordInput");
+    const settingsEmailSubmitBtn = document.getElementById("settingsEmailSubmitBtn");
+
+    function isEmailRequestValid() {
+      if (!settingsEmailInput || !settingsEmailPw) return false;
+      const emailVal = settingsEmailInput.value.trim().toLowerCase();
+      return (
+        EMAIL_PATTERN.test(emailVal) &&
+        emailVal !== currentEmailLower &&
+        settingsEmailPw.value.length > 0
+      );
+    }
+
+    function syncEmailRequestButton() {
+      if (settingsEmailSubmitBtn) {
+        settingsEmailSubmitBtn.disabled = !isEmailRequestValid();
+      }
+    }
+
     if (emailForm && settingsEmailInput && settingsEmailPw) {
       const validateEmail = () => {
-        const val = settingsEmailInput.value.trim();
+        const val = settingsEmailInput.value.trim().toLowerCase();
         if (!val) return setFieldValidity(settingsEmailInput, "Please enter a new email address.");
         if (!EMAIL_PATTERN.test(val)) {
           return setFieldValidity(settingsEmailInput, "Please enter a valid email address.");
+        }
+        if (val === currentEmailLower) {
+          return setFieldValidity(
+            settingsEmailInput,
+            "New email must differ from your current email.",
+          );
         }
         return setFieldValidity(settingsEmailInput, "");
       };
@@ -769,8 +870,29 @@
         }
         return setFieldValidity(settingsEmailPw, "");
       };
-      settingsEmailInput.addEventListener("blur", validateEmail);
-      settingsEmailPw.addEventListener("blur", validateEmailPw);
+
+      settingsEmailInput.addEventListener("input", () => {
+        syncEmailRequestButton();
+        if (settingsEmailInput.classList.contains("is-invalid") || emailForm.classList.contains("was-validated")) {
+          validateEmail();
+        }
+      });
+      settingsEmailInput.addEventListener("blur", () => {
+        validateEmail();
+        syncEmailRequestButton();
+      });
+      settingsEmailPw.addEventListener("input", () => {
+        syncEmailRequestButton();
+        if (settingsEmailPw.classList.contains("is-invalid") || emailForm.classList.contains("was-validated")) {
+          validateEmailPw();
+        }
+      });
+      settingsEmailPw.addEventListener("blur", () => {
+        validateEmailPw();
+        syncEmailRequestButton();
+      });
+      syncEmailRequestButton();
+
       emailForm.addEventListener("submit", (event) => {
         const okEmail = validateEmail();
         const okPw = validateEmailPw();
@@ -785,12 +907,110 @@
       });
     }
 
-    // 3. Password change form (minimum 8 chars; mismatch shown ONLY when new & confirm differ)
+    // 2b. Email OTP verify form + expiry countdown + resend cooldown timer
+    const emailOtpForm = document.getElementById("settingsEmailOtpForm");
+    const emailOtpInput = document.getElementById("settingsEmailOtpInput");
+    const emailOtpSubmitBtn = document.getElementById("settingsEmailOtpSubmitBtn");
+    const emailExpiryEl = document.getElementById("emailOtpExpiryCountdown");
+    const emailResendBtn = document.getElementById("emailOtpResendBtn");
+    const emailResendTimerEl = document.getElementById("emailOtpResendTimer");
+
+    let isOtpExpired = false;
+    const syncOtpSubmitState = () => {
+      if (!emailOtpSubmitBtn || !emailOtpInput) return;
+      const digits = emailOtpInput.value.replace(/\D/g, "").slice(0, 6);
+      if (emailOtpInput.value !== digits) emailOtpInput.value = digits;
+      emailOtpSubmitBtn.disabled = isOtpExpired || !/^\d{6}$/.test(digits);
+    };
+
+    if (emailOtpForm && emailOtpInput) {
+      emailOtpInput.addEventListener("input", syncOtpSubmitState);
+      syncOtpSubmitState();
+      emailOtpForm.addEventListener("submit", (event) => {
+        const digits = emailOtpInput.value.trim();
+        if (isOtpExpired || !/^\d{6}$/.test(digits)) {
+          event.preventDefault();
+          event.stopPropagation();
+          setFieldValidity(
+            emailOtpInput,
+            isOtpExpired
+              ? "Your verification code has expired. Request a new code."
+              : "Enter the 6-digit verification code.",
+          );
+          emailOtpInput.focus?.();
+        }
+      });
+    }
+
+    const expiresAtMs = Number(emailExpiryEl?.getAttribute("data-expires-at") || 0);
+    const expiryClockLabel = emailExpiryEl?.getAttribute("data-expiry-clock") || "";
+    const resendAvailableAtMs = Number(emailResendBtn?.getAttribute("data-resend-available-at") || 0);
+
+    if (emailExpiryEl || emailResendBtn) {
+      const updateOtpTimers = () => {
+        const nowMs = Date.now();
+
+        if (emailExpiryEl && expiresAtMs > 0) {
+          const remainingSec = Math.max(0, Math.floor((expiresAtMs - nowMs) / 1000));
+          if (remainingSec === 0) {
+            isOtpExpired = true;
+            emailExpiryEl.textContent = "Code expired. Resend or change email.";
+            emailExpiryEl.classList.add("is-expired");
+          } else {
+            isOtpExpired = false;
+            const mins = String(Math.floor(remainingSec / 60)).padStart(2, "0");
+            const secs = String(remainingSec % 60).padStart(2, "0");
+            emailExpiryEl.textContent = expiryClockLabel
+              ? `Expires in ${mins}:${secs} (at ${expiryClockLabel})`
+              : `Expires in ${mins}:${secs}`;
+            emailExpiryEl.classList.remove("is-expired");
+          }
+          syncOtpSubmitState();
+        }
+
+        if (emailResendBtn && emailResendTimerEl) {
+          const waitSec = resendAvailableAtMs
+            ? Math.max(0, Math.ceil((resendAvailableAtMs - nowMs) / 1000))
+            : 0;
+          if (waitSec > 0) {
+            emailResendBtn.disabled = true;
+            emailResendTimerEl.textContent = `Available in ${waitSec}s`;
+          } else {
+            emailResendBtn.disabled = false;
+            emailResendTimerEl.textContent = "";
+          }
+        }
+      };
+
+      updateOtpTimers();
+      setInterval(updateOtpTimers, 1000);
+    }
+
+    // 3. Password change form (live checks for 8+ length and match; disabled until valid)
     const passwordForm = document.querySelector(".sp-password-form");
     const currentPw = document.getElementById("currentPasswordInput");
     const newPw = document.getElementById("newPasswordInput");
     const confirmPw = document.getElementById("confirmPasswordInput");
     const mismatchEl = document.getElementById("passwordMismatchFeedback");
+    const passwordSubmitBtn = document.getElementById("settingsPasswordSubmitBtn");
+    const pwCheckLength = document.getElementById("pwCheckLength");
+    const pwCheckMatch = document.getElementById("pwCheckMatch");
+
+    function updatePasswordChecks() {
+      if (!newPw || !confirmPw) return false;
+      const lenOk = newPw.value.length >= 8;
+      const hasConfirm = confirmPw.value.length > 0;
+      const matchOk = lenOk && hasConfirm && newPw.value === confirmPw.value;
+
+      if (pwCheckLength) pwCheckLength.classList.toggle("is-met", lenOk);
+      if (pwCheckMatch) pwCheckMatch.classList.toggle("is-met", matchOk);
+
+      const curOk = Boolean(currentPw?.value);
+      if (passwordSubmitBtn) {
+        passwordSubmitBtn.disabled = !(curOk && lenOk && matchOk);
+      }
+      return curOk && lenOk && matchOk;
+    }
 
     if (passwordForm && currentPw && newPw && confirmPw) {
       const validateCurrentPw = () => {
@@ -823,15 +1043,32 @@
         return setFieldValidity(confirmPw, "");
       };
 
-      currentPw.addEventListener("blur", validateCurrentPw);
-      newPw.addEventListener("blur", validateNewPw);
+      currentPw.addEventListener("input", () => {
+        updatePasswordChecks();
+        if (currentPw.classList.contains("is-invalid")) validateCurrentPw();
+      });
+      currentPw.addEventListener("blur", () => {
+        validateCurrentPw();
+        updatePasswordChecks();
+      });
       newPw.addEventListener("input", () => {
+        updatePasswordChecks();
+        if (newPw.classList.contains("is-invalid")) validateNewPw();
         if (confirmPw.value.length > 0) validateConfirmPw(false);
       });
-      confirmPw.addEventListener("input", () => validateConfirmPw(false));
+      newPw.addEventListener("blur", () => {
+        validateNewPw();
+        updatePasswordChecks();
+      });
+      confirmPw.addEventListener("input", () => {
+        validateConfirmPw(false);
+        updatePasswordChecks();
+      });
       confirmPw.addEventListener("blur", () => {
         if (confirmPw.value.length > 0) validateConfirmPw(true);
+        updatePasswordChecks();
       });
+      updatePasswordChecks();
 
       passwordForm.addEventListener("submit", (event) => {
         const ok1 = validateCurrentPw();
