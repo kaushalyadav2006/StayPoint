@@ -15824,6 +15824,13 @@ html.dark-mode .sp-summary-heading.is-deleted {
   border-top: 1px solid #f1e3e0;
 }
 
+.sp-wizard-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
 .sp-wizard-footer-right {
   margin-left: auto;
   display: flex;

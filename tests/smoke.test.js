@@ -1751,6 +1751,15 @@ async function run() {
   const styleCss = fs.readFileSync(path.join(__dirname, "..", "public/css/style.css"), "utf8");
   assert(styleCss.includes(".sp-wizard-desktop-preview") && styleCss.includes(".sp-wizard-mobile-preview"));
 
+  // Edit page uses the same 5-step wizard layout
+  assert(editListingHtml.includes('id="wizardProgressBar"'));
+  for (let stepNum = 1; stepNum <= 5; stepNum++) {
+    assert(editListingHtml.includes(`data-wizard-step="${stepNum}"`), `Expected edit step ${stepNum}`);
+  }
+  assert(editListingHtml.includes("Save changes"));
+  assert(editListingHtml.includes('id="mobileStep5Preview"'));
+  assert(editListingHtml.includes("/js/newListingWizard.js"));
+
   console.log("ALL SMOKE TESTS PASSED");
 }
 

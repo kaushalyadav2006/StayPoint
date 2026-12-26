@@ -67,7 +67,7 @@
     return stepValid;
   }
 
-  function showStep(stepNumber, { scroll = false } = {}) {
+  function showStep(stepNumber) {
     const clamped = Math.max(1, Math.min(TOTAL_STEPS, stepNumber));
     currentStep = clamped;
 
@@ -98,21 +98,16 @@
         }),
       );
     }
-
-    if (scroll) {
-      const card = form.closest(".sp-wizard-card");
-      card?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-    }
   }
 
   nextBtn?.addEventListener("click", () => {
     if (!validateStep(currentStep)) return;
-    showStep(currentStep + 1, { scroll: true });
+    showStep(currentStep + 1);
   });
 
   backBtn?.addEventListener("click", () => {
     if (currentStep <= 1) return;
-    showStep(currentStep - 1, { scroll: true });
+    showStep(currentStep - 1);
   });
 
   pills.forEach((pill) => {
@@ -120,16 +115,16 @@
       const target = Number(pill.getAttribute("data-wizard-pill"));
       if (!Number.isInteger(target) || target === currentStep) return;
       if (target < currentStep) {
-        showStep(target, { scroll: true });
+        showStep(target);
         return;
       }
       for (let s = currentStep; s < target; s += 1) {
         if (!validateStep(s)) {
-          showStep(s, { scroll: true });
+          showStep(s);
           return;
         }
       }
-      showStep(target, { scroll: true });
+      showStep(target);
     });
   });
 
@@ -140,7 +135,7 @@
         if (!validateStep(s)) {
           event.preventDefault();
           event.stopPropagation();
-          showStep(s, { scroll: true });
+          showStep(s);
           return;
         }
       }
