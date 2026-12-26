@@ -67,12 +67,12 @@ async function run() {
   assert.strictEqual(breakdown.gstAmount, 600);
   assert.strictEqual(breakdown.totalAmount, 12600);
 
-  // All 3 Indian hotel tariff slabs + tax-exempt override + snapshot immutability
+  // Indian hotel GST tariff slabs (Sec 9(5) ECO): <= 7,500 => 5%, > 7,500 => 18% (no 0% exempt override for new/listing quotes; stored booking snapshots preserved)
   const budgetSlabQuote = priceQuote({ listing: { price: 900 }, nights: 2 });
-  assert.strictEqual(budgetSlabQuote.gstRate, 0);
-  assert.strictEqual(budgetSlabQuote.gstPercent, 0);
-  assert.strictEqual(budgetSlabQuote.gstAmount, 0);
-  assert.strictEqual(budgetSlabQuote.totalAmount, 1800);
+  assert.strictEqual(budgetSlabQuote.gstRate, 0.05);
+  assert.strictEqual(budgetSlabQuote.gstPercent, 5);
+  assert.strictEqual(budgetSlabQuote.gstAmount, 90);
+  assert.strictEqual(budgetSlabQuote.totalAmount, 1890);
 
   const luxurySlabQuote = priceQuote({ listing: { price: 8000 }, nights: 2 });
   assert.strictEqual(luxurySlabQuote.gstRate, 0.18);
@@ -81,13 +81,26 @@ async function run() {
   assert.strictEqual(luxurySlabQuote.gstAmount, 2880);
   assert.strictEqual(luxurySlabQuote.totalAmount, 18880);
 
-  const exemptOverrideQuote = priceQuote({
+  const exemptAttemptQuote = priceQuote({
     listing: { price: 4000, gstRate: 0 },
     nights: 2,
   });
-  assert.strictEqual(exemptOverrideQuote.gstRate, 0);
-  assert.strictEqual(exemptOverrideQuote.gstAmount, 0);
-  assert.strictEqual(exemptOverrideQuote.totalAmount, 8000);
+  assert.strictEqual(exemptAttemptQuote.gstRate, 0.05);
+  assert.strictEqual(exemptAttemptQuote.gstAmount, 400);
+  assert.strictEqual(exemptAttemptQuote.totalAmount, 8400);
+
+  const historicalZeroSnapshot = priceQuote({
+    listing: { price: 4000 },
+    startAt: "2026-01-10T14:00:00.000Z",
+    endAt: "2026-01-12T11:00:00.000Z",
+    subtotal: 1800,
+    gstRate: 0,
+    gstAmount: 0,
+    totalAmount: 1800,
+  });
+  assert.strictEqual(historicalZeroSnapshot.gstRate, 0);
+  assert.strictEqual(historicalZeroSnapshot.gstAmount, 0);
+  assert.strictEqual(historicalZeroSnapshot.totalAmount, 1800);
 
   const snapshotQuote = priceQuote({
     listing: { price: 9000 }, // host changed listing later, booking preserves old snapshot
@@ -130,7 +143,7 @@ async function run() {
   assert.strictEqual(thirtyHourQuote.gstAmount, 250);
   assert.strictEqual(thirtyHourQuote.totalAmount, 5250);
 
-  // 36h (1.5 days) => 1 full day + 50% half-day extension = 1.5x, labeled "1 day 12 hrs"
+  // 36h (1.5 days) => 1 full day + 50% half-day extension = 1.5x, labeled "1 day 12 hrs" (+ 5% GST)
   const thirtySixHourQuote = priceQuote({
     listing: { price: 1000 },
     startAt: "2027-06-10T10:00:00.000Z",
@@ -139,7 +152,9 @@ async function run() {
   assert.strictEqual(thirtySixHourQuote.durationLabel, "1 day 12 hrs");
   assert.strictEqual(thirtySixHourQuote.billableUnits, 1.5);
   assert.strictEqual(thirtySixHourQuote.subtotal, 1500);
-  assert.strictEqual(thirtySixHourQuote.totalAmount, 1500);
+  assert.strictEqual(thirtySixHourQuote.gstRate, 0.05);
+  assert.strictEqual(thirtySixHourQuote.gstAmount, 75);
+  assert.strictEqual(thirtySixHourQuote.totalAmount, 1575);
 
   // 92h (3d 20h, >12h remainder => 4x) & overnight 16h floor (>= 1x)
   const ninetyTwoHourQuote = priceQuote({
@@ -149,7 +164,9 @@ async function run() {
   });
   assert.strictEqual(ninetyTwoHourQuote.durationLabel, "3 days 20 hrs");
   assert.strictEqual(ninetyTwoHourQuote.billableUnits, 4);
-  assert.strictEqual(ninetyTwoHourQuote.totalAmount, 4000);
+  assert.strictEqual(ninetyTwoHourQuote.subtotal, 4000);
+  assert.strictEqual(ninetyTwoHourQuote.gstAmount, 200);
+  assert.strictEqual(ninetyTwoHourQuote.totalAmount, 4200);
 
   const overnightFloorQuote = priceQuote({
     listing: { price: 4000 },
@@ -1759,6 +1776,12 @@ async function run() {
   assert(editListingHtml.includes("Save changes"));
   assert(editListingHtml.includes('id="mobileStep5Preview"'));
   assert(editListingHtml.includes("/js/newListingWizard.js"));
+
+  // Tax-exempt / unregistered host override must not appear in new/edit forms
+  assert(!newListingHtml.includes("Tax-exempt / Unregistered host"));
+  assert(!editListingHtml.includes("Tax-exempt / Unregistered host"));
+  assert(!newListingHtml.includes('id="gstRate"'));
+  assert(!editListingHtml.includes('id="gstRate"'));
 
   console.log("ALL SMOKE TESTS PASSED");
 }

@@ -17,11 +17,7 @@ module.exports.listingSchema = Joi.object({
     country: Joi.string().required(),
     price: Joi.number().required().min(0),
     gstRate: Joi.any()
-      .custom((value, helpers) => {
-        if (value === undefined || value === null || value === "") return null;
-        if (value === 0 || value === "0") return 0;
-        return helpers.error("any.invalid");
-      })
+      .custom(() => null)
       .optional(),
     totalRooms: Joi.number().integer().min(1).max(500).empty("").default(1),
     maxGuests: Joi.number().integer().min(1).max(50).empty("").default(4),

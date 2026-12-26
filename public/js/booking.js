@@ -655,8 +655,6 @@ function computeCheckoutQuote() {
   if (!checkInInput || !checkOutInput || !estimateBox) return null;
   const nightlyPrice = Number(estimateBox.dataset.nightlyPrice || 0);
   if (!Number.isFinite(nightlyPrice) || nightlyPrice <= 0) return null;
-  const listingGstOverride =
-    estimateBox.dataset.gstRate === "0" ? { gstRate: 0 } : undefined;
   let listingDiscounts = null;
   if (estimateBox.dataset.discounts) {
     try {
@@ -694,7 +692,6 @@ function computeCheckoutQuote() {
   if (window.StayPointPricing && typeof window.StayPointPricing.priceQuote === "function") {
     return window.StayPointPricing.priceQuote({
       listing: {
-        ...(listingGstOverride || {}),
         ...(listingDiscounts ? { discounts: listingDiscounts } : {}),
         ...(listingGuestPricing ? { guestPricing: listingGuestPricing } : {}),
       },
@@ -711,14 +708,7 @@ function computeCheckoutQuote() {
   const durationMs = endAtMs - startAtMs;
   const nights = Math.max(1, Math.round(durationMs / (1000 * 60 * 60 * 24)));
   const subtotal = Math.round(nights * nightlyPrice);
-  const gstRate =
-    listingGstOverride?.gstRate === 0
-      ? 0
-      : nightlyPrice <= 1000
-        ? 0
-        : nightlyPrice <= 7500
-          ? 0.05
-          : 0.18;
+  const gstRate = nightlyPrice <= 7500 ? 0.05 : 0.18;
   const gstPercent = Number((gstRate * 100).toFixed(2));
   const gstAmount = Math.round(subtotal * gstRate);
   return {
@@ -730,7 +720,7 @@ function computeCheckoutQuote() {
     nightlyRate: nightlyPrice,
     gstRate,
     gstPercent,
-    gstLabel: gstRate > 0 ? `GST (${gstPercent}%)` : "GST (0% Exempt)",
+    gstLabel: `GST (${gstPercent}%)`,
     subtotal,
     gstAmount,
     totalAmount: subtotal + gstAmount,

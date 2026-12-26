@@ -270,16 +270,12 @@ function computeExtensionQuote({ listing, booking, oldEndAt, newEndAt, extension
     discountPercent > 0
       ? Math.round(nightlyRate * (1 - discountPercent / 100))
       : nightlyRate;
-  const explicitZeroGst = booking?.gstRate === 0 || listing?.gstRate === 0;
-  const gstRate = explicitZeroGst
-    ? 0
-    : resolveIndianHotelGstRate({
-        listing,
-        nightlyRate: effectiveNightlyForGst,
-      });
+  const gstRate = resolveIndianHotelGstRate({
+    nightlyRate: effectiveNightlyForGst,
+  });
   const gstPercent = Number((gstRate * 100).toFixed(2));
-  const gstLabel = gstRate > 0 ? `GST (${gstPercent}%)` : "GST (0% Exempt)";
-  const gstSummaryLabel = gstRate > 0 ? `${gstPercent}% GST` : "GST exempt (0%)";
+  const gstLabel = gstRate > 0 ? `GST (${gstPercent}%)` : "GST (0%)";
+  const gstSummaryLabel = gstRate > 0 ? `${gstPercent}% GST` : "0% GST";
   const gstAmount = Math.round(subtotal * gstRate);
   const totalAmount = subtotal + gstAmount;
 

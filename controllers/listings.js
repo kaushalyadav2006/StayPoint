@@ -533,7 +533,7 @@ function buildSanitizedListingFields(bodyListing, { totalRooms, location, countr
     longitude: _lng,
     latitude: _lat,
     coordsPinned: _pinned,
-    gstRate: rawGstRate,
+    gstRate: _rawGstRate,
     maxGuests: rawMaxGuests,
     discounts: rawDiscounts,
     extensionPricing: rawExtPricing,
@@ -541,8 +541,7 @@ function buildSanitizedListingFields(bodyListing, { totalRooms, location, countr
     checkInGuide: rawGuide,
     ...rest
   } = bodyListing || {};
-  const normalizedGstRate =
-    rawGstRate === 0 || rawGstRate === "0" ? 0 : null;
+  const normalizedGstRate = null;
   const maxGuests = Math.max(
     1,
     Math.min(50, Math.floor(Number(rawMaxGuests) || 4)),

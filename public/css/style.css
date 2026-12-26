@@ -15909,6 +15909,18 @@ html.dark-mode .sp-summary-heading.is-deleted {
   border-radius: 12px;
   background: #fdf9f8;
 }
+.sp-wizard-gst-rule-pill {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid #eadbd8;
+  border-radius: 12px;
+  background: #fdf9f8;
+  color: #4f433f;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
 
 .sp-wizard-gst-box small {
   display: block;
@@ -16031,9 +16043,13 @@ html.dark-mode .sp-wizard-steps-nav li.is-active {
 }
 
 html.dark-mode .sp-wizard-gst-box,
+html.dark-mode .sp-wizard-gst-rule-pill,
 html.dark-mode .sp-contact-disclosure {
   background: #1c1819;
   border-color: #3a3133;
+}
+html.dark-mode .sp-wizard-gst-rule-pill {
+  color: #e6dcda;
 }
 
 html.dark-mode .sp-wizard-footer {

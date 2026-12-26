@@ -37,13 +37,9 @@
           const fallbackRate =
             booking.gstRate !== undefined && booking.gstRate !== null
               ? Number(booking.gstRate)
-              : listing?.gstRate === 0
-                ? 0
-                : listingNightlyFallback <= 1000
-                  ? 0
-                  : listingNightlyFallback <= 7500
-                    ? 0.05
-                    : 0.18;
+              : listingNightlyFallback <= 7500
+                ? 0.05
+                : 0.18;
           const fallbackPercent = Number((fallbackRate * 100).toFixed(2));
           const subtotalFallback =
             booking.subtotal !== undefined && booking.subtotal !== null

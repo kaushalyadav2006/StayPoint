@@ -15,8 +15,7 @@
     ? listing.geometry.coordinates
     : [77.209, 28.6139];
   const basePrice = Number(listing.price || 0);
-  const fallbackEditRate =
-    listing.gstRate === 0 ? 0 : basePrice <= 1000 ? 0 : basePrice <= 7500 ? 0.05 : 0.18;
+  const fallbackEditRate = basePrice <= 7500 ? 0.05 : 0.18;
   const editQuote =
     typeof priceQuote === "function"
       ? priceQuote({ listing, nights: 1 })
@@ -24,10 +23,7 @@
           subtotal: basePrice,
           gstAmount: Math.round(basePrice * fallbackEditRate),
           totalAmount: basePrice + Math.round(basePrice * fallbackEditRate),
-          gstSummaryLabel:
-            fallbackEditRate > 0
-              ? `${Number((fallbackEditRate * 100).toFixed(2))}% GST`
-              : "GST exempt (0%)",
+          gstSummaryLabel: `${Number((fallbackEditRate * 100).toFixed(2))}% GST`,
         };
   const gstInclPrice = editQuote.totalAmount;
 %>
@@ -408,14 +404,13 @@
             </div>
 
             <div class="new-field">
-              <label for="gstRate">
+              <label>
                 GST rule
-                <span class="optional-label">Automatic Indian slab</span>
+                <span class="optional-label">Section 9(5) Automatic</span>
               </label>
-              <select id="gstRate" name="listing[gstRate]" class="form-select">
-                <option value="" <%= listing.gstRate !== 0 ? "selected" : "" %>>Auto by rate (0% / 5% / 18%)</option>
-                <option value="0" <%= listing.gstRate === 0 ? "selected" : "" %>>Tax-exempt / Unregistered host (0%)</option>
-              </select>
+              <div class="sp-wizard-gst-rule-pill" id="wizardGstRuleDisplay">
+                5% up to &#8377;7,500 &middot; 18% above &#8377;7,500
+              </div>
             </div>
           </div>
 

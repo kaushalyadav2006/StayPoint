@@ -8,7 +8,6 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const DEFAULT_GST_RATE = 0.18;
   const GST_TARIFF_SLABS = [
-    { maxNightlyRate: 1000, rate: 0 },
     { maxNightlyRate: 7500, rate: 0.05 },
     { maxNightlyRate: Infinity, rate: 0.18 },
   ];
@@ -93,18 +92,19 @@
     );
   }
 
-  function resolveIndianHotelGstRate({ nightlyRate = 0, gstRate, listing } = {}) {
-    const rawOverride =
-      gstRate !== undefined && gstRate !== null && gstRate !== ""
-        ? gstRate
-        : listing?.gstRate;
+  function resolveIndianHotelGstRate({
+    nightlyRate = 0,
+    gstRate,
+    preserveStoredGstRate = false,
+  } = {}) {
     if (
-      rawOverride !== undefined &&
-      rawOverride !== null &&
-      rawOverride !== "" &&
-      Number.isFinite(Number(rawOverride))
+      preserveStoredGstRate &&
+      gstRate !== undefined &&
+      gstRate !== null &&
+      gstRate !== "" &&
+      Number.isFinite(Number(gstRate))
     ) {
-      const parsed = Number(rawOverride);
+      const parsed = Number(gstRate);
       if (parsed >= 0 && parsed <= 1) return parsed;
     }
 
@@ -385,13 +385,13 @@
     const gstRate = resolveIndianHotelGstRate({
       nightlyRate: effectiveNightlyForGst,
       gstRate: input.gstRate,
-      listing: input.listing,
+      preserveStoredGstRate: hasStoredTotal,
     });
     const gstPercent = formatGstPercent(gstRate);
     const gstLabel =
-      gstRate > 0 ? `GST (${gstPercent}%)` : "GST (0% Exempt)";
+      gstRate > 0 ? `GST (${gstPercent}%)` : "GST (0%)";
     const gstSummaryLabel =
-      gstRate > 0 ? `${gstPercent}% GST` : "GST exempt (0%)";
+      gstRate > 0 ? `${gstPercent}% GST` : "0% GST";
 
     const computedGst = Math.round(computedSubtotal * gstRate);
     const computedTotal = computedSubtotal + computedGst;
@@ -420,7 +420,7 @@
     const perNightGstRate = resolveIndianHotelGstRate({
       nightlyRate,
       gstRate: input.gstRate,
-      listing: input.listing,
+      preserveStoredGstRate: hasStoredTotal,
     });
     const perNightAllIn =
       nightlyRate > 0 ? nightlyRate + Math.round(nightlyRate * perNightGstRate) : 0;

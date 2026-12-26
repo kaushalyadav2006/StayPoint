@@ -11,7 +11,7 @@
     <div>
       <span class="section-kicker">
         <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
-        Become a host
+        <%= currUser && (currUser.role === "host" || currUser.role === "both") ? "Host a stay" : "Become a host" %>
       </span>
       <h1>Create your StayPoint listing</h1>
     </div>
@@ -370,14 +370,13 @@
             </div>
 
             <div class="new-field">
-              <label for="gstRate">
+              <label>
                 GST rule
-                <span class="optional-label">Automatic Indian slab</span>
+                <span class="optional-label">Section 9(5) Automatic</span>
               </label>
-              <select id="gstRate" name="listing[gstRate]" class="form-select">
-                <option value="" selected>Auto by rate (0% / 5% / 18%)</option>
-                <option value="0">Tax-exempt / Unregistered host (0%)</option>
-              </select>
+              <div class="sp-wizard-gst-rule-pill" id="wizardGstRuleDisplay">
+                5% up to &#8377;7,500 &middot; 18% above &#8377;7,500
+              </div>
             </div>
           </div>
 

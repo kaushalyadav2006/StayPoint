@@ -37,7 +37,6 @@
 
   const titleInput = document.getElementById("title");
   const priceInput = document.getElementById("price");
-  const gstRateSelect = document.getElementById("gstRate");
   const locationInput = document.getElementById("location");
   const countryInput = document.getElementById("country");
   const categorySelect = document.getElementById("category");
@@ -225,29 +224,20 @@
     const numeric = Number(priceInput?.value);
     const hasPrice = Boolean(String(priceInput?.value || "").trim()) && Number.isFinite(numeric) && numeric > 0;
     const base = hasPrice ? Math.round(numeric) : null;
-    const gstOverride = gstRateSelect?.value === "0" ? 0 : null;
     const quote =
       base !== null
         ? window.StayPointPricing && typeof window.StayPointPricing.priceQuote === "function"
           ? window.StayPointPricing.priceQuote({
               nightlyRate: base,
-              gstRate: gstOverride,
               nights: 1,
             })
           : (() => {
-              const rate =
-                gstOverride === 0
-                  ? 0
-                  : base <= 1000
-                    ? 0
-                    : base <= 7500
-                      ? 0.05
-                      : 0.18;
+              const rate = base <= 7500 ? 0.05 : 0.18;
               const pct = Number((rate * 100).toFixed(2));
               return {
                 gstAmount: Math.round(base * rate),
                 totalAmount: base + Math.round(base * rate),
-                gstSummaryLabel: rate > 0 ? `${pct}% GST` : "GST exempt (0%)",
+                gstSummaryLabel: `${pct}% GST`,
               };
             })()
         : null;
@@ -516,7 +506,6 @@
     input?.addEventListener("input", updateLiveCardPreview);
   });
   categorySelect?.addEventListener("change", updateLiveCardPreview);
-  gstRateSelect?.addEventListener("change", updateLiveCardPreview);
   updateLiveCardPreview();
 
   if (photoDropScope && previewGrid) {

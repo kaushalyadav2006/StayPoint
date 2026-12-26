@@ -5,8 +5,8 @@
   const listing = <%- JSON.stringify(listing).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026") %>;
 </script>
 <% const basePrice = Number(listing.price || 0); %>
-<% const fallbackShowRate = listing.gstRate === 0 ? 0 : basePrice <= 1000 ? 0 : basePrice <= 7500 ? 0.05 : 0.18; %>
-<% const nightlyQuote = typeof priceQuote === "function" ? priceQuote({ listing, nights: 1 }) : { subtotal: basePrice, gstRate: fallbackShowRate, gstPercent: Number((fallbackShowRate * 100).toFixed(2)), gstLabel: fallbackShowRate > 0 ? `GST (${Number((fallbackShowRate * 100).toFixed(2))}%)` : "GST (0% Exempt)", gstAmount: Math.round(basePrice * fallbackShowRate), totalAmount: basePrice + Math.round(basePrice * fallbackShowRate) }; %>
+<% const fallbackShowRate = basePrice <= 7500 ? 0.05 : 0.18; %>
+<% const nightlyQuote = typeof priceQuote === "function" ? priceQuote({ listing, nights: 1 }) : { subtotal: basePrice, gstRate: fallbackShowRate, gstPercent: Number((fallbackShowRate * 100).toFixed(2)), gstLabel: `GST (${Number((fallbackShowRate * 100).toFixed(2))}%)`, gstAmount: Math.round(basePrice * fallbackShowRate), totalAmount: basePrice + Math.round(basePrice * fallbackShowRate) }; %>
 <% const gstAmount = nightlyQuote.gstAmount; %>
 <% const totalPrice = nightlyQuote.totalAmount; %>
 <% const initialInterval = typeof initialSearchInterval !== "undefined" && initialSearchInterval ? initialSearchInterval : { hasInterval: false, checkIn: "", checkOut: "", startTime: "", endTime: "" }; %>
@@ -317,7 +317,6 @@
               id="bookingEstimate"
               class="sp-estimate-box"
               data-nightly-price="<%= basePrice %>"
-              data-gst-rate="<%= listing.gstRate === 0 ? '0' : '' %>"
               data-discounts='<%- JSON.stringify(listingDiscounts).replace(/'/g, "&#39;") %>'
               data-guest-pricing='<%- JSON.stringify(listingGuestPricing).replace(/'/g, "&#39;") %>'
               hidden

@@ -808,6 +808,7 @@ async function run() {
       createdListingIds.push(createdListing._id);
       assert.strictEqual(createdListing.totalRooms, 2);
       assert.strictEqual(createdListing.maxGuests, 5);
+      assert.strictEqual(createdListing.gstRate, null);
       assert.strictEqual(createdListing.images.length, 2);
       assert.strictEqual(createdListing.discounts.longStay3Percent, 10);
       assert.strictEqual(createdListing.discounts.weeklyPercent, 20);
@@ -834,7 +835,7 @@ async function run() {
             latitude: "32.2432",
             coordsPinned: "true",
             price: "3000",
-            gstRate: "",
+            gstRate: "0",
             discounts: { longStay3Percent: "12", weeklyPercent: "18" },
             checkInGuide: {
               arrivalInstructions: "Updated arrival note",
@@ -849,6 +850,7 @@ async function run() {
       const updatedListing = await Listing.findById(createdListing._id).lean();
       assert.strictEqual(updatedListing.title, `Wizard Villa Updated ${suffix}`);
       assert.strictEqual(updatedListing.price, 3000);
+      assert.strictEqual(updatedListing.gstRate, null);
       assert.strictEqual(updatedListing.totalRooms, 3);
       assert.strictEqual(updatedListing.maxGuests, 6);
       assert.strictEqual(updatedListing.discounts.longStay3Percent, 12);
