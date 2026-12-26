@@ -24,17 +24,12 @@
 <% const reviewEligibleBooking = typeof eligibleReviewBooking !== 'undefined' ? eligibleReviewBooking : null; %>
 <% const listingDiscounts = listing.discounts || {}; %>
 <% const listingGuestPricing = listing.guestPricing || {}; %>
-<% const extraChildFee = Math.max(0, Number(listingGuestPricing.extraChildChargePerNight) || 0); %>
-<% const extraInfantFee = Math.max(0, Number(listingGuestPricing.extraInfantChargePerNight) || 0); %>
 <%
-  const hasWifiAmenity = Boolean(listing.checkInGuide?.wifiName);
   const hasParkingAmenity = Boolean(listing.checkInGuide?.parkingInfo);
-  const hasPinQrPass = Boolean(listing.checkInGuide?.doorCode || listing.checkInGuide?.gateCode || listingGuestPricing.idRequiredForCheckIn !== false);
+  const hasPinQrPass = Boolean(listingGuestPricing.idRequiredForCheckIn !== false);
   const discountBadges = [];
   if (Number(listingDiscounts.longStay3Percent) > 0) discountBadges.push(`${listingDiscounts.longStay3Percent}% off 3+ nights`);
   if (Number(listingDiscounts.weeklyPercent) > 0) discountBadges.push(`${listingDiscounts.weeklyPercent}% weekly`);
-  if (Number(listingDiscounts.monthlyPercent) > 0) discountBadges.push(`${listingDiscounts.monthlyPercent}% monthly`);
-  if (Number(listingDiscounts.weekdayPercent) > 0) discountBadges.push(`${listingDiscounts.weekdayPercent}% Mon–Thu`);
   const activeBookedRanges = Array.isArray(typeof bookedRanges !== 'undefined' ? bookedRanges : null) ? bookedRanges : [];
   const activeAvailabilityRanges = Array.isArray(typeof availabilityRanges !== 'undefined' ? availabilityRanges : null)
     ? availabilityRanges
@@ -295,7 +290,7 @@
                     </div>
                   </div>
                   <div class="smart-guest-row">
-                    <div><strong>Children</strong><small><%= extraChildFee > 0 ? `Ages 2–12 · ₹${extraChildFee.toLocaleString("en-IN")}/night` : 'Ages 2–12 · Free' %></small></div>
+                    <div><strong>Children</strong><small>Ages 2–12 · Free</small></div>
                     <div class="smart-stepper">
                       <button type="button" class="smart-step-btn" data-guest-step="children" data-delta="-1" aria-label="Decrease children">&minus;</button>
                       <span id="childrenCountDisplay">0</span>
@@ -303,7 +298,7 @@
                     </div>
                   </div>
                   <div class="smart-guest-row">
-                    <div><strong>Infants</strong><small><%= extraInfantFee > 0 ? `Under 2 · ₹${extraInfantFee.toLocaleString("en-IN")}/night` : 'Under 2 · Free' %></small></div>
+                    <div><strong>Infants</strong><small>Under 2 · Free</small></div>
                     <div class="smart-stepper">
                       <button type="button" class="smart-step-btn" data-guest-step="infants" data-delta="-1" aria-label="Decrease infants">&minus;</button>
                       <span id="infantsCountDisplay">0</span>
@@ -436,11 +431,7 @@
       <section class="sp-left-section" aria-labelledby="whatsIncludedHeading">
         <h2 id="whatsIncludedHeading" class="sp-section-title">What’s included</h2>
         <ul class="sp-included-list">
-          <% if (hasWifiAmenity) { %>
-            <li><i class="fa-solid fa-wifi" aria-hidden="true"></i> <span>High-speed Wi-Fi (<%= listing.checkInGuide.wifiName %>)</span></li>
-          <% } else { %>
-            <li><i class="fa-solid fa-bed" aria-hidden="true"></i> <span>Dedicated stay capacity (<%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %>)</span></li>
-          <% } %>
+          <li><i class="fa-solid fa-bed" aria-hidden="true"></i> <span>Dedicated stay capacity (<%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %>)</span></li>
           <% if (hasParkingAmenity) { %>
             <li><i class="fa-solid fa-square-parking" aria-hidden="true"></i> <span><%= listing.checkInGuide.parkingInfo %></span></li>
           <% } %>

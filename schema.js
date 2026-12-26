@@ -26,30 +26,20 @@ module.exports.listingSchema = Joi.object({
     totalRooms: Joi.number().integer().min(1).max(500).empty("").default(1),
     maxGuests: Joi.number().integer().min(1).max(50).empty("").default(4),
     guestPricing: Joi.object({
-      extraChildChargePerNight: Joi.number().min(0).max(50000).empty("").default(0),
-      extraInfantChargePerNight: Joi.number().min(0).max(50000).empty("").default(0),
       idRequiredForCheckIn: Joi.any().optional(),
     }).optional(),
     discounts: Joi.object({
       longStay3Percent: Joi.number().min(0).max(80).empty("").default(0),
       weeklyPercent: Joi.number().min(0).max(80).empty("").default(0),
-      monthlyPercent: Joi.number().min(0).max(80).empty("").default(0),
-      weekdayPercent: Joi.number().min(0).max(80).empty("").default(0),
     }).optional(),
     extensionPricing: Joi.object({
-      hourlyRate: Joi.number().min(0).max(1000000).empty("").allow(null).default(null),
-      minCharge: Joi.number().min(0).max(1000000).empty("").default(0),
       hours6Percent: Joi.number().min(1).max(100).empty("").default(30),
       hours12Percent: Joi.number().min(1).max(100).empty("").default(60),
     }).optional(),
     checkInGuide: Joi.object({
       arrivalInstructions: Joi.string().trim().max(1000).allow("", null),
       directions: Joi.string().trim().max(1000).allow("", null),
-      wifiName: Joi.string().trim().max(120).allow("", null),
-      wifiPassword: Joi.string().trim().max(120).allow("", null),
       parkingInfo: Joi.string().trim().max(400).allow("", null),
-      gateCode: Joi.string().trim().max(120).allow("", null),
-      doorCode: Joi.string().trim().max(120).allow("", null),
     }).optional(),
     hostEmail: Joi.string()
       .trim()

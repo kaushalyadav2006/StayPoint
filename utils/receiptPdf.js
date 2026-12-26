@@ -313,13 +313,7 @@ function generatePaymentReceiptPdf(booking) {
     if (checkInAccess.unlocked && y < 650) {
       const guide = checkInAccess.guide || {};
       const guideLines = [
-        guide.wifiName
-          ? `Wi-Fi: ${guide.wifiName}${guide.wifiPassword ? ` / Pass: ${guide.wifiPassword}` : ""}`
-          : null,
         guide.parkingInfo ? `Parking: ${guide.parkingInfo}` : null,
-        guide.gateCode || guide.doorCode
-          ? `Entry Codes: ${[guide.gateCode ? `Gate ${guide.gateCode}` : null, guide.doorCode ? `Door ${guide.doorCode}` : null].filter(Boolean).join(" | ")}`
-          : null,
         guide.arrivalInstructions ? `Arrival: ${guide.arrivalInstructions}` : null,
         guide.directions ? `Directions: ${guide.directions}` : null,
       ].filter(Boolean);

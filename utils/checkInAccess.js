@@ -146,11 +146,7 @@ function sanitizeGuide(rawGuide) {
   const fields = {
     arrivalInstructions: String(rawGuide.arrivalInstructions || "").trim(),
     directions: String(rawGuide.directions || "").trim(),
-    wifiName: String(rawGuide.wifiName || "").trim(),
-    wifiPassword: String(rawGuide.wifiPassword || "").trim(),
     parkingInfo: String(rawGuide.parkingInfo || "").trim(),
-    gateCode: String(rawGuide.gateCode || "").trim(),
-    doorCode: String(rawGuide.doorCode || "").trim(),
   };
   const hasAny = Object.values(fields).some(Boolean);
   return hasAny ? fields : null;

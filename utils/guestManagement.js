@@ -67,34 +67,11 @@ function normalizeSmartGuestCounts({ guests, adults, children, infants } = {}) {
   };
 }
 
-function computeChildInfantCharges({
-  listing,
-  children = 0,
-  infants = 0,
-  billableUnits = 1,
-} = {}) {
-  const pricing = listing?.guestPricing || {};
-  const perChildNight = Math.max(
-    0,
-    Math.round(Number(pricing.extraChildChargePerNight) || 0),
-  );
-  const perInfantNight = Math.max(
-    0,
-    Math.round(Number(pricing.extraInfantChargePerNight) || 0),
-  );
-  const cCount = Math.max(0, Math.floor(Number(children) || 0));
-  const iCount = Math.max(0, Math.floor(Number(infants) || 0));
-  const units = Math.max(0, Number(billableUnits) || 0);
-
-  const childChargeAmount =
-    perChildNight > 0 && cCount > 0 ? Math.round(perChildNight * cCount * units) : 0;
-  const infantChargeAmount =
-    perInfantNight > 0 && iCount > 0 ? Math.round(perInfantNight * iCount * units) : 0;
-
+function computeChildInfantCharges() {
   return {
-    childChargeAmount,
-    infantChargeAmount,
-    totalGuestSurcharge: childChargeAmount + infantChargeAmount,
+    childChargeAmount: 0,
+    infantChargeAmount: 0,
+    totalGuestSurcharge: 0,
   };
 }
 

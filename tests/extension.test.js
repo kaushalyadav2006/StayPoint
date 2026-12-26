@@ -716,56 +716,54 @@ async function run() {
       console.log("PASS Tests 17 & 18: Concurrent extension race & overlapping interval peak check");
     }
 
-    // 19 & 20. Hybrid Dynamic Extension Pricing (+6h rule/cap, +12h hourly/60% fallback, +1 night, custom min/rates, non-stackable discounts, pre-order revalidation)
+    // 19 & 20. Automatic % Fallback Extension Pricing (+6h 30%, +12h 60%, +1 night 100%, custom %, non-stackable discounts, pre-order revalidation)
     {
       const hybridListing = await createListingFixture({
-        title: "Hybrid Pricing Suite",
+        title: "Percent Fallback Suite",
         price: 4000,
         totalRooms: 1,
         discounts: {
           longStay3Percent: 10,
           weeklyPercent: 20,
-          weekdayPercent: 5,
         },
         extensionPricing: {
-          hourlyRate: 100, // 6*100 = 600 < 30% (1200) -> +6h uses 1200; +12h uses 12*100 = 1200
-          minCharge: 0,
           hours6Percent: 30,
           hours12Percent: 60,
         },
       });
 
       const guestHybrid = new mongoose.Types.ObjectId();
-      // 3-night stay on Fri..Mon, so cumulative stay qualifies for 10% (single best non-stackable discount)
+      // 3-night stay -> cumulative stay qualifies for 10% (3+ nights non-stackable discount)
       const hybridBooking = await createConfirmedBookingFixture({
         listingId: hybridListing._id,
         guestId: guestHybrid,
-        startAt: new Date("2027-09-17T14:00:00.000Z"), // Fri
-        endAt: new Date("2027-09-20T11:00:00.000Z"), // Mon
+        startAt: new Date("2027-09-17T14:00:00.000Z"),
+        endAt: new Date("2027-09-20T11:00:00.000Z"),
         subtotal: 10800,
         totalAmount: 11340,
       });
       createdBookingIds.push(hybridBooking._id);
 
-      // +6h with hourlyRate=100 (600 < 30%*4000=1200): uses 1200 floor -> 10% single discount => 1080 subtotal, +5% GST (54) = 1134 (zero hidden fees, zero duplicate discount)
-      const res6Floor = createMockRes();
+      // +6h uses automatic 30% fallback: 30% * 4000 = 1200 -> 10% discount => 1080 subtotal + 5% GST (54) = 1134
+      const res6Fallback = createMockRes();
       await bookingController.checkBookingExtension(
         { params: { id: String(hybridBooking._id) }, user: { _id: guestHybrid }, body: { type: "hours_6" } },
-        res6Floor,
+        res6Fallback,
       );
-      assert.strictEqual(res6Floor.statusCode, 200);
-      assert.strictEqual(res6Floor.body.nightlyRate, 4000);
-      assert.strictEqual(res6Floor.body.hourlyRateApplied, 100);
-      assert(res6Floor.body.pricingFormulaDetail && res6Floor.body.pricingFormulaDetail.includes("1,200"));
-      assert.strictEqual(res6Floor.body.baseSubtotal, 1200);
-      assert.strictEqual(res6Floor.body.discountPercent, 10);
-      assert.strictEqual(res6Floor.body.discountAmount, 120);
-      assert.strictEqual(res6Floor.body.subtotal, 1080);
-      assert.strictEqual(res6Floor.body.gstAmount, 54);
-      assert.strictEqual(res6Floor.body.totalAmount, 1134);
+      assert.strictEqual(res6Fallback.statusCode, 200);
+      assert.strictEqual(res6Fallback.body.nightlyRate, 4000);
+      assert.strictEqual(res6Fallback.body.hourlyRateApplied, 0);
+      assert.strictEqual(res6Fallback.body.minChargeApplied, 0);
+      assert(res6Fallback.body.pricingFormulaDetail && res6Fallback.body.pricingFormulaDetail.includes("1,200"));
+      assert.strictEqual(res6Fallback.body.baseSubtotal, 1200);
+      assert.strictEqual(res6Fallback.body.discountPercent, 10);
+      assert.strictEqual(res6Fallback.body.discountAmount, 120);
+      assert.strictEqual(res6Fallback.body.subtotal, 1080);
+      assert.strictEqual(res6Fallback.body.gstAmount, 54);
+      assert.strictEqual(res6Fallback.body.totalAmount, 1134);
       assert.strictEqual(
-        res6Floor.body.baseSubtotal - res6Floor.body.discountAmount + res6Floor.body.gstAmount,
-        res6Floor.body.totalAmount,
+        res6Fallback.body.baseSubtotal - res6Fallback.body.discountAmount + res6Fallback.body.gstAmount,
+        res6Fallback.body.totalAmount,
       );
 
       // Verify pre-payment order revalidation produces exact Razorpay amountInPaise matching totalAmount * 100
@@ -779,63 +777,23 @@ async function run() {
       assert.strictEqual(floorHoldRes.body.totalAmount, 1134);
       await BookingExtensionHold.findByIdAndUpdate(floorHoldRes.body.holdId, { $set: { status: "CANCELLED" } });
 
-      // Host updates hourlyRate=500 -> +6h uses 6*500=3000 (>1200), +6h with hourlyRate=900 caps at 4000 nightly rate
-      await Listing.findByIdAndUpdate(hybridListing._id, {
-        $set: { "extensionPricing.hourlyRate": 500 },
-      });
-      const res6Hourly = createMockRes();
-      await bookingController.checkBookingExtension(
-        { params: { id: String(hybridBooking._id) }, user: { _id: guestHybrid }, body: { type: "hours_6" } },
-        res6Hourly,
-      );
-      assert.strictEqual(res6Hourly.body.baseSubtotal, 3000);
-
-      // Test +6h cap at nightlyRate (4000) & revalidation right before creating Razorpay order!
-      await Listing.findByIdAndUpdate(hybridListing._id, {
-        $set: { "extensionPricing.hourlyRate": 900 },
-      });
-      const holdCapRes = createMockRes();
-      await bookingController.createBookingExtensionHold(
-        { params: { id: String(hybridBooking._id) }, user: { _id: guestHybrid }, body: { type: "hours_6" } },
-        holdCapRes,
-      );
-      assert.strictEqual(holdCapRes.statusCode, 200);
-      assert.strictEqual(holdCapRes.body.baseSubtotal, 4000, "+6h must cap at applicable nightly rate (4000)");
-      assert.strictEqual(holdCapRes.body.subtotal, 3600);
-      assert.strictEqual(holdCapRes.body.amount, Math.round(3600 * 1.05));
-      await BookingExtensionHold.findByIdAndUpdate(holdCapRes.body.holdId, { $set: { status: "CANCELLED" } });
-
-      // Test +12h: configured hourly rate (250 * 12 = 3000) vs no hourlyRate -> 60% nightly fallback (2400)
-      await Listing.findByIdAndUpdate(hybridListing._id, {
-        $set: { "extensionPricing.hourlyRate": 250 },
-      });
-      const res12Hourly = createMockRes();
-      await bookingController.checkBookingExtension(
-        { params: { id: String(hybridBooking._id) }, user: { _id: guestHybrid }, body: { type: "hours_12" } },
-        res12Hourly,
-      );
-      assert.strictEqual(res12Hourly.body.baseSubtotal, 3000);
-
-      await Listing.findByIdAndUpdate(hybridListing._id, {
-        $set: { "extensionPricing.hourlyRate": null },
-      });
+      // Test +12h automatic 60% nightly fallback (2400) and custom hours6Percent (40% = 1600)
       const res12Fallback = createMockRes();
       await bookingController.checkBookingExtension(
         { params: { id: String(hybridBooking._id) }, user: { _id: guestHybrid }, body: { type: "hours_12" } },
         res12Fallback,
       );
-      assert.strictEqual(res12Fallback.body.baseSubtotal, 2400, "+12h without hourly rate uses 60% nightly fallback");
+      assert.strictEqual(res12Fallback.body.baseSubtotal, 2400, "+12h uses 60% nightly fallback");
 
-      // Test host custom minCharge + +1 night (100% nightly)
       await Listing.findByIdAndUpdate(hybridListing._id, {
-        $set: { "extensionPricing.minCharge": 1600 },
+        $set: { "extensionPricing.hours6Percent": 40 },
       });
-      const resMin6h = createMockRes();
+      const resCustom6Pct = createMockRes();
       await bookingController.checkBookingExtension(
         { params: { id: String(hybridBooking._id) }, user: { _id: guestHybrid }, body: { type: "hours_6" } },
-        resMin6h,
+        resCustom6Pct,
       );
-      assert.strictEqual(resMin6h.body.baseSubtotal, 1600, "Custom minCharge overrides lower 30% floor");
+      assert.strictEqual(resCustom6Pct.body.baseSubtotal, 1600);
 
       const resNight1 = createMockRes();
       await bookingController.checkBookingExtension(
@@ -844,7 +802,7 @@ async function run() {
       );
       assert.strictEqual(resNight1.body.baseSubtotal, 4000, "+1 night charges 100% of applicable nightly rate");
 
-      console.log("PASS Tests 19 & 20: Hybrid dynamic extension pricing (+6h cap, +12h fallback, +1 night, custom min, discounts & pre-order revalidation)");
+      console.log("PASS Tests 19 & 20: Automatic % extension pricing (+6h 30%, +12h 60%, +1 night 100%, discounts & pre-order revalidation)");
     }
 
     console.log("\nALL 20 SMART EXTENSION TESTS PASSED");

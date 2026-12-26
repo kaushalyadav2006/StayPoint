@@ -22,6 +22,19 @@
   const previewPrice = document.getElementById("previewPrice");
   const previewGstPrice = document.getElementById("previewGstPrice");
 
+  const mobilePreviewCoverImg = document.getElementById("mobilePreviewCoverImg");
+  const mobilePreviewCoverPlaceholder = document.getElementById("mobilePreviewCoverPlaceholder");
+  const mobilePreviewCategory = document.getElementById("mobilePreviewCategory");
+  const mobilePreviewTitle = document.getElementById("mobilePreviewTitle");
+  const mobilePreviewLocationText = document.querySelector("#mobilePreviewLocation span");
+  const mobilePreviewPrice = document.getElementById("mobilePreviewPrice");
+  const mobilePreviewGstPrice = document.getElementById("mobilePreviewGstPrice");
+
+  const wizardGstBase = document.getElementById("wizardGstBase");
+  const wizardGstSlabLabel = document.getElementById("wizardGstSlabLabel");
+  const wizardGstTax = document.getElementById("wizardGstTax");
+  const wizardGstGuestTotal = document.getElementById("wizardGstGuestTotal");
+
   const titleInput = document.getElementById("title");
   const priceInput = document.getElementById("price");
   const gstRateSelect = document.getElementById("gstRate");
@@ -195,29 +208,27 @@
   }
 
   function updateLiveCardPreview() {
-    if (previewTitle) {
-      const val = (titleInput?.value || "").trim();
-      previewTitle.textContent = val || "Your stay title";
-    }
+    const titleVal = (titleInput?.value || "").trim() || "Your stay title";
+    if (previewTitle) previewTitle.textContent = titleVal;
+    if (mobilePreviewTitle) mobilePreviewTitle.textContent = titleVal;
 
-    if (previewLocationText) {
-      const loc = (locationInput?.value || "").trim();
-      const ctry = (countryInput?.value || "").trim();
-      const combined = [loc, ctry].filter(Boolean).join(", ");
-      previewLocationText.textContent = combined || "City, Country";
-    }
+    const loc = (locationInput?.value || "").trim();
+    const ctry = (countryInput?.value || "").trim();
+    const combinedLocation = [loc, ctry].filter(Boolean).join(", ") || "City, Country";
+    if (previewLocationText) previewLocationText.textContent = combinedLocation;
+    if (mobilePreviewLocationText) mobilePreviewLocationText.textContent = combinedLocation;
 
-    if (previewCategory) {
-      const cat = (categorySelect?.value || "").trim();
-      previewCategory.textContent = cat || "Stay";
-    }
+    const catVal = (categorySelect?.value || "").trim() || "Stay";
+    if (previewCategory) previewCategory.textContent = catVal;
+    if (mobilePreviewCategory) mobilePreviewCategory.textContent = catVal;
 
-    if (previewPrice && previewGstPrice) {
-      const numeric = Number(priceInput?.value);
-      const base = Number.isFinite(numeric) && numeric > 0 ? Math.round(numeric) : 1200;
-      const gstOverride = gstRateSelect?.value === "0" ? 0 : null;
-      const quote =
-        window.StayPointPricing && typeof window.StayPointPricing.priceQuote === "function"
+    const numeric = Number(priceInput?.value);
+    const hasPrice = Boolean(String(priceInput?.value || "").trim()) && Number.isFinite(numeric) && numeric > 0;
+    const base = hasPrice ? Math.round(numeric) : null;
+    const gstOverride = gstRateSelect?.value === "0" ? 0 : null;
+    const quote =
+      base !== null
+        ? window.StayPointPricing && typeof window.StayPointPricing.priceQuote === "function"
           ? window.StayPointPricing.priceQuote({
               nightlyRate: base,
               gstRate: gstOverride,
@@ -234,12 +245,32 @@
                       : 0.18;
               const pct = Number((rate * 100).toFixed(2));
               return {
+                gstAmount: Math.round(base * rate),
                 totalAmount: base + Math.round(base * rate),
                 gstSummaryLabel: rate > 0 ? `${pct}% GST` : "GST exempt (0%)",
               };
-            })();
-      previewPrice.textContent = `₹ ${base.toLocaleString("en-IN")}`;
-      previewGstPrice.textContent = `₹ ${quote.totalAmount.toLocaleString("en-IN")} (${quote.gstSummaryLabel})`;
+            })()
+        : null;
+
+    const priceText = base !== null ? `₹ ${base.toLocaleString("en-IN")}` : "₹ —";
+    const gstText = quote
+      ? `₹ ${quote.totalAmount.toLocaleString("en-IN")} (${quote.gstSummaryLabel})`
+      : "Enter price to preview GST";
+
+    if (previewPrice) previewPrice.textContent = priceText;
+    if (previewGstPrice) previewGstPrice.textContent = gstText;
+    if (mobilePreviewPrice) mobilePreviewPrice.textContent = priceText;
+    if (mobilePreviewGstPrice) mobilePreviewGstPrice.textContent = gstText;
+
+    if (wizardGstBase) wizardGstBase.textContent = base !== null ? `₹ ${base.toLocaleString("en-IN")}` : "—";
+    if (wizardGstSlabLabel) {
+      wizardGstSlabLabel.textContent = quote ? quote.gstSummaryLabel : "Automatic GST";
+    }
+    if (wizardGstTax) {
+      wizardGstTax.textContent = quote ? `₹ ${Number(quote.gstAmount || 0).toLocaleString("en-IN")}` : "—";
+    }
+    if (wizardGstGuestTotal) {
+      wizardGstGuestTotal.textContent = quote ? `₹ ${quote.totalAmount.toLocaleString("en-IN")}` : "—";
     }
   }
 
@@ -266,6 +297,11 @@
         previewCoverImg.hidden = true;
         previewCoverImg.src = "";
         previewCoverPlaceholder.hidden = false;
+      }
+      if (mobilePreviewCoverImg && mobilePreviewCoverPlaceholder) {
+        mobilePreviewCoverImg.hidden = true;
+        mobilePreviewCoverImg.src = "";
+        mobilePreviewCoverPlaceholder.hidden = false;
       }
       if (restoreFocusTo === "input") {
         imagesInput?.focus();
@@ -298,10 +334,17 @@
     galleryItems.forEach((itemData, index) => {
       const displayUrl = itemData.kind === "existing" ? itemData.url : itemData.objectUrl;
 
-      if (index === 0 && previewCoverImg && previewCoverPlaceholder && displayUrl) {
-        previewCoverImg.src = displayUrl;
-        previewCoverImg.hidden = false;
-        previewCoverPlaceholder.hidden = true;
+      if (index === 0 && displayUrl) {
+        if (previewCoverImg && previewCoverPlaceholder) {
+          previewCoverImg.src = displayUrl;
+          previewCoverImg.hidden = false;
+          previewCoverPlaceholder.hidden = true;
+        }
+        if (mobilePreviewCoverImg && mobilePreviewCoverPlaceholder) {
+          mobilePreviewCoverImg.src = displayUrl;
+          mobilePreviewCoverImg.hidden = false;
+          mobilePreviewCoverPlaceholder.hidden = true;
+        }
       }
 
       const item = document.createElement("div");
@@ -567,6 +610,8 @@
       }
     });
   }
+
+  window.staypointWizardPhotoCount = () => galleryItems.length;
 
   galleryItems = loadInitialExistingImages();
   if (galleryItems.length) {

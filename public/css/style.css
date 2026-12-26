@@ -15674,3 +15674,239 @@ html.dark-mode .sp-summary-heading.is-deleted {
     width: 100%;
   }
 }
+
+/* 5-Step New Listing Wizard */
+.sp-wizard-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.sp-wizard-progress {
+  display: grid;
+  gap: 0.55rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid #f1e3e0;
+}
+
+.sp-wizard-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.84rem;
+}
+
+.sp-wizard-progress-head strong {
+  color: #2b2224;
+}
+
+.sp-wizard-progress-head span {
+  color: #e11d48;
+  font-weight: 700;
+}
+
+.sp-wizard-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: #f3e8e5;
+  overflow: hidden;
+}
+
+.sp-wizard-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #e11d48;
+  transition: width 0.22s ease;
+}
+
+.sp-wizard-steps-nav {
+  list-style: none;
+  margin: 0.1rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.sp-wizard-steps-nav li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.38rem 0.45rem;
+  border-radius: 10px;
+  border: 1px solid #eadbd8;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #6b5d60;
+  background: #fff;
+  cursor: pointer;
+}
+
+.sp-wizard-steps-nav li span {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+  background: #f4ece9;
+  color: #6b5d60;
+  flex-shrink: 0;
+}
+
+.sp-wizard-steps-nav li.is-active {
+  border-color: #e11d48;
+  color: #2b2224;
+  background: #fff5f7;
+}
+
+.sp-wizard-steps-nav li.is-active span {
+  background: #e11d48;
+  color: #fff;
+}
+
+.sp-wizard-steps-nav li.is-complete {
+  border-color: #d6e9df;
+  color: #167a56;
+}
+
+.sp-wizard-steps-nav li.is-complete span {
+  background: #167a56;
+  color: #fff;
+}
+
+.sp-wizard-gst-box {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.9rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid #eadbd8;
+  border-radius: 12px;
+  background: #fdf9f8;
+}
+
+.sp-wizard-gst-box small {
+  display: block;
+  font-size: 0.74rem;
+  color: #6b5d60;
+}
+
+.sp-wizard-gst-box strong {
+  font-size: 0.96rem;
+  color: #2b2224;
+}
+
+.sp-wizard-gst-box .is-total strong {
+  color: #e11d48;
+}
+
+.sp-contact-disclosure {
+  border: 1px solid #eadbd8;
+  border-radius: 12px;
+  padding: 0.7rem 0.9rem;
+  background: #fff;
+}
+
+.sp-contact-disclosure-body {
+  margin-top: 0.75rem;
+}
+
+.sp-wizard-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.9rem;
+  margin-top: 0.5rem;
+  border-top: 1px solid #f1e3e0;
+}
+
+.sp-wizard-footer-right {
+  margin-left: auto;
+  display: flex;
+  gap: 0.6rem;
+}
+
+.sp-wizard-mobile-preview {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .sp-wizard-page .new-listing-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .sp-wizard-desktop-preview {
+    display: none !important;
+  }
+
+  .sp-wizard-mobile-preview {
+    display: block;
+  }
+
+  .sp-wizard-steps-nav li {
+    justify-content: center;
+    font-size: 0.68rem;
+    padding: 0.34rem 0.25rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .sp-wizard-gst-box {
+    grid-template-columns: 1fr;
+  }
+
+  .sp-wizard-footer {
+    flex-wrap: wrap;
+  }
+
+  .sp-wizard-footer .sp-btn-outline,
+  .sp-wizard-footer .new-listing-submit {
+    min-height: 44px;
+    flex: 1 1 120px;
+    justify-content: center;
+  }
+}
+
+html.dark-mode .sp-wizard-progress {
+  border-bottom-color: #3a3133;
+}
+
+html.dark-mode .sp-wizard-progress-head strong,
+html.dark-mode .sp-wizard-gst-box strong {
+  color: #f5eff0;
+}
+
+html.dark-mode .sp-wizard-progress-track {
+  background: #2f282a;
+}
+
+html.dark-mode .sp-wizard-steps-nav li {
+  background: #1c1819;
+  border-color: #3a3133;
+  color: #b8aba8;
+}
+
+html.dark-mode .sp-wizard-steps-nav li span {
+  background: #2d2628;
+  color: #d6cac7;
+}
+
+html.dark-mode .sp-wizard-steps-nav li.is-active {
+  background: #33161e;
+  border-color: #e11d48;
+  color: #ffffff;
+}
+
+html.dark-mode .sp-wizard-gst-box,
+html.dark-mode .sp-contact-disclosure {
+  background: #1c1819;
+  border-color: #3a3133;
+}
+
+html.dark-mode .sp-wizard-footer {
+  border-top-color: #3a3133;
+}

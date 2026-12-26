@@ -4654,15 +4654,9 @@ module.exports.updateListingCheckInGuide = async (req, res) => {
   }
 
   const rawGuide = req.body?.checkInGuide || req.body || {};
-  listing.checkInGuide = {
-    arrivalInstructions: String(rawGuide.arrivalInstructions || "").trim().slice(0, 1000),
-    directions: String(rawGuide.directions || "").trim().slice(0, 1000),
-    wifiName: String(rawGuide.wifiName || "").trim().slice(0, 120),
-    wifiPassword: String(rawGuide.wifiPassword || "").trim().slice(0, 120),
-    parkingInfo: String(rawGuide.parkingInfo || "").trim().slice(0, 400),
-    gateCode: String(rawGuide.gateCode || "").trim().slice(0, 60),
-    doorCode: String(rawGuide.doorCode || "").trim().slice(0, 60),
-  };
+  listing.checkInGuide.arrivalInstructions = String(rawGuide.arrivalInstructions || "").trim().slice(0, 1000);
+  listing.checkInGuide.directions = String(rawGuide.directions || "").trim().slice(0, 1000);
+  listing.checkInGuide.parkingInfo = String(rawGuide.parkingInfo || "").trim().slice(0, 400);
   await listing.save();
 
   if (String(req.headers.accept || "").includes("application/json")) {
@@ -4699,12 +4693,6 @@ module.exports.updateListingCapacityAndDiscounts = async (req, res) => {
     if (!Number.isFinite(n) || n < 1) return fallback;
     return Math.min(100, Math.round(n));
   };
-  const nonNegInt = (val) => {
-    if (val === undefined || val === null || val === "") return null;
-    const n = Number(val);
-    if (!Number.isFinite(n) || n < 0) return 0;
-    return Math.min(1000000, Math.round(n));
-  };
   const maxGuests = Math.max(
     1,
     Math.min(50, Math.floor(Number(req.body?.maxGuests) || listing.maxGuests || 4)),
@@ -4716,21 +4704,15 @@ module.exports.updateListingCapacityAndDiscounts = async (req, res) => {
   listing.discounts = {
     longStay3Percent: clampPct(rawDiscounts.longStay3Percent),
     weeklyPercent: clampPct(rawDiscounts.weeklyPercent),
-    monthlyPercent: clampPct(rawDiscounts.monthlyPercent),
-    weekdayPercent: clampPct(rawDiscounts.weekdayPercent),
   };
   if (req.body?.extensionPricing !== undefined) {
     listing.extensionPricing = {
-      hourlyRate: nonNegInt(rawExtPricing.hourlyRate),
-      minCharge: nonNegInt(rawExtPricing.minCharge) || 0,
       hours6Percent: clampExtPct(rawExtPricing.hours6Percent, 30),
       hours12Percent: clampExtPct(rawExtPricing.hours12Percent, 60),
     };
   }
   if (req.body?.guestPricing !== undefined) {
     listing.guestPricing = {
-      extraChildChargePerNight: Math.min(50000, nonNegInt(rawGuestPricing.extraChildChargePerNight) || 0),
-      extraInfantChargePerNight: Math.min(50000, nonNegInt(rawGuestPricing.extraInfantChargePerNight) || 0),
       idRequiredForCheckIn:
         rawGuestPricing.idRequiredForCheckIn === "false" ||
         rawGuestPricing.idRequiredForCheckIn === false ||

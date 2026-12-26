@@ -201,7 +201,7 @@ async function run() {
     assert.strictEqual(overMaxResult.statusCode, 400);
 
     // Valid minimal booking with 2 Adults + 1 Child + 1 Infant (total=4 <= maxGuests=4)
-    // 2 nights * (3000 + 1 child * 500 + 1 infant * 0) = 7000 base subtotal + 5% GST (350) = 7350
+    // Extra child/infant fees removed -> 2 nights * 3000 = 6000 subtotal + 5% GST (300) = 6300
     const holdRes = await bookingController.acquireRoomHold({
       listingId: String(listingWithChildFee._id),
       userId: primaryGuest._id,
@@ -222,13 +222,13 @@ async function run() {
     assert.strictEqual(holdRes.booking.guestCounts.adults, 2);
     assert.strictEqual(holdRes.booking.guestCounts.children, 1);
     assert.strictEqual(holdRes.booking.guestCounts.infants, 1);
-    assert.strictEqual(holdRes.booking.childChargeAmount, 1000);
+    assert.strictEqual(holdRes.booking.childChargeAmount, 0);
     assert.strictEqual(holdRes.booking.infantChargeAmount, 0);
-    assert.strictEqual(holdRes.booking.subtotal, 7000);
-    assert.strictEqual(holdRes.booking.totalAmount, 7350);
+    assert.strictEqual(holdRes.booking.subtotal, 6000);
+    assert.strictEqual(holdRes.booking.totalAmount, 6300);
     assert.strictEqual(
       priceQuote(holdRes.booking).totalAmount,
-      7350,
+      6300,
     );
 
     // Confirm booking via finalizePaidBooking
@@ -443,7 +443,7 @@ async function run() {
     assert.strictEqual(finalBooking.guestName, "Priya S Yadav");
     assert.strictEqual(finalBooking.guestEmail, "priya.lead@example.com");
     assert.strictEqual(finalBooking.guestPhone, "9123456789");
-    assert.strictEqual(finalBooking.totalAmount, 7350, "Lead transfer must not alter booking total");
+    assert.strictEqual(finalBooking.totalAmount, 6300, "Lead transfer must not alter booking total");
     assert(
       finalBooking.guestAuditLog.some((e) => e.action === "guest_added") &&
         finalBooking.guestAuditLog.some((e) => e.action === "id_verified") &&

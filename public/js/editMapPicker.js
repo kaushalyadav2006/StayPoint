@@ -154,6 +154,11 @@
 
   setMapZoomEnabled(false);
   map.on("load", () => map.resize());
+  window.addEventListener("staypoint:wizard-step-change", (event) => {
+    if (event?.detail?.step === 2) {
+      requestAnimationFrame(() => map.resize());
+    }
+  });
   mapContainer.addEventListener("click", () => setMapZoomEnabled(true));
   document.addEventListener("pointerdown", (event) => {
     if (!mapContainer.contains(event.target)) setMapZoomEnabled(false);

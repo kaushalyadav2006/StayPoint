@@ -247,24 +247,6 @@
 
             <% const guideInfo = guestCheckInAccess.guide || {}; %>
             <dl class="booking-checkin-guide-grid">
-              <% if (guideInfo.wifiName || guideInfo.wifiPassword) { %>
-                <div class="booking-guide-tile">
-                  <dt><i class="fa-solid fa-wifi" aria-hidden="true"></i> Wi-Fi</dt>
-                  <dd><%= guideInfo.wifiName || "Guest Wi-Fi" %><% if (guideInfo.wifiPassword) { %> &middot; <code><%= guideInfo.wifiPassword %></code><% } %></dd>
-                </div>
-              <% } %>
-              <% if (guideInfo.gateCode) { %>
-                <div class="booking-guide-tile">
-                  <dt><i class="fa-solid fa-key" aria-hidden="true"></i> Gate code</dt>
-                  <dd><code><%= guideInfo.gateCode %></code></dd>
-                </div>
-              <% } %>
-              <% if (guideInfo.doorCode) { %>
-                <div class="booking-guide-tile">
-                  <dt><i class="fa-solid fa-door-closed" aria-hidden="true"></i> Door code</dt>
-                  <dd><code><%= guideInfo.doorCode %></code></dd>
-                </div>
-              <% } %>
               <% if (guideInfo.parkingInfo) { %>
                 <div class="booking-guide-tile">
                   <dt><i class="fa-solid fa-square-parking" aria-hidden="true"></i> Parking</dt>

@@ -533,8 +533,14 @@ async function run() {
       assert.strictEqual(unlockedState.unlocked, true);
       assert(/^\d{4}$/.test(unlockedState.pin));
       assert(unlockedState.qrSvg.includes("<svg"));
-      assert.strictEqual(unlockedState.guide.wifiName, "StayPoint_Jaipur");
-      assert.strictEqual(unlockedState.guide.doorCode, "4411*");
+      assert.strictEqual(unlockedState.guide.parkingInfo, "Slot P2 covered basement");
+      assert.strictEqual(
+        unlockedState.guide.arrivalInstructions,
+        "Use smart keypad beside brass mailbox.",
+      );
+      assert.strictEqual(unlockedState.guide.wifiName, undefined);
+      assert.strictEqual(unlockedState.guide.doorCode, undefined);
+      assert.strictEqual(unlockedState.guide.gateCode, undefined);
 
       // After checkout -> expired!
       const expiredState = resolveBookingCheckInAccess(confirmedWithPass, {
@@ -751,6 +757,119 @@ async function run() {
       assert.strictEqual(hostRes.rendered.view, "users/host-bookings.ejs");
       assert(hostRes.rendered.data.hostAnalytics);
       assert(hostRes.rendered.data.hostAnalytics.confirmedBookings >= 3);
+    }
+
+    // ---------------------------------------------------------
+    // TEST 7: Create & Edit Listing + New Booking Price (no removed fields)
+    // ---------------------------------------------------------
+    {
+      const createReq = createMockReq({
+        user: hostUser,
+        body: {
+          listing: {
+            title: `Wizard Villa ${suffix}`,
+            category: "Mountains",
+            description: "Scenic quiet villa in the hills",
+            totalRooms: "2",
+            maxGuests: "5",
+            country: "India",
+            location: "Manali",
+            longitude: "77.1892",
+            latitude: "32.2432",
+            coordsPinned: "true",
+            price: "2500",
+            gstRate: "",
+            discounts: {
+              longStay3Percent: "10",
+              weeklyPercent: "20",
+              monthlyPercent: "50",
+              weekdayPercent: "30",
+            },
+            checkInGuide: {
+              arrivalInstructions: "Meet host at main gate",
+              parkingInfo: "Covered carport slot 1",
+              directions: "200m above Mall Road",
+              wifiName: "ShouldBeIgnored",
+              gateCode: "9999",
+            },
+          },
+        },
+      });
+      createReq.files = [
+        { path: "https://example.com/wizard-cover.jpg", filename: `wiz_1_${suffix}` },
+        { path: "https://example.com/wizard-room.jpg", filename: `wiz_2_${suffix}` },
+      ];
+      const createRes = createMockRes();
+      await listingsController.createNewListing(createReq, createRes);
+      assert.strictEqual(createRes.redirected, "/listings");
+
+      const createdListing = await Listing.findOne({ title: `Wizard Villa ${suffix}` }).lean();
+      assert(createdListing);
+      createdListingIds.push(createdListing._id);
+      assert.strictEqual(createdListing.totalRooms, 2);
+      assert.strictEqual(createdListing.maxGuests, 5);
+      assert.strictEqual(createdListing.images.length, 2);
+      assert.strictEqual(createdListing.discounts.longStay3Percent, 10);
+      assert.strictEqual(createdListing.discounts.weeklyPercent, 20);
+      assert.strictEqual(createdListing.discounts.monthlyPercent || 0, 0);
+      assert.strictEqual(createdListing.discounts.weekdayPercent || 0, 0);
+      assert.strictEqual(createdListing.checkInGuide.parkingInfo, "Covered carport slot 1");
+      assert.strictEqual(createdListing.checkInGuide.wifiName || "", "");
+      assert.strictEqual(createdListing.checkInGuide.gateCode || "", "");
+
+      // Edit listing updates price, discounts, and guide cleanly
+      const editReq = createMockReq({
+        user: hostUser,
+        params: { id: createdListing.slug },
+        body: {
+          listing: {
+            title: `Wizard Villa Updated ${suffix}`,
+            category: "Mountains",
+            description: "Updated description",
+            totalRooms: "3",
+            maxGuests: "6",
+            country: "India",
+            location: "Manali",
+            longitude: "77.1892",
+            latitude: "32.2432",
+            coordsPinned: "true",
+            price: "3000",
+            gstRate: "",
+            discounts: { longStay3Percent: "12", weeklyPercent: "18" },
+            checkInGuide: {
+              arrivalInstructions: "Updated arrival note",
+              parkingInfo: "Covered slot 2",
+              directions: "Updated directions",
+            },
+          },
+        },
+      });
+      const editRes = createMockRes();
+      await listingsController.updateListing(editReq, editRes);
+      const updatedListing = await Listing.findById(createdListing._id).lean();
+      assert.strictEqual(updatedListing.title, `Wizard Villa Updated ${suffix}`);
+      assert.strictEqual(updatedListing.price, 3000);
+      assert.strictEqual(updatedListing.totalRooms, 3);
+      assert.strictEqual(updatedListing.maxGuests, 6);
+      assert.strictEqual(updatedListing.discounts.longStay3Percent, 12);
+      assert.strictEqual(updatedListing.discounts.weeklyPercent, 18);
+
+      // New booking price uses 3+ night discount (12%), automatic 5% GST, zero child/infant surcharge
+      const quote3N = priceQuote({
+        listing: updatedListing,
+        startAt: futureUtcDate(15, 14, 0),
+        endAt: futureUtcDate(18, 11, 0),
+        children: 2,
+        infants: 1,
+      });
+      assert.strictEqual(quote3N.baseSubtotal, 9000);
+      assert.strictEqual(quote3N.discountPercent, 12);
+      assert.strictEqual(quote3N.discountAmount, 1080);
+      assert.strictEqual(quote3N.subtotal, 7920);
+      assert.strictEqual(quote3N.childChargeAmount, 0);
+      assert.strictEqual(quote3N.infantChargeAmount, 0);
+      assert.strictEqual(quote3N.gstAmount, Math.round(7920 * 0.05));
+      assert.strictEqual(quote3N.totalAmount, 7920 + Math.round(7920 * 0.05));
     }
 
     console.log("ALL 6 TASK 2 FEATURE TEST SUITES PASSED!");

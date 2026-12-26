@@ -5,7 +5,7 @@ const path = require("path");
 const zlib = require("zlib");
 const ejs = require("ejs");
 const mongoose = require("mongoose");
-const { bookingSchema } = require("../schema.js");
+const { bookingSchema, listingSchema } = require("../schema.js");
 
 if (!process.env.MAP_TOKEN) {
   process.env.MAP_TOKEN = "pk.eyJ1Ijoic21va2UiLCJhIjoic21va2UifQ.c21va2U";
@@ -1641,6 +1641,115 @@ async function run() {
     "utf8",
   );
   assert(listingsClientJs.includes('accountDeleted') && listingsClientJs.includes('staypoint-favorites'));
+
+  // 5-Step /listings/new wizard, edit.ejs, and removed fields verification
+  const newListingHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/listings/new.ejs"),
+    {
+      layout: () => "",
+      currUser: { _id: new mongoose.Types.ObjectId(), username: "host1", email: "host1@example.com" },
+      mapToken: "pk.test",
+    },
+  );
+  assert(newListingHtml.includes('id="wizardProgressBar"'));
+  assert(newListingHtml.includes('id="wizardBackBtn"') && newListingHtml.includes('id="wizardNextBtn"') && newListingHtml.includes('id="wizardPublishBtn"'));
+  for (let stepNum = 1; stepNum <= 5; stepNum++) {
+    assert(newListingHtml.includes(`data-wizard-step="${stepNum}"`), `Expected step ${stepNum}`);
+  }
+  assert(newListingHtml.includes("Use my current location"));
+  assert(newListingHtml.includes("Use different contact details"));
+  assert(newListingHtml.includes('id="mobileStep5Preview"'));
+  assert(newListingHtml.includes('id="wizardGstLiveBox"'));
+  assert(newListingHtml.includes("/js/newListingWizard.js"));
+  // Placeholders instead of prefilled values on /listings/new
+  assert(!newListingHtml.includes('id="totalRooms"\n') || !newListingHtml.includes('name="listing[totalRooms]"\n                  class="form-control"\n                  required\n                  value='));
+  assert(!/id="hostEmail"[^>]*value=/.test(newListingHtml));
+
+  const editListingHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/listings/edit.ejs"),
+    {
+      layout: () => "",
+      currUser: { _id: new mongoose.Types.ObjectId(), username: "host1", email: "host1@example.com" },
+      categories: ["Rooms", "Mountains"],
+      priceQuote,
+      mapToken: "pk.test",
+      listing: {
+        _id: new mongoose.Types.ObjectId(),
+        slug: "test-villa",
+        title: "Test Villa",
+        description: "Desc",
+        location: "Jaipur",
+        country: "India",
+        price: 2500,
+        totalRooms: 2,
+        maxGuests: 4,
+        discounts: { longStay3Percent: 10, weeklyPercent: 15 },
+        checkInGuide: { parkingInfo: "Slot A", arrivalInstructions: "Call", directions: "Main Rd" },
+        geometry: { type: "Point", coordinates: [75.8, 26.9] },
+        images: [{ url: "https://example.com/1.jpg", filename: "1" }],
+      },
+    },
+  );
+  const hostCalHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/users/host-calendar.ejs"),
+    {
+      layout: () => "",
+      listing: {
+        _id: new mongoose.Types.ObjectId(),
+        title: "Test Villa",
+        maxGuests: 4,
+        totalRooms: 2,
+        discounts: { longStay3Percent: 10, weeklyPercent: 15 },
+        extensionPricing: { hours6Percent: 30, hours12Percent: 60 },
+        checkInGuide: { parkingInfo: "Slot A", arrivalInstructions: "Call", directions: "Main Rd" },
+      },
+      blocks: [],
+      bookings: [],
+      blockReasons: ["Offline Booking", "Maintenance", "Personal Use"],
+      availability: { availabilityRanges: [], soldOutRanges: [], blockedRanges: [] },
+    },
+  );
+
+  for (const removedField of [
+    "monthlyPercent",
+    "weekdayPercent",
+    "extensionPricing][hourlyRate",
+    "extensionPricing][minCharge",
+    "extraChildChargePerNight",
+    "extraInfantChargePerNight",
+    "wifiName",
+    "wifiPassword",
+    "gateCode",
+    "doorCode",
+  ]) {
+    assert(!newListingHtml.includes(removedField), `new.ejs must not include ${removedField}`);
+    assert(!editListingHtml.includes(removedField), `edit.ejs must not include ${removedField}`);
+    assert(!hostCalHtml.includes(removedField), `host-calendar.ejs must not include ${removedField}`);
+  }
+
+  // Joi listingSchema validation accepts new 5-step payload cleanly
+  const validWizardSchemaRes = listingSchema.validate({
+    listing: {
+      title: "Wizard Stay",
+      description: "Clean mountain stay",
+      category: "",
+      totalRooms: "2",
+      maxGuests: "6",
+      country: "India",
+      location: "Manali",
+      price: "2500",
+      gstRate: "",
+      discounts: { longStay3Percent: "10", weeklyPercent: "15" },
+      checkInGuide: { arrivalInstructions: "Reception", parkingInfo: "Gate P1", directions: "Mall Rd" },
+      hostEmail: "",
+      hostPhone: "",
+    },
+  });
+  assert.strictEqual(validWizardSchemaRes.error, undefined);
+
+  // Mobile layout CSS check
+  const styleCss = fs.readFileSync(path.join(__dirname, "..", "public/css/style.css"), "utf8");
+  assert(styleCss.includes(".sp-wizard-desktop-preview") && styleCss.includes(".sp-wizard-mobile-preview"));
 
   console.log("ALL SMOKE TESTS PASSED");
 }

@@ -421,8 +421,8 @@
           <div class="new-form-section-title">
             <span>06</span>
             <div>
-              <strong>Discounts &amp; Automated Check-in Guide</strong>
-              <small>Manage promotional stay discounts and guest check-in instructions.</small>
+              <strong>Discounts &amp; Arrival Guide</strong>
+              <small>Manage promotional stay discounts and guest arrival details.</small>
             </div>
           </div>
 
@@ -435,50 +435,8 @@
               <label for="weeklyPercent">Weekly 7+ nights discount (%)</label>
               <input id="weeklyPercent" type="number" min="0" max="80" step="1" name="listing[discounts][weeklyPercent]" class="form-control" value="<%= listing.discounts?.weeklyPercent || 0 %>" />
             </div>
-            <div class="new-field">
-              <label for="monthlyPercent">Monthly 28+ nights discount (%)</label>
-              <input id="monthlyPercent" type="number" min="0" max="80" step="1" name="listing[discounts][monthlyPercent]" class="form-control" value="<%= listing.discounts?.monthlyPercent || 0 %>" />
-            </div>
-            <div class="new-field">
-              <label for="weekdayPercent">Weekday (Mon–Thu) discount (%)</label>
-              <input id="weekdayPercent" type="number" min="0" max="80" step="1" name="listing[discounts][weekdayPercent]" class="form-control" value="<%= listing.discounts?.weekdayPercent || 0 %>" />
-            </div>
-            <div class="new-field">
-              <label for="extHourlyRate">Extension hourly rate (&#8377;)</label>
-              <input id="extHourlyRate" type="number" min="0" step="1" name="listing[extensionPricing][hourlyRate]" class="form-control" placeholder="Auto % fallback" value="<%= listing.extensionPricing?.hourlyRate ?? '' %>" />
-            </div>
-            <div class="new-field">
-              <label for="extMinCharge">Min extension charge (&#8377;)</label>
-              <input id="extMinCharge" type="number" min="0" step="1" name="listing[extensionPricing][minCharge]" class="form-control" value="<%= listing.extensionPricing?.minCharge || 0 %>" />
-            </div>
-            <div class="new-field">
-              <label for="extraChildFee">Child charge / night (&#8377;)</label>
-              <input id="extraChildFee" type="number" min="0" step="1" name="listing[guestPricing][extraChildChargePerNight]" class="form-control" value="<%= listing.guestPricing?.extraChildChargePerNight || 0 %>" />
-            </div>
-            <div class="new-field">
-              <label for="extraInfantFee">Infant charge / night (&#8377;)</label>
-              <input id="extraInfantFee" type="number" min="0" step="1" name="listing[guestPricing][extraInfantChargePerNight]" class="form-control" value="<%= listing.guestPricing?.extraInfantChargePerNight || 0 %>" />
-            </div>
           </div>
 
-          <div class="new-form-grid">
-            <div class="new-field">
-              <label for="wifiName">Wi-Fi network name</label>
-              <input id="wifiName" type="text" name="listing[checkInGuide][wifiName]" class="form-control" value="<%= listing.checkInGuide?.wifiName || '' %>" maxlength="120" />
-            </div>
-            <div class="new-field">
-              <label for="wifiPassword">Wi-Fi password</label>
-              <input id="wifiPassword" type="text" name="listing[checkInGuide][wifiPassword]" class="form-control" value="<%= listing.checkInGuide?.wifiPassword || '' %>" maxlength="120" />
-            </div>
-            <div class="new-field">
-              <label for="gateCode">Gate / entry code</label>
-              <input id="gateCode" type="text" name="listing[checkInGuide][gateCode]" class="form-control" value="<%= listing.checkInGuide?.gateCode || '' %>" maxlength="60" />
-            </div>
-            <div class="new-field">
-              <label for="doorCode">Smart lock / door code</label>
-              <input id="doorCode" type="text" name="listing[checkInGuide][doorCode]" class="form-control" value="<%= listing.checkInGuide?.doorCode || '' %>" maxlength="60" />
-            </div>
-          </div>
           <div class="new-field">
             <label for="parkingInfo">Parking details</label>
             <input id="parkingInfo" type="text" name="listing[checkInGuide][parkingInfo]" class="form-control" value="<%= listing.checkInGuide?.parkingInfo || '' %>" maxlength="400" />

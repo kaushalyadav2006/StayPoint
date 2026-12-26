@@ -201,46 +201,22 @@
               <label for="hostDiscWeek">Weekly (%)</label>
               <input id="hostDiscWeek" type="number" name="discounts[weeklyPercent]" class="form-control" min="0" max="80" value="<%= listing.discounts?.weeklyPercent || 0 %>" />
             </div>
-            <div class="new-field">
-              <label for="hostDiscMonth">Monthly (%)</label>
-              <input id="hostDiscMonth" type="number" name="discounts[monthlyPercent]" class="form-control" min="0" max="80" value="<%= listing.discounts?.monthlyPercent || 0 %>" />
-            </div>
-            <div class="new-field">
-              <label for="hostDiscWeekday">Weekday (%)</label>
-              <input id="hostDiscWeekday" type="number" name="discounts[weekdayPercent]" class="form-control" min="0" max="80" value="<%= listing.discounts?.weekdayPercent || 0 %>" />
-            </div>
           </div>
           <div class="host-cal-row-2">
             <div class="new-field">
-              <label for="hostExtHourly">Extension hourly rate (₹)</label>
-              <input id="hostExtHourly" type="number" name="extensionPricing[hourlyRate]" class="form-control" min="0" placeholder="Optional" value="<%= listing.extensionPricing?.hourlyRate ?? '' %>" />
-            </div>
-            <div class="new-field">
-              <label for="hostExtMin">Minimum ext charge (₹)</label>
-              <input id="hostExtMin" type="number" name="extensionPricing[minCharge]" class="form-control" min="0" value="<%= listing.extensionPricing?.minCharge || 0 %>" />
-            </div>
-            <div class="new-field">
-              <label for="hostExt6Pct">6h floor (% nightly)</label>
+              <label for="hostExt6Pct">6h extension (% nightly)</label>
               <input id="hostExt6Pct" type="number" name="extensionPricing[hours6Percent]" class="form-control" min="1" max="100" value="<%= listing.extensionPricing?.hours6Percent || 30 %>" />
             </div>
             <div class="new-field">
-              <label for="hostExt12Pct">12h fallback (% nightly)</label>
+              <label for="hostExt12Pct">12h extension (% nightly)</label>
               <input id="hostExt12Pct" type="number" name="extensionPricing[hours12Percent]" class="form-control" min="1" max="100" value="<%= listing.extensionPricing?.hours12Percent || 60 %>" />
-            </div>
-            <div class="new-field">
-              <label for="hostChildCharge">Child surcharge / night (&#8377;)</label>
-              <input id="hostChildCharge" type="number" name="guestPricing[extraChildChargePerNight]" class="form-control" min="0" value="<%= listing.guestPricing?.extraChildChargePerNight || 0 %>" />
-            </div>
-            <div class="new-field">
-              <label for="hostInfantCharge">Infant surcharge / night (&#8377;)</label>
-              <input id="hostInfantCharge" type="number" name="guestPricing[extraInfantChargePerNight]" class="form-control" min="0" value="<%= listing.guestPricing?.extraInfantChargePerNight || 0 %>" />
             </div>
           </div>
           <label class="guest-transfer-ack">
             <input type="checkbox" name="guestPricing[idRequiredForCheckIn]" value="true" <%= listing.guestPricing?.idRequiredForCheckIn !== false ? "checked" : "" %>>
             <span>Require pre-check-in government ID verification</span>
           </label>
-          <button type="submit" class="confirm-booking-btn w-100">Save capacity, discounts &amp; extensions</button>
+          <button type="submit" class="confirm-booking-btn w-100">Save capacity &amp; discount rules</button>
         </form>
       </section>
 
@@ -248,24 +224,6 @@
         <span class="section-kicker">Guest arrival pass</span>
         <h2 id="guideEditorHeading">Automated check-in guide</h2>
         <form method="POST" action="/host/listings/<%= listing._id %>/guide" class="host-cal-form">
-          <div class="host-cal-row-2">
-            <div class="new-field">
-              <label for="guideWifiName">Wi-Fi name</label>
-              <input id="guideWifiName" type="text" name="checkInGuide[wifiName]" class="form-control" value="<%= listing.checkInGuide?.wifiName || '' %>" />
-            </div>
-            <div class="new-field">
-              <label for="guideWifiPass">Wi-Fi password</label>
-              <input id="guideWifiPass" type="text" name="checkInGuide[wifiPassword]" class="form-control" value="<%= listing.checkInGuide?.wifiPassword || '' %>" />
-            </div>
-            <div class="new-field">
-              <label for="guideGateCode">Gate code</label>
-              <input id="guideGateCode" type="text" name="checkInGuide[gateCode]" class="form-control" value="<%= listing.checkInGuide?.gateCode || '' %>" />
-            </div>
-            <div class="new-field">
-              <label for="guideDoorCode">Door / keypad code</label>
-              <input id="guideDoorCode" type="text" name="checkInGuide[doorCode]" class="form-control" value="<%= listing.checkInGuide?.doorCode || '' %>" />
-            </div>
-          </div>
           <div class="new-field">
             <label for="guideParking">Parking info</label>
             <input id="guideParking" type="text" name="checkInGuide[parkingInfo]" class="form-control" value="<%= listing.checkInGuide?.parkingInfo || '' %>" />

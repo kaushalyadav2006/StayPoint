@@ -187,14 +187,6 @@ function computeExtensionQuote({ listing, booking, oldEndAt, newEndAt, extension
     Math.round(Number(listing?.price || booking?.nightlyRate || 0)),
   );
   const extCfg = listing?.extensionPricing || {};
-  const hourlyRate =
-    extCfg.hourlyRate !== undefined &&
-    extCfg.hourlyRate !== null &&
-    Number(extCfg.hourlyRate) > 0
-      ? Math.round(Number(extCfg.hourlyRate))
-      : 0;
-  const minCharge =
-    Number(extCfg.minCharge) > 0 ? Math.round(Number(extCfg.minCharge)) : 0;
   const hours6Pct =
     Number(extCfg.hours6Percent) >= 1 && Number(extCfg.hours6Percent) <= 100
       ? Number(extCfg.hours6Percent)
@@ -212,71 +204,39 @@ function computeExtensionQuote({ listing, booking, oldEndAt, newEndAt, extension
   const fmtHrs = Math.round(exactHours * 10) / 10;
 
   if (extensionType === "night_1" || Math.abs(exactHours - 24) < 0.05) {
-    baseSubtotal = Math.max(1, Math.max(nightlyRate, minCharge));
+    baseSubtotal = Math.max(1, nightlyRate);
     pricingMode = "nightly";
     pricingRuleLabel = `100% of nightly rate (₹ ${nightlyRate.toLocaleString("en-IN")})`;
     pricingFormulaDetail = `100% × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${nightlyRate.toLocaleString("en-IN")}`;
   } else if (extensionType === "hours_6" || exactHours <= 6) {
     const floorAmt = Math.round((nightlyRate * hours6Pct) / 100);
-    const hourlyAmt = hourlyRate > 0 ? Math.round(exactHours * hourlyRate) : 0;
-    const preCap = Math.max(hourlyAmt, floorAmt, minCharge);
-    baseSubtotal = Math.min(nightlyRate, Math.max(1, preCap));
-    capApplied = preCap > nightlyRate;
-    pricingMode = hourlyAmt > floorAmt ? "hourly" : "hybrid";
-    if (capApplied) {
-      pricingRuleLabel = `Capped at applicable nightly rate (₹ ${nightlyRate.toLocaleString("en-IN")})`;
-    } else if (hourlyRate > 0 && hourlyAmt >= floorAmt) {
-      pricingRuleLabel = `Hourly rate (${fmtHrs}h × ₹ ${hourlyRate.toLocaleString("en-IN")}/hr)`;
-    } else {
-      pricingRuleLabel = `${hours6Pct}% of nightly rate floor`;
-    }
-    const floorPart = `${hours6Pct}% × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${floorAmt.toLocaleString("en-IN")}`;
-    pricingFormulaDetail =
-      hourlyRate > 0
-        ? `Greater of (${fmtHrs}h × ₹${hourlyRate.toLocaleString("en-IN")}/hr = ₹${hourlyAmt.toLocaleString("en-IN")}) or (${floorPart}), capped at ₹${nightlyRate.toLocaleString("en-IN")} → ₹${baseSubtotal.toLocaleString("en-IN")}`
-        : `${floorPart}${capApplied ? ` (capped at ₹${nightlyRate.toLocaleString("en-IN")})` : ""}`;
+    baseSubtotal = Math.min(nightlyRate, Math.max(1, floorAmt));
+    capApplied = floorAmt > nightlyRate;
+    pricingMode = "hybrid";
+    pricingRuleLabel = `${hours6Pct}% of nightly rate`;
+    pricingFormulaDetail = `${hours6Pct}% × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${baseSubtotal.toLocaleString("en-IN")}`;
   } else if (extensionType === "hours_12" || exactHours <= 12) {
     const fallbackAmt = Math.round((nightlyRate * hours12Pct) / 100);
-    const hourlyAmt = hourlyRate > 0 ? Math.round(exactHours * hourlyRate) : 0;
-    const chosen = hourlyRate > 0 ? hourlyAmt : fallbackAmt;
-    baseSubtotal = Math.max(1, Math.max(chosen, minCharge));
-    pricingMode = hourlyRate > 0 ? "hourly" : "hybrid";
-    pricingRuleLabel =
-      hourlyRate > 0
-        ? `Hourly rate (${fmtHrs}h × ₹ ${hourlyRate.toLocaleString("en-IN")}/hr)`
-        : `${hours12Pct}% nightly fallback`;
-    pricingFormulaDetail =
-      hourlyRate > 0
-        ? `${fmtHrs}h × ₹${hourlyRate.toLocaleString("en-IN")}/hr = ₹${hourlyAmt.toLocaleString("en-IN")}`
-        : `${hours12Pct}% × ₹${nightlyRate.toLocaleString("en-IN")}/night fallback = ₹${fallbackAmt.toLocaleString("en-IN")}`;
+    baseSubtotal = Math.min(nightlyRate, Math.max(1, fallbackAmt));
+    capApplied = fallbackAmt > nightlyRate;
+    pricingMode = "hybrid";
+    pricingRuleLabel = `${hours12Pct}% of nightly rate`;
+    pricingFormulaDetail = `${hours12Pct}% × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${baseSubtotal.toLocaleString("en-IN")}`;
   } else if (exactHours < 24) {
     const fallbackAmt = Math.round((nightlyRate * exactHours) / 24);
-    const hourlyAmt = hourlyRate > 0 ? Math.round(exactHours * hourlyRate) : 0;
-    const preCap = Math.max(hourlyRate > 0 ? hourlyAmt : fallbackAmt, minCharge);
-    baseSubtotal = Math.min(nightlyRate, Math.max(1, preCap));
-    capApplied = preCap > nightlyRate;
+    baseSubtotal = Math.min(nightlyRate, Math.max(1, fallbackAmt));
+    capApplied = fallbackAmt > nightlyRate;
     pricingMode = "hybrid";
     pricingRuleLabel = capApplied
       ? "Capped at nightly rate"
       : "Pro-rata extension pricing";
-    pricingFormulaDetail =
-      hourlyRate > 0
-        ? `${fmtHrs}h × ₹${hourlyRate.toLocaleString("en-IN")}/hr = ₹${hourlyAmt.toLocaleString("en-IN")}${capApplied ? ` (capped at ₹${nightlyRate.toLocaleString("en-IN")})` : ""}`
-        : `${fmtHrs}h / 24h × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${baseSubtotal.toLocaleString("en-IN")}`;
+    pricingFormulaDetail = `${fmtHrs}h / 24h × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${baseSubtotal.toLocaleString("en-IN")}`;
   } else {
     const fullUnits = exactHours / 24;
-    baseSubtotal = Math.max(
-      1,
-      Math.max(Math.round(nightlyRate * fullUnits), minCharge),
-    );
+    baseSubtotal = Math.max(1, Math.round(nightlyRate * fullUnits));
     pricingMode = "nightly";
     pricingRuleLabel = `Nightly rate (₹ ${nightlyRate.toLocaleString("en-IN")}/night)`;
     pricingFormulaDetail = `${Math.round(fullUnits * 100) / 100} nights × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${baseSubtotal.toLocaleString("en-IN")}`;
-  }
-
-  if (minCharge > 0 && baseSubtotal === minCharge) {
-    pricingRuleLabel = `Minimum extension charge (₹ ${minCharge.toLocaleString("en-IN")})`;
-    pricingFormulaDetail = `Host minimum extension charge applied: ₹${minCharge.toLocaleString("en-IN")}`;
   }
 
   // Compute non-stackable single best discount across cumulative stay or extension window.
@@ -327,8 +287,8 @@ function computeExtensionQuote({ listing, booking, oldEndAt, newEndAt, extension
     startAt: new Date(oldEndAt),
     endAt: new Date(newEndAt),
     nightlyRate,
-    hourlyRateApplied: hourlyRate,
-    minChargeApplied: minCharge,
+    hourlyRateApplied: 0,
+    minChargeApplied: 0,
     pricingMode,
     pricingRuleLabel,
     pricingFormulaDetail,

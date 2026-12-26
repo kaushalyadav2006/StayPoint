@@ -526,20 +526,8 @@ function buildSanitizedListingFields(bodyListing, { totalRooms, location, countr
   const discounts = {
     longStay3Percent: sanitizeDiscountPct(rawDiscounts?.longStay3Percent),
     weeklyPercent: sanitizeDiscountPct(rawDiscounts?.weeklyPercent),
-    monthlyPercent: sanitizeDiscountPct(rawDiscounts?.monthlyPercent),
-    weekdayPercent: sanitizeDiscountPct(rawDiscounts?.weekdayPercent),
   };
-  const hourlyRaw = rawExtPricing?.hourlyRate;
-  const minRaw = rawExtPricing?.minCharge;
   const extensionPricing = {
-    hourlyRate:
-      hourlyRaw !== undefined && hourlyRaw !== null && hourlyRaw !== "" && Number(hourlyRaw) >= 0
-        ? Math.min(1000000, Math.round(Number(hourlyRaw)))
-        : null,
-    minCharge:
-      minRaw !== undefined && minRaw !== null && minRaw !== "" && Number(minRaw) > 0
-        ? Math.min(1000000, Math.round(Number(minRaw)))
-        : 0,
     hours6Percent: sanitizeExtensionPct(rawExtPricing?.hours6Percent, 30),
     hours12Percent: sanitizeExtensionPct(rawExtPricing?.hours12Percent, 60),
   };
@@ -550,25 +538,11 @@ function buildSanitizedListingFields(bodyListing, { totalRooms, location, countr
     directions: String(rawGuide?.directions || "")
       .trim()
       .slice(0, 1000),
-    wifiName: String(rawGuide?.wifiName || "")
-      .trim()
-      .slice(0, 120),
-    wifiPassword: String(rawGuide?.wifiPassword || "")
-      .trim()
-      .slice(0, 120),
     parkingInfo: String(rawGuide?.parkingInfo || "")
       .trim()
       .slice(0, 400),
-    gateCode: String(rawGuide?.gateCode || "")
-      .trim()
-      .slice(0, 60),
-    doorCode: String(rawGuide?.doorCode || "")
-      .trim()
-      .slice(0, 60),
   };
   const guestPricing = {
-    extraChildChargePerNight: sanitizeGuestNightlyFee(rawGuestPricing?.extraChildChargePerNight),
-    extraInfantChargePerNight: sanitizeGuestNightlyFee(rawGuestPricing?.extraInfantChargePerNight),
     idRequiredForCheckIn:
       rawGuestPricing?.idRequiredForCheckIn === "false" ||
       rawGuestPricing?.idRequiredForCheckIn === false ||

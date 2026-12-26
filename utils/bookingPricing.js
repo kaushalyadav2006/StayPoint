@@ -197,23 +197,14 @@
   /**
    * Computes single best non-stackable discount (never double-discounts).
    */
-  function computeApplicableDiscount({ discounts, billableUnits, startAt, endAt }) {
+  function computeApplicableDiscount({ discounts, billableUnits }) {
     if (!discounts || typeof discounts !== "object") {
       return { percent: 0, label: "", type: null };
     }
     const candidates = [];
-    const monthlyPct = clampDiscountPercent(discounts.monthlyPercent);
     const weeklyPct = clampDiscountPercent(discounts.weeklyPercent);
     const longStay3Pct = clampDiscountPercent(discounts.longStay3Percent);
-    const weekdayPct = clampDiscountPercent(discounts.weekdayPercent);
 
-    if (monthlyPct > 0 && billableUnits >= 28) {
-      candidates.push({
-        type: "monthly",
-        percent: monthlyPct,
-        label: `Monthly discount (${monthlyPct}%)`,
-      });
-    }
     if (weeklyPct > 0 && billableUnits >= 7) {
       candidates.push({
         type: "weekly",
@@ -226,13 +217,6 @@
         type: "long_stay_3",
         percent: longStay3Pct,
         label: `3+ nights discount (${longStay3Pct}%)`,
-      });
-    }
-    if (weekdayPct > 0 && isWeekdayIntervalUtc(startAt, endAt)) {
-      candidates.push({
-        type: "weekday",
-        percent: weekdayPct,
-        label: `Weekday stay discount (${weekdayPct}%)`,
       });
     }
     if (!candidates.length) {
@@ -329,35 +313,14 @@
 
     const rawBaseRoomSubtotal =
       nightlyRate > 0 ? Math.max(1, Math.round(nightlyRate * billableUnits)) : 0;
-    const guestPricingCfg = input.guestPricing || input.listing?.guestPricing || {};
-    const childrenCount = Math.max(
-      0,
-      Math.floor(Number(input.children ?? input.guestCounts?.children ?? 0) || 0),
-    );
-    const infantsCount = Math.max(
-      0,
-      Math.floor(Number(input.infants ?? input.guestCounts?.infants ?? 0) || 0),
-    );
-    const perChildRate = Math.max(
-      0,
-      Math.round(Number(guestPricingCfg.extraChildChargePerNight) || 0),
-    );
-    const perInfantRate = Math.max(
-      0,
-      Math.round(Number(guestPricingCfg.extraInfantChargePerNight) || 0),
-    );
     const childChargeAmount =
       input.childChargeAmount !== undefined && input.childChargeAmount !== null
         ? Math.max(0, Math.round(Number(input.childChargeAmount) || 0))
-        : perChildRate > 0 && childrenCount > 0
-          ? Math.round(perChildRate * childrenCount * billableUnits)
-          : 0;
+        : 0;
     const infantChargeAmount =
       input.infantChargeAmount !== undefined && input.infantChargeAmount !== null
         ? Math.max(0, Math.round(Number(input.infantChargeAmount) || 0))
-        : perInfantRate > 0 && infantsCount > 0
-          ? Math.round(perInfantRate * infantsCount * billableUnits)
-          : 0;
+        : 0;
     const rawBaseSubtotal =
       rawBaseRoomSubtotal > 0
         ? rawBaseRoomSubtotal + childChargeAmount + infantChargeAmount

@@ -130,13 +130,8 @@
     }
     if (quoteRoomRate) {
       const nRate = Number(data.nightlyRate || 0);
-      const hRate = Number(data.hourlyRateApplied || 0);
       quoteRoomRate.textContent =
-        hRate > 0 && nRate > 0
-          ? `${formatInr(nRate)}/night · ${formatInr(hRate)}/hr`
-          : nRate > 0
-            ? `${formatInr(nRate)}/night`
-            : "Standard rate";
+        nRate > 0 ? `${formatInr(nRate)}/night` : "Standard rate";
     }
     if (quoteDuration) {
       quoteDuration.textContent = `+${data.durationLabel || "custom"}`;
