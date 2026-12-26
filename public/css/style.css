@@ -14701,6 +14701,35 @@ body:has(.sp-redesign-page) {
 .sp-textarea-control { min-height: 58px; resize: vertical; }
 .sp-request-approval-note { font-size: 0.72rem; color: var(--sp-soft); display: inline-flex; align-items: center; gap: 0.35rem; }
 
+.booking-capacity-help {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #fecdd3;
+  border-radius: 12px;
+  background: #fff1f2;
+  color: #9f1239;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.booking-add-room-btn {
+  border: 1px solid #e11d48;
+  border-radius: 999px;
+  background: #fff;
+  color: #e11d48;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.booking-add-room-btn:hover {
+  background: #e11d48;
+  color: #fff;
+}
+
 /* Guests */
 .sp-guests-dropdown { border: 1px solid var(--sp-line); border-radius: 12px; padding: 0.55rem 0.75rem; background: var(--sp-white); }
 .sp-guests-trigger {
@@ -14782,6 +14811,9 @@ html.dark-mode {
   .sp-back-link, .sp-show-submeta, .sp-capacity-sub, .sp-location-note, .sp-price-unit,
   .sp-tax-caption, .sp-field label, .sp-guests-summary-right, .sp-rooms-avail-hint, .sp-time-summary-cell small, .sp-request-approval-note, .sp-info-body, .sp-muted-copy { color: #b7a8ab; }
   .sp-estimate-box, .sp-hero-gallery, .sp-time-summary-row { background: #241f20; border-color: #3f3537; }
+  .booking-capacity-help { background: #361920; border-color: #7f1d32; color: #fda4af; }
+  .booking-add-room-btn { background: #2a181d; color: #fda4af; border-color: #f43f5e; }
+  .booking-add-room-btn:hover { background: #e11d48; color: #fff; }
   .sp-photo-count { background: rgba(28, 24, 25, 0.88); color: #f5eff0; }
 }
 

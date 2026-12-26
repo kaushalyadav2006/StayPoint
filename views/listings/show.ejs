@@ -19,7 +19,8 @@
 <% const ownerId = listing.owner?._id || listing.owner; %>
 <% const isOwner = Boolean(currUser && ownerId && String(ownerId) === String(currUser._id)); %>
 <% const roomsCount = Math.max(1, Number(typeof totalRooms !== 'undefined' ? totalRooms : listing.totalRooms) || 1); %>
-<% const maxGuestsLimit = Math.max(1, Number(listing.maxGuests) || 4); %>
+<% const perRoomMaxGuests = Math.max(1, Math.min(20, Math.floor(Number(listing.maxGuestsPerRoom) || 2))); %>
+<% const maxGuestsLimit = roomsCount * perRoomMaxGuests; %>
 <% const canReviewStay = typeof canLeaveVerifiedReview !== 'undefined' ? Boolean(canLeaveVerifiedReview) : false; %>
 <% const reviewEligibleBooking = typeof eligibleReviewBooking !== 'undefined' ? eligibleReviewBooking : null; %>
 <% const listingDiscounts = listing.discounts || {}; %>
@@ -175,6 +176,7 @@
             class="booking-form sp-booking-form needs-validation"
             data-listing-id="<%= listing._id %>"
             data-total-rooms="<%= roomsCount %>"
+            data-max-guests-per-room="<%= perRoomMaxGuests %>"
             data-max-guests="<%= maxGuestsLimit %>"
             data-booked-ranges="<%= JSON.stringify(activeBookedRanges) %>"
             data-availability-ranges="<%= JSON.stringify(activeAvailabilityRanges) %>"
@@ -290,7 +292,7 @@
               </select>
             </div>
 
-            <!-- Guests dropdown (keeps Adults / Children / Infants rules) -->
+            <!-- Guests dropdown (Adults + Children; max rooms x maxGuestsPerRoom, min 1 adult/room) -->
             <details class="sp-guests-dropdown">
               <summary class="sp-guests-trigger">
                 <label for="guests">Guests</label>
@@ -301,12 +303,16 @@
                 </div>
               </summary>
               <div class="sp-guests-menu">
-                <div class="smart-guest-counter" data-max-guests="<%= maxGuestsLimit %>" aria-label="Guest breakdown">
+                <div
+                  class="smart-guest-counter"
+                  data-max-guests="<%= maxGuestsLimit %>"
+                  data-max-guests-per-room="<%= perRoomMaxGuests %>"
+                  aria-label="Guest breakdown"
+                >
                   <input id="adultsInput" name="booking[adults]" type="hidden" value="1">
                   <input id="childrenInput" name="booking[children]" type="hidden" value="0">
-                  <input id="infantsInput" name="booking[infants]" type="hidden" value="0">
                   <div class="smart-guest-row">
-                    <div><strong>Adults</strong><small>Ages 13+</small></div>
+                    <div><strong>Adults</strong><small>Ages 13+ &middot; Min 1 per room</small></div>
                     <div class="smart-stepper">
                       <button type="button" class="smart-step-btn" data-guest-step="adults" data-delta="-1" aria-label="Decrease adults">&minus;</button>
                       <span id="adultsCountDisplay">1</span>
@@ -314,25 +320,26 @@
                     </div>
                   </div>
                   <div class="smart-guest-row">
-                    <div><strong>Children</strong><small>Ages 2–12 · Free</small></div>
+                    <div><strong>Children</strong><small>Ages 0–12 &middot; Counted in room limit</small></div>
                     <div class="smart-stepper">
                       <button type="button" class="smart-step-btn" data-guest-step="children" data-delta="-1" aria-label="Decrease children">&minus;</button>
                       <span id="childrenCountDisplay">0</span>
                       <button type="button" class="smart-step-btn" data-guest-step="children" data-delta="1" aria-label="Increase children">+</button>
                     </div>
                   </div>
-                  <div class="smart-guest-row">
-                    <div><strong>Infants</strong><small>Under 2 · Free</small></div>
-                    <div class="smart-stepper">
-                      <button type="button" class="smart-step-btn" data-guest-step="infants" data-delta="-1" aria-label="Decrease infants">&minus;</button>
-                      <span id="infantsCountDisplay">0</span>
-                      <button type="button" class="smart-step-btn" data-guest-step="infants" data-delta="1" aria-label="Increase infants">+</button>
-                    </div>
-                  </div>
-                  <small class="sp-max-guests-note">Maximum <%= maxGuestsLimit %> <%= maxGuestsLimit === 1 ? 'guest' : 'guests' %> allowed</small>
+                  <small id="guestLimitNote" class="sp-max-guests-note">
+                    Max <%= perRoomMaxGuests %> <%= perRoomMaxGuests === 1 ? 'guest' : 'guests' %> per room (up to <%= maxGuestsLimit %> across <%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %>)
+                  </small>
                 </div>
               </div>
             </details>
+
+            <div id="guestCapacityAlert" class="booking-capacity-help" role="alert" hidden>
+              <span id="guestCapacityAlertMsg"></span>
+              <button type="button" id="addAnotherRoomBtn" class="booking-add-room-btn" hidden>
+                Add another room
+              </button>
+            </div>
 
             <div id="bookingConflictAlert" class="booking-conflict-alert" role="alert" hidden></div>
 
@@ -474,7 +481,7 @@
           <div>
             <h2>Hosted by <%= listing.owner?.username || "StayPoint host" %></h2>
             <p class="sp-capacity-sub">
-              <%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %> &middot; Up to <%= maxGuestsLimit %> <%= maxGuestsLimit === 1 ? 'guest' : 'guests' %>
+              <%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %> &middot; <%= perRoomMaxGuests %> <%= perRoomMaxGuests === 1 ? 'guest' : 'guests' %>/room (up to <%= maxGuestsLimit %> total)
             </p>
           </div>
         </div>
@@ -602,4 +609,4 @@
 <script src="/js/listingGallery.js"></script>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script src="/js/visualCalendar.js"></script>
-<script src="/js/booking.js?v=18"></script>
+<script src="/js/booking.js?v=19"></script>

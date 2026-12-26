@@ -40,10 +40,19 @@ const estimateSubtotal = document.getElementById("bookingEstimateSubtotal");
 const estimateGstLabel = document.getElementById("bookingEstimateGstLabel");
 const estimateGst = document.getElementById("bookingEstimateGst");
 const estimateTotal = document.getElementById("bookingEstimateTotal");
-const maxGuestsLimit = Math.max(
+const guestCapacityAlert = document.getElementById("guestCapacityAlert");
+const guestCapacityAlertMsg = document.getElementById("guestCapacityAlertMsg");
+const addAnotherRoomBtn = document.getElementById("addAnotherRoomBtn");
+const guestLimitNote = document.getElementById("guestLimitNote");
+const maxGuestsPerRoom = Math.max(
   1,
-  Math.min(50, Number(bookingForm?.dataset.maxGuests || guestCountInput?.max || 50)),
+  Math.min(20, Number(bookingForm?.dataset.maxGuestsPerRoom || 2)),
 );
+const totalPropertyRooms = Math.max(
+  1,
+  Number(bookingForm?.dataset.totalRooms || 1),
+);
+const maxGuestsLimit = totalPropertyRooms * maxGuestsPerRoom;
 const conflictAlert = document.getElementById("bookingConflictAlert");
 const liveAvailabilityPill = document.getElementById("liveAvailabilityPill");
 const stayLengthSelect = document.getElementById("stayLengthSelect");
@@ -57,10 +66,6 @@ const arrivalTimeInput = document.getElementById("arrivalTime");
 const earlyCheckInCheckbox = document.getElementById("earlyCheckInRequested");
 const lateCheckOutCheckbox = document.getElementById("lateCheckOutRequested");
 const specialRequestsInput = document.getElementById("specialRequests");
-const totalPropertyRooms = Math.max(
-  1,
-  Number(bookingForm?.dataset.totalRooms || 1),
-);
 const checkInDisplay = document.getElementById("checkInDisplay");
 const checkOutDisplay = document.getElementById("checkOutDisplay");
 const guestSummaryText = document.getElementById("guestSummaryText");
@@ -494,28 +499,21 @@ function renderGuestFields() {
 }
 
 function validateGuestNames() {
+  const capCheck = evaluateGuestCapacityClient();
   if (guestNameInput && !guestDemographicsFields) {
     const primary = guestNameInput.value.trim();
     const valid = primary.length >= 2 && primary.length <= 80;
     guestNameInput.setCustomValidity(valid ? "" : "Enter full name (2–80 characters)");
-    const total = Number(guestCountInput?.value || 1);
     if (guestCountInput) {
-      guestCountInput.setCustomValidity(
-        total >= 1 && total <= maxGuestsLimit
-          ? ""
-          : `Select between 1 and ${maxGuestsLimit} guests.`,
-      );
+      guestCountInput.setCustomValidity(capCheck.ok ? "" : capCheck.message);
     }
-    return valid && total >= 1 && total <= maxGuestsLimit;
+    return valid && capCheck.ok;
   }
 
   if (!guestCountInput) return true;
   const guestCount = Number(guestCountInput.value);
-  guestCountInput.setCustomValidity("");
-  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > maxGuestsLimit) {
-    guestCountInput.setCustomValidity(`Select between 1 and ${maxGuestsLimit} guests.`);
-    return false;
-  }
+  guestCountInput.setCustomValidity(capCheck.ok ? "" : capCheck.message);
+  if (!capCheck.ok) return false;
 
   const inputs = getGuestNameInputs();
   if (inputs.length !== guestCount) return false;
@@ -692,6 +690,79 @@ let serverQuoteAbort = null;
 let serverQuoteDebounce = null;
 let serverQuoteSeq = 0;
 let lastServerQuotePayload = null;
+let currentMaxAvailableRooms = totalPropertyRooms;
+
+function evaluateGuestCapacityClient() {
+  const rooms = getSelectedRoomsBooked();
+  const adults = Math.max(1, Number(adultsInput?.value || 1));
+  const children = Math.max(0, Number(childrenInput?.value || 0));
+  const infants = Math.max(0, Number(infantsInput?.value || 0));
+  const total = adults + children + infants;
+  const maxForRooms = rooms * maxGuestsPerRoom;
+  if (adults < rooms) {
+    return {
+      ok: false,
+      code: "min-adult-per-room",
+      canAddRoom: false,
+      rooms,
+      adults,
+      children,
+      total,
+      maxForRooms,
+      message: `At least 1 adult is required per room (${rooms} ${rooms === 1 ? "adult" : "adults"} needed for ${rooms} ${rooms === 1 ? "room" : "rooms"}).`,
+    };
+  }
+  if (total > maxForRooms) {
+    const canAddRoom = rooms < currentMaxAvailableRooms;
+    return {
+      ok: false,
+      code: "over-room-limit",
+      canAddRoom,
+      rooms,
+      adults,
+      children,
+      total,
+      maxForRooms,
+      message: canAddRoom
+        ? `${total} guests exceed ${rooms} ${rooms === 1 ? "room" : "rooms"} (max ${maxGuestsPerRoom}/room). Add another room or reduce guests.`
+        : `Maximum ${maxForRooms} ${maxForRooms === 1 ? "guest" : "guests"} allowed for ${rooms} ${rooms === 1 ? "room" : "rooms"} (${maxGuestsPerRoom}/room).`,
+    };
+  }
+  return {
+    ok: true,
+    code: null,
+    canAddRoom: false,
+    rooms,
+    adults,
+    children,
+    total,
+    maxForRooms,
+    message: "",
+  };
+}
+
+function renderGuestCapacityHelp() {
+  const check = evaluateGuestCapacityClient();
+  if (guestLimitNote) {
+    guestLimitNote.textContent = `Max ${check.maxForRooms} ${check.maxForRooms === 1 ? "guest" : "guests"} for ${check.rooms} ${check.rooms === 1 ? "room" : "rooms"} (${maxGuestsPerRoom}/room, min 1 adult per room)`;
+  }
+  if (guestCapacityAlert && guestCapacityAlertMsg) {
+    if (!check.ok) {
+      guestCapacityAlertMsg.textContent = check.message;
+      guestCapacityAlert.hidden = false;
+      if (addAnotherRoomBtn) {
+        addAnotherRoomBtn.hidden = !check.canAddRoom;
+      }
+    } else {
+      guestCapacityAlert.hidden = true;
+      if (addAnotherRoomBtn) addAnotherRoomBtn.hidden = true;
+    }
+  }
+  if (guestCountInput) {
+    guestCountInput.max = String(check.maxForRooms);
+  }
+  return check;
+}
 
 function buildCurrentQuoteKey() {
   return [
@@ -707,11 +778,12 @@ function buildCurrentQuoteKey() {
 }
 
 function syncRoomsSelectorCapacity(maxAvailable, totalRooms, hasDates) {
-  if (!roomsBookedSelect) return;
-  const previous = getSelectedRoomsBooked();
   const capped = hasDates
     ? Math.max(0, Math.min(totalRooms, Number(maxAvailable) || 0))
     : totalRooms;
+  currentMaxAvailableRooms = Math.max(1, capped);
+  if (!roomsBookedSelect) return;
+  const previous = getSelectedRoomsBooked();
 
   roomsBookedSelect.innerHTML = "";
   if (capped <= 0) {
@@ -870,15 +942,17 @@ function openDatePickerFor(inputEl) {
 
 function applyQuoteUi(quote, areDatesValid, serverResult = null) {
   const hasBothDates = Boolean(checkInInput?.value && checkOutInput?.value);
+  const guestCapCheck = renderGuestCapacityHelp();
 
   if (!hasBothDates) {
     if (primaryGuestSection) primaryGuestSection.hidden = true;
     if (estimateBox) estimateBox.hidden = true;
     if (summaryEmptyPrompt) summaryEmptyPrompt.hidden = false;
     syncRoomsSelectorCapacity(totalPropertyRooms, totalPropertyRooms, false);
+    renderGuestCapacityHelp();
     if (submitButton) {
-      submitButton.disabled = false;
-      submitButton.textContent = "Select dates";
+      submitButton.disabled = !guestCapCheck.ok;
+      submitButton.textContent = guestCapCheck.ok ? "Select dates" : "Adjust rooms or guests";
     }
     return;
   }
@@ -894,13 +968,18 @@ function applyQuoteUi(quote, areDatesValid, serverResult = null) {
   const serverUnavailable = Boolean(
     serverResult && serverResult.ok && serverResult.available === false,
   );
-  if (serverUnavailable && serverResult.message) {
+  const isGuestRuleServerError =
+    serverUnavailable &&
+    (serverResult.reason === "over-room-limit" || serverResult.reason === "min-adult-per-room");
+  if (serverUnavailable && !isGuestRuleServerError && serverResult.message) {
     setConflictState(serverResult.message);
   } else if (areDatesValid && !serverUnavailable) {
     setConflictState("");
   }
 
-  const canReserve = Boolean(areDatesValid && quote && !serverUnavailable);
+  const canReserve = Boolean(
+    areDatesValid && quote && !serverUnavailable && guestCapCheck.ok,
+  );
   if (primaryGuestSection) {
     primaryGuestSection.hidden = !canReserve;
   }
@@ -908,12 +987,16 @@ function applyQuoteUi(quote, areDatesValid, serverResult = null) {
   if (canReserve) {
     setLiveAvailabilityStatus("available", "Available");
   } else if (!conflictAlert || conflictAlert.hidden) {
-    setLiveAvailabilityStatus("idle", "Unavailable");
+    setLiveAvailabilityStatus("idle", guestCapCheck.ok ? "Unavailable" : "Adjust capacity");
   }
 
   if (submitButton) {
     submitButton.disabled = !canReserve;
-    submitButton.textContent = canReserve ? "Review booking" : "Unavailable";
+    submitButton.textContent = canReserve
+      ? "Review booking"
+      : !guestCapCheck.ok
+        ? "Adjust rooms or guests"
+        : "Unavailable";
   }
 
   if (!estimateBox) return;
@@ -1274,10 +1357,10 @@ guestCountInput?.addEventListener("input", renderGuestFields);
 guestCountInput?.addEventListener("change", renderGuestFields);
 
 function syncSmartGuestCounters() {
-  if (!adultsInput || !childrenInput || !infantsInput || !guestCountInput) return;
+  if (!adultsInput || !childrenInput || !guestCountInput) return;
   const a = Math.max(1, Number(adultsInput.value || 1));
   const c = Math.max(0, Number(childrenInput.value || 0));
-  const i = Math.max(0, Number(infantsInput.value || 0));
+  const i = Math.max(0, Number(infantsInput?.value || 0));
   const total = a + c + i;
   guestCountInput.value = String(total);
   if (adultsCountDisplay) adultsCountDisplay.textContent = String(a);
@@ -1290,11 +1373,16 @@ function syncSmartGuestCounters() {
     guestSummaryText.textContent = parts.join(", ");
   }
 
+  const capCheck = renderGuestCapacityHelp();
+  const maxForCurrentRooms = capCheck.maxForRooms;
+  const overLimit = total > maxForCurrentRooms;
+
   document.querySelectorAll("[data-guest-step]").forEach((btn) => {
     const role = btn.dataset.guestStep;
     const delta = Number(btn.dataset.delta || 0);
     if (delta > 0) {
-      btn.disabled = total >= maxGuestsLimit;
+      // Allow stepping 1 past the room limit so the user gets "Add another room" help without silently altering rooms or price.
+      btn.disabled = overLimit;
     } else if (role === "adults") {
       btn.disabled = a <= 1;
     } else if (role === "children") {
@@ -1308,22 +1396,40 @@ function syncSmartGuestCounters() {
 
 document.querySelectorAll("[data-guest-step]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    if (!adultsInput || !childrenInput || !infantsInput) return;
+    if (!adultsInput || !childrenInput) return;
     const role = btn.dataset.guestStep;
     const delta = Number(btn.dataset.delta || 0);
     let a = Math.max(1, Number(adultsInput.value || 1));
     let c = Math.max(0, Number(childrenInput.value || 0));
-    let i = Math.max(0, Number(infantsInput.value || 0));
-    if (delta > 0 && a + c + i >= maxGuestsLimit) return;
+    let i = Math.max(0, Number(infantsInput?.value || 0));
+    const maxForRooms = getSelectedRoomsBooked() * maxGuestsPerRoom;
+    if (delta > 0 && a + c + i > maxForRooms) return;
     if (role === "adults") a = Math.max(1, a + delta);
     if (role === "children") c = Math.max(0, c + delta);
     if (role === "infants") i = Math.max(0, i + delta);
     adultsInput.value = String(a);
     childrenInput.value = String(c);
-    infantsInput.value = String(i);
+    if (infantsInput) infantsInput.value = String(i);
     syncSmartGuestCounters();
   });
 });
+
+addAnotherRoomBtn?.addEventListener("click", () => {
+  if (!roomsBookedSelect) return;
+  const current = getSelectedRoomsBooked();
+  const next = current + 1;
+  const hasOption = Array.from(roomsBookedSelect.options).some(
+    (opt) => Number(opt.value) === next,
+  );
+  if (!hasOption) return;
+  roomsBookedSelect.value = String(next);
+  syncSmartGuestCounters();
+});
+
+roomsBookedSelect?.addEventListener("change", () => {
+  syncSmartGuestCounters();
+});
+
 syncSmartGuestCounters();
 
 if (checkInInput && checkOutInput) {
@@ -1343,7 +1449,6 @@ if (checkInInput && checkOutInput) {
   startTimeInput?.addEventListener("input", updateBookingEstimate);
   endTimeInput?.addEventListener("change", updateBookingEstimate);
   endTimeInput?.addEventListener("input", updateBookingEstimate);
-  roomsBookedSelect?.addEventListener("change", updateBookingEstimate);
 
   document.querySelectorAll("[data-date-trigger]").forEach((half) => {
     half.addEventListener("click", (event) => {

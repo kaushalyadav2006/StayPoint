@@ -167,26 +167,26 @@
             </div>
 
             <div class="new-field">
-              <label for="maxGuests">
-                Max guests
+              <label for="maxGuestsPerRoom">
+                Max guests per room
                 <span class="required-star" aria-hidden="true">*</span>
               </label>
               <div class="input-with-prefix">
                 <i class="fa-solid fa-users" aria-hidden="true"></i>
                 <input
-                  id="maxGuests"
+                  id="maxGuestsPerRoom"
                   type="number"
                   min="1"
-                  max="50"
+                  max="20"
                   step="1"
-                  name="listing[maxGuests]"
+                  name="listing[maxGuestsPerRoom]"
                   class="form-control"
                   required
-                  value="<%= listing.maxGuests || 4 %>"
-                  placeholder="e.g. 4"
+                  value="<%= listing.maxGuestsPerRoom || 2 %>"
+                  placeholder="2"
                 />
               </div>
-              <div class="invalid-feedback">Enter between 1 and 50 guests.</div>
+              <div class="invalid-feedback">Enter between 1 and 20 guests per room.</div>
             </div>
           </div>
         </div>

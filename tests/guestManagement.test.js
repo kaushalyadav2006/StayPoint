@@ -151,7 +151,8 @@ async function run() {
       country: "India",
       price: 3000,
       totalRooms: 2,
-      maxGuests: 4,
+      maxGuestsPerRoom: 4,
+      maxGuests: 8,
       guestPricing: {
         extraChildChargePerNight: 500,
         extraInfantChargePerNight: 0,

@@ -771,7 +771,7 @@ async function run() {
             category: "Mountains",
             description: "Scenic quiet villa in the hills",
             totalRooms: "2",
-            maxGuests: "5",
+            maxGuestsPerRoom: "3",
             country: "India",
             location: "Manali",
             longitude: "77.1892",
@@ -807,7 +807,8 @@ async function run() {
       assert(createdListing);
       createdListingIds.push(createdListing._id);
       assert.strictEqual(createdListing.totalRooms, 2);
-      assert.strictEqual(createdListing.maxGuests, 5);
+      assert.strictEqual(createdListing.maxGuestsPerRoom, 3);
+      assert.strictEqual(createdListing.maxGuests, 6);
       assert.strictEqual(createdListing.gstRate, null);
       assert.strictEqual(createdListing.images.length, 2);
       assert.strictEqual(createdListing.discounts.longStay3Percent, 10);
@@ -828,7 +829,7 @@ async function run() {
             category: "Mountains",
             description: "Updated description",
             totalRooms: "3",
-            maxGuests: "6",
+            maxGuestsPerRoom: "2",
             country: "India",
             location: "Manali",
             longitude: "77.1892",
@@ -910,7 +911,7 @@ async function run() {
             category: "Mountains",
             description: "Updated description",
             totalRooms: "3",
-            maxGuests: "6",
+            maxGuestsPerRoom: "2",
             country: "India",
             location: "Ganga Nagar, Meerut",
             longitude: "77.75674",
@@ -936,7 +937,7 @@ async function run() {
             category: "Mountains",
             description: "Updated description",
             totalRooms: "3",
-            maxGuests: "6",
+            maxGuestsPerRoom: "2",
             country: "India",
             location: "Ganga Nagar, Meerut",
             longitude: "77.75674",
@@ -1066,6 +1067,169 @@ async function run() {
       const reviewedMulti = await Booking.findById(multiBooking._id).lean();
       assert.strictEqual(reviewedMulti.timingRequest.status, "approved");
       assert.strictEqual(reviewedMulti.timingRequest.hostNote, "Room ready by 12:30 PM");
+
+      // Per-room guest limits (createdListing has totalRooms=3, maxGuestsPerRoom=2):
+      // Test 1, 2, and 3 rooms + over-limit + <1 adult/room + counting all children + booking changes
+      const limitCheckIn = futureUtcDate(50, 14, 0).toISOString().slice(0, 10);
+      const limitCheckOut = futureUtcDate(51, 11, 0).toISOString().slice(0, 10);
+
+      // 1 room (limit 2): 1 adult + 1 child allowed; 2 adults + 1 child & 1 adult + 2 children rejected with Add another room
+      const r1OkQuote = createMockRes();
+      await bookingController.getListingBookingQuote(
+        createMockReq({
+          user: guestTwo,
+          params: { id: String(createdListing._id) },
+          query: { checkIn: limitCheckIn, checkOut: limitCheckOut, roomsBooked: "1", adults: "1", children: "1" },
+        }),
+        r1OkQuote,
+      );
+      assert.strictEqual(r1OkQuote.body.available, true);
+
+      const r1OverHold = await bookingController.acquireRoomHold({
+        listingId: String(createdListing._id),
+        userId: guestTwo._id,
+        bookingPayload: {
+          guestName: "Over One",
+          guestEmail: guestTwo.email,
+          guestPhone: "9876543211",
+          checkIn: limitCheckIn,
+          checkOut: limitCheckOut,
+          roomsBooked: "1",
+          adults: "1",
+          children: "2", // All children count: 1 + 2 = 3 > 1*2
+        },
+      });
+      assert.strictEqual(r1OverHold.ok, false);
+      assert.strictEqual(r1OverHold.statusCode, 400);
+      assert(r1OverHold.message.includes("Add another room"));
+
+      const r1OverQuote = createMockRes();
+      await bookingController.getListingBookingQuote(
+        createMockReq({
+          user: guestTwo,
+          params: { id: String(createdListing._id) },
+          query: { checkIn: limitCheckIn, checkOut: limitCheckOut, roomsBooked: "1", adults: "2", children: "1" },
+        }),
+        r1OverQuote,
+      );
+      assert.strictEqual(r1OverQuote.body.available, false);
+      assert.strictEqual(r1OverQuote.body.canAddRoom, true);
+      assert.strictEqual(r1OverQuote.body.quote.roomsBooked, 1);
+
+      // 2 rooms (limit 4): 2 adults + 2 children OK; 1 adult + 2 children (< 1 adult/room) rejected; 3 adults + 2 children (5>4) rejected
+      const r2OkQuote = createMockRes();
+      await bookingController.getListingBookingQuote(
+        createMockReq({
+          user: guestTwo,
+          params: { id: String(createdListing._id) },
+          query: { checkIn: limitCheckIn, checkOut: limitCheckOut, roomsBooked: "2", adults: "2", children: "2" },
+        }),
+        r2OkQuote,
+      );
+      assert.strictEqual(r2OkQuote.body.available, true);
+
+      const r2MinAdult = await bookingController.acquireRoomHold({
+        listingId: String(createdListing._id),
+        userId: guestTwo._id,
+        bookingPayload: {
+          guestName: "Single Adult",
+          guestEmail: guestTwo.email,
+          guestPhone: "9876543211",
+          checkIn: limitCheckIn,
+          checkOut: limitCheckOut,
+          roomsBooked: "2",
+          adults: "1",
+          children: "2",
+        },
+      });
+      assert.strictEqual(r2MinAdult.ok, false);
+      assert.strictEqual(r2MinAdult.statusCode, 400);
+      assert(r2MinAdult.message.includes("1 adult is required per room"));
+
+      const r2Over = await bookingController.acquireRoomHold({
+        listingId: String(createdListing._id),
+        userId: guestTwo._id,
+        bookingPayload: {
+          guestName: "Over Two",
+          guestEmail: guestTwo.email,
+          guestPhone: "9876543211",
+          checkIn: limitCheckIn,
+          checkOut: limitCheckOut,
+          roomsBooked: "2",
+          adults: "3",
+          children: "2",
+        },
+      });
+      assert.strictEqual(r2Over.ok, false);
+      assert.strictEqual(r2Over.statusCode, 400);
+
+      // 3 rooms (limit 6): 3 adults + 3 children OK; 2 adults + 4 children rejected; 4 adults + 3 children (7>6) rejected with canAddRoom=false
+      const r3OkHold = await bookingController.acquireRoomHold({
+        listingId: String(createdListing._id),
+        userId: guestTwo._id,
+        bookingPayload: {
+          guestName: "Three Rooms",
+          guestEmail: guestTwo.email,
+          guestPhone: "9876543211",
+          checkIn: limitCheckIn,
+          checkOut: limitCheckOut,
+          roomsBooked: "3",
+          adults: "3",
+          children: "3",
+        },
+      });
+      assert.strictEqual(r3OkHold.ok, true);
+      assert.strictEqual(r3OkHold.booking.roomsBooked, 3);
+      assert.strictEqual(r3OkHold.booking.guests, 6);
+
+      // Modifying that booking past limits via createBookingPaymentOrder (over-limit or <1 adult/room) is rejected
+      const r3ChangeOver = await bookingController.acquireRoomHold({
+        listingId: String(createdListing._id),
+        userId: guestTwo._id,
+        existingBookingId: r3OkHold.booking._id,
+        bookingPayload: {
+          guestName: "Three Rooms",
+          guestEmail: guestTwo.email,
+          guestPhone: "9876543211",
+          checkIn: limitCheckIn,
+          checkOut: limitCheckOut,
+          roomsBooked: "3",
+          adults: "4",
+          children: "3", // 7 > 3*2
+        },
+      });
+      assert.strictEqual(r3ChangeOver.ok, false);
+      assert.strictEqual(r3ChangeOver.statusCode, 400);
+
+      const r3ChangeMinAdult = await bookingController.acquireRoomHold({
+        listingId: String(createdListing._id),
+        userId: guestTwo._id,
+        existingBookingId: r3OkHold.booking._id,
+        bookingPayload: {
+          guestName: "Three Rooms",
+          guestEmail: guestTwo.email,
+          guestPhone: "9876543211",
+          checkIn: limitCheckIn,
+          checkOut: limitCheckOut,
+          roomsBooked: "3",
+          adults: "2",
+          children: "4",
+        },
+      });
+      assert.strictEqual(r3ChangeMinAdult.ok, false);
+      assert.strictEqual(r3ChangeMinAdult.statusCode, 400);
+
+      const r3QuoteOver = createMockRes();
+      await bookingController.getListingBookingQuote(
+        createMockReq({
+          user: guestTwo,
+          params: { id: String(createdListing._id) },
+          query: { checkIn: limitCheckIn, checkOut: limitCheckOut, roomsBooked: "3", adults: "4", children: "3" },
+        }),
+        r3QuoteOver,
+      );
+      assert.strictEqual(r3QuoteOver.body.available, false);
+      assert.strictEqual(r3QuoteOver.body.canAddRoom, false);
     }
 
     console.log("ALL 6 TASK 2 FEATURE TEST SUITES PASSED!");

@@ -1199,9 +1199,11 @@ async function run() {
     [...bookingFieldOrder].sort((a, b) => a - b),
   );
   assert(bookingFormTemplate.includes('name="booking[guestName]"'));
+  assert(bookingFormTemplate.includes('id="roomsBooked"'));
   assert(bookingFormTemplate.includes('id="adultsInput"'));
   assert(bookingFormTemplate.includes('id="childrenInput"'));
-  assert(bookingFormTemplate.includes('id="infantsInput"'));
+  assert(bookingFormTemplate.includes('id="guestCapacityAlert"'));
+  assert(bookingFormTemplate.includes('id="addAnotherRoomBtn"'));
   assert(bookingFormTemplate.includes('class="smart-guest-counter"'));
   assert(!bookingFormTemplate.includes('<details class="show-guest-accordion-card"'));
   assert(bookingReviewTemplate.includes('id="reviewGuestDetails"'));
@@ -1738,6 +1740,7 @@ async function run() {
         _id: new mongoose.Types.ObjectId(),
         title: "Test Villa",
         maxGuests: 4,
+        maxGuestsPerRoom: 2,
         totalRooms: 2,
         discounts: { longStay3Percent: 10, weeklyPercent: 15 },
         extensionPricing: { hours6Percent: 30, hours12Percent: 60 },
@@ -1774,7 +1777,7 @@ async function run() {
       description: "Clean mountain stay",
       category: "",
       totalRooms: "2",
-      maxGuests: "6",
+      maxGuestsPerRoom: "3",
       country: "India",
       location: "Manali",
       price: "2500",

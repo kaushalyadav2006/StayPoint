@@ -350,7 +350,7 @@
 
         <% const fallbackRate = Number(listing.price || 0) <= 7500 ? 0.05 : 0.18; %>
         <% const cardQuote = activeListingQuotes[String(listing._id)] || (resolveQuote ? resolveQuote({ listing, startAt: activeSearchInterval.startAt, endAt: activeSearchInterval.endAt, nights: 1 }) : { subtotal: Number(listing.price || 0), discountPercent: 0, discountLabel: "", gstRate: fallbackRate, gstPercent: Number((fallbackRate * 100).toFixed(2)), gstLabel: `GST (${Number((fallbackRate * 100).toFixed(2))}%)`, gstSummaryLabel: `${Number((fallbackRate * 100).toFixed(2))}% GST`, gstAmount: Math.round(Number(listing.price || 0) * fallbackRate), totalAmount: Number(listing.price || 0) + Math.round(Number(listing.price || 0) * fallbackRate), durationLabel: "1 night" }); %>
-        <% const maxGuestsCount = Math.max(1, Number(listing.maxGuests) || 4); %>
+        <% const maxGuestsCount = Math.max(1, Number(listing.totalRooms || 1)) * Math.max(1, Number(listing.maxGuestsPerRoom) || 2); %>
         <% const cardHref = `/listings/${listing.slug || listing._id}${activeSearchInterval.hasInterval ? `?startAt=${encodeURIComponent(activeSearchInterval.startAtIso)}&endAt=${encodeURIComponent(activeSearchInterval.endAtIso)}` : ''}${activeGuests > 0 ? `${activeSearchInterval.hasInterval ? '&' : '?'}guests=${activeGuests}` : ''}`; %>
         <div class="card-body">
           <div class="listing-title-row">

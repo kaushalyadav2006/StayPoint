@@ -26,6 +26,9 @@ const {
 const {
   ID_TYPES,
   GUEST_CATEGORIES,
+  getListingMaxGuestsPerRoom,
+  getListingMaxTotalGuests,
+  validateListingGuestCounts,
   normalizeSmartGuestCounts,
   normalizeGovernmentIdNumber,
   maskIdNumber,
@@ -1640,28 +1643,44 @@ async function validateBookingCreationInput({
     };
   }
 
+  const totalListingRooms = getListingCapacity(listing);
+  const requestedRooms =
+    rawRoomsBooked === undefined || rawRoomsBooked === null || rawRoomsBooked === ""
+      ? 1
+      : Number(rawRoomsBooked);
+  if (
+    !Number.isInteger(requestedRooms) ||
+    requestedRooms < 1 ||
+    requestedRooms > totalListingRooms
+  ) {
+    return {
+      ok: false,
+      statusCode: 400,
+      message: `Select between 1 and ${totalListingRooms} ${totalListingRooms === 1 ? "room" : "rooms"}.`,
+      redirectUrl: `/listings/${listingId}#booking`,
+    };
+  }
+
   const smartCounts = normalizeSmartGuestCounts({
     guests,
     adults,
     children,
     infants,
   });
-  const guestCount = smartCounts ? smartCounts.totalGuests : NaN;
-  const maxGuestsAllowed = Math.max(
-    1,
-    Math.min(50, Math.floor(Number(listing.maxGuests) || 4)),
-  );
-  if (!smartCounts || guestCount < 1 || guestCount > maxGuestsAllowed) {
+  const guestLimitCheck = validateListingGuestCounts({
+    listing,
+    roomsBooked: requestedRooms,
+    counts: smartCounts,
+  });
+  if (!guestLimitCheck.ok) {
     return {
       ok: false,
       statusCode: 400,
-      message:
-        Number.isInteger(guestCount) && guestCount > maxGuestsAllowed
-          ? `This property accommodates up to ${maxGuestsAllowed} guest${maxGuestsAllowed === 1 ? "" : "s"}.`
-          : `Select at least 1 adult and up to ${maxGuestsAllowed} total guests.`,
+      message: guestLimitCheck.message,
       redirectUrl: `/listings/${listingId}#booking`,
     };
   }
+  const guestCount = guestLimitCheck.totalGuests;
 
   let normalizedGuestNames = normalizeBookingGuestNames(
     { guestName, guestNames },
@@ -1726,24 +1745,6 @@ async function validateBookingCreationInput({
       ok: false,
       statusCode: 400,
       message: "Enter a valid 10-digit phone number.",
-      redirectUrl: `/listings/${listingId}#booking`,
-    };
-  }
-
-  const totalListingRooms = getListingCapacity(listing);
-  const requestedRooms =
-    rawRoomsBooked === undefined || rawRoomsBooked === null || rawRoomsBooked === ""
-      ? 1
-      : Number(rawRoomsBooked);
-  if (
-    !Number.isInteger(requestedRooms) ||
-    requestedRooms < 1 ||
-    requestedRooms > totalListingRooms
-  ) {
-    return {
-      ok: false,
-      statusCode: 400,
-      message: `Select between 1 and ${totalListingRooms} ${totalListingRooms === 1 ? "room" : "rooms"}.`,
       redirectUrl: `/listings/${listingId}#booking`,
     };
   }
@@ -2471,21 +2472,54 @@ module.exports.createBookingPaymentOrder = async (req, res) => {
 
   const listingDoc = await Listing.findById(booking.listing?._id || booking.listing);
   if (booking.status === "awaiting_payment" || booking.status === "held") {
+    const incomingChanges =
+      req.body?.booking && typeof req.body.booking === "object"
+        ? req.body.booking
+        : {};
     const holdResult = await acquireRoomHold({
       listingId: booking.listing?._id || booking.listing,
       userId: req.user._id,
       bookingPayload: {
-        guestName: booking.guestName,
-        guestNames: booking.guestNames?.length ? booking.guestNames : [booking.guestName],
-        guestAges: (booking.guestDetails || []).map((g) => g.age),
-        guestGenders: (booking.guestDetails || []).map((g) => g.gender),
-        guestEmail: booking.guestEmail,
-        guestPhone: booking.guestPhone,
-        checkIn: booking.checkIn,
-        checkOut: booking.checkOut,
-        startAt: booking.startAt,
-        endAt: booking.endAt,
-        guests: booking.guests,
+        guestName: incomingChanges.guestName ?? booking.guestName,
+        guestNames:
+          incomingChanges.guestNames ??
+          (booking.guestNames?.length ? booking.guestNames : [booking.guestName]),
+        guestAges:
+          incomingChanges.guestAges ??
+          (booking.guestDetails || []).map((g) => g.age),
+        guestGenders:
+          incomingChanges.guestGenders ??
+          (booking.guestDetails || []).map((g) => g.gender),
+        guestEmail: incomingChanges.guestEmail ?? booking.guestEmail,
+        guestPhone: incomingChanges.guestPhone ?? booking.guestPhone,
+        checkIn: incomingChanges.checkIn ?? booking.checkIn,
+        checkOut: incomingChanges.checkOut ?? booking.checkOut,
+        startTime: incomingChanges.startTime,
+        endTime: incomingChanges.endTime,
+        startAt: incomingChanges.startAt ?? (incomingChanges.checkIn ? undefined : booking.startAt),
+        endAt: incomingChanges.endAt ?? (incomingChanges.checkOut ? undefined : booking.endAt),
+        roomsBooked: incomingChanges.roomsBooked ?? (booking.roomsBooked || 1),
+        adults:
+          incomingChanges.adults ??
+          booking.guestCounts?.adults ??
+          booking.guests,
+        children:
+          incomingChanges.children ??
+          booking.guestCounts?.children ??
+          0,
+        infants:
+          incomingChanges.infants ??
+          booking.guestCounts?.infants ??
+          0,
+        guests: incomingChanges.guests ?? booking.guests,
+        arrivalTime: incomingChanges.arrivalTime ?? booking.arrivalTime,
+        specialRequests: incomingChanges.specialRequests ?? booking.specialRequests,
+        earlyCheckInRequested:
+          incomingChanges.earlyCheckInRequested ??
+          booking.timingRequest?.earlyCheckInRequested,
+        lateCheckOutRequested:
+          incomingChanges.lateCheckOutRequested ??
+          booking.timingRequest?.lateCheckOutRequested,
       },
       existingBookingId: booking._id,
     });
@@ -4801,13 +4835,17 @@ module.exports.updateListingCapacityAndDiscounts = async (req, res) => {
     if (!Number.isFinite(n) || n < 1) return fallback;
     return Math.min(100, Math.round(n));
   };
-  const maxGuests = Math.max(
-    1,
-    Math.min(50, Math.floor(Number(req.body?.maxGuests) || listing.maxGuests || 4)),
-  );
+  const maxGuestsPerRoom =
+    req.body?.maxGuestsPerRoom !== undefined &&
+    req.body?.maxGuestsPerRoom !== null &&
+    String(req.body.maxGuestsPerRoom).trim() !== ""
+      ? Math.max(1, Math.min(20, Math.floor(Number(req.body.maxGuestsPerRoom) || 2)))
+      : getListingMaxGuestsPerRoom(listing);
+  const maxGuests = getListingCapacity(listing) * maxGuestsPerRoom;
   const rawDiscounts = req.body?.discounts || {};
   const rawExtPricing = req.body?.extensionPricing || {};
   const rawGuestPricing = req.body?.guestPricing || {};
+  listing.maxGuestsPerRoom = maxGuestsPerRoom;
   listing.maxGuests = maxGuests;
   listing.discounts = {
     longStay3Percent: clampPct(rawDiscounts.longStay3Percent),
@@ -4834,6 +4872,7 @@ module.exports.updateListingCapacityAndDiscounts = async (req, res) => {
   if (String(req.headers.accept || "").includes("application/json")) {
     return res.json({
       ok: true,
+      maxGuestsPerRoom: listing.maxGuestsPerRoom,
       maxGuests: listing.maxGuests,
       discounts: listing.discounts,
       extensionPricing: listing.extensionPricing,
@@ -4876,7 +4915,10 @@ module.exports.upsertBookingGuest = async (req, res) => {
     return respondGuestActionError(req, res, null, 400, "Invalid booking link.");
   }
 
-  const booking = await Booking.findById(id).populate("listing", "owner maxGuests");
+  const booking = await Booking.findById(id).populate(
+    "listing",
+    "owner maxGuests maxGuestsPerRoom totalRooms",
+  );
   if (!booking) {
     return respondGuestActionError(req, res, null, 404, "Booking not found.");
   }
@@ -4956,6 +4998,21 @@ module.exports.upsertBookingGuest = async (req, res) => {
         400,
         "Use Request Lead Guest Change to update the primary guest.",
       );
+    }
+    if (category !== "adult") {
+      const roomsReserved = Math.max(1, Number(booking.roomsBooked) || 1);
+      const otherAdultSlots = booking.guestDetails.filter(
+        (g, idx) => idx !== parsedIndex && (g.category || "adult") === "adult",
+      ).length;
+      if (otherAdultSlots < roomsReserved) {
+        return respondGuestActionError(
+          req,
+          res,
+          id,
+          400,
+          `At least 1 adult is required per room (${roomsReserved} ${roomsReserved === 1 ? "adult" : "adults"} needed).`,
+        );
+      }
     }
     booking.guestDetails[parsedIndex] = {
       name: rawName,
@@ -5456,6 +5513,11 @@ module.exports.getListingBookingQuote = async (req, res) => {
     children: rawSource.children,
     infants: rawSource.infants,
   });
+  const guestLimitCheck = validateListingGuestCounts({
+    listing,
+    roomsBooked: requestedRooms,
+    counts: smartCounts,
+  });
   const childrenCount = smartCounts ? smartCounts.children : 0;
   const infantsCount = smartCounts ? smartCounts.infants : 0;
 
@@ -5482,8 +5544,23 @@ module.exports.getListingBookingQuote = async (req, res) => {
     infants: infantsCount,
   });
 
+  let available = availability.available;
+  let reason = availability.reason;
   let message = "";
-  if (!availability.available) {
+  let canAddRoom = false;
+
+  if (!guestLimitCheck.ok) {
+    available = false;
+    reason = guestLimitCheck.code;
+    message = guestLimitCheck.message;
+    canAddRoom = Boolean(
+      guestLimitCheck.code === "over-room-limit" &&
+        requestedRooms < availability.remainingRooms,
+    );
+    if (guestLimitCheck.code === "over-room-limit" && !canAddRoom) {
+      message = `Maximum ${guestLimitCheck.maxGuestsForRooms} ${guestLimitCheck.maxGuestsForRooms === 1 ? "guest" : "guests"} allowed (${requestedRooms} ${requestedRooms === 1 ? "room" : "rooms"} × ${guestLimitCheck.perRoom} per room).`;
+    }
+  } else if (!availability.available) {
     message =
       availability.reason === "guest-overlap"
         ? "You already have an active booking or hold during these dates."
@@ -5494,9 +5571,12 @@ module.exports.getListingBookingQuote = async (req, res) => {
 
   return res.json({
     ok: true,
-    available: availability.available,
-    reason: availability.reason,
+    available,
+    reason,
     message,
+    canAddRoom,
+    maxGuestsPerRoom: guestLimitCheck.perRoom,
+    maxGuestsForRooms: guestLimitCheck.maxGuestsForRooms,
     totalRooms,
     remainingRooms: availability.remainingRooms,
     requestedRooms,

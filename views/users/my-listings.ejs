@@ -146,7 +146,8 @@
 
                 <div class="my-listing-spec-item">
                   <small>Room &amp; guest cap</small>
-                  <strong><%= listing.totalRooms %> <%= listing.totalRooms === 1 ? 'room' : 'rooms' %> &middot; Up to <%= listing.maxGuests || 4 %> guests</strong>
+                  <% const mlPerRoom = Math.max(1, Number(listing.maxGuestsPerRoom) || 2); %>
+                  <strong><%= listing.totalRooms %> <%= listing.totalRooms === 1 ? 'room' : 'rooms' %> &middot; Up to <%= listing.totalRooms * mlPerRoom %> guests (<%= mlPerRoom %>/room)</strong>
                 </div>
 
                 <div class="my-listing-spec-item">

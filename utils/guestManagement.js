@@ -3,6 +3,80 @@ const crypto = require("crypto");
 const ID_TYPES = ["aadhaar", "passport", "driving_license", "voter_id"];
 const GUEST_CATEGORIES = ["adult", "child", "infant"];
 const OPTIONAL_GENDERS = ["male", "female", "prefer-not-to-say", ""];
+const DEFAULT_MAX_GUESTS_PER_ROOM = 2;
+
+function getListingTotalRooms(listing) {
+  return Math.max(1, Math.min(500, Math.floor(Number(listing?.totalRooms) || 1)));
+}
+
+function getListingMaxGuestsPerRoom(listing) {
+  const raw = Number(listing?.maxGuestsPerRoom);
+  if (Number.isFinite(raw) && raw >= 1) {
+    return Math.min(20, Math.floor(raw));
+  }
+  return DEFAULT_MAX_GUESTS_PER_ROOM;
+}
+
+function getListingMaxTotalGuests(listing) {
+  return getListingTotalRooms(listing) * getListingMaxGuestsPerRoom(listing);
+}
+
+function validateListingGuestCounts({
+  listing,
+  roomsBooked = 1,
+  counts,
+} = {}) {
+  const totalRooms = getListingTotalRooms(listing);
+  const perRoom = getListingMaxGuestsPerRoom(listing);
+  const rooms = Math.max(1, Math.floor(Number(roomsBooked) || 1));
+  if (!counts) {
+    return {
+      ok: false,
+      code: "invalid-counts",
+      message: `Select at least 1 adult (at least 1 adult per room) and up to ${rooms * perRoom} guests.`,
+      maxGuestsForRooms: rooms * perRoom,
+      perRoom,
+      totalRooms,
+    };
+  }
+  const totalGuests =
+    Number(counts.adults || 0) +
+    Number(counts.children || 0) +
+    Number(counts.infants || 0);
+  const maxGuestsForRooms = rooms * perRoom;
+
+  if (counts.adults < rooms) {
+    return {
+      ok: false,
+      code: "min-adult-per-room",
+      message: `At least 1 adult is required per room (${rooms} ${rooms === 1 ? "adult" : "adults"} needed for ${rooms} ${rooms === 1 ? "room" : "rooms"}).`,
+      maxGuestsForRooms,
+      perRoom,
+      totalRooms,
+    };
+  }
+  if (totalGuests > maxGuestsForRooms) {
+    const canAddRoom = rooms < totalRooms;
+    return {
+      ok: false,
+      code: "over-room-limit",
+      canAddRoom,
+      message: canAddRoom
+        ? `${totalGuests} guests exceed ${rooms} ${rooms === 1 ? "room" : "rooms"} (max ${perRoom} per room). Add another room or reduce guests.`
+        : `Maximum ${maxGuestsForRooms} ${maxGuestsForRooms === 1 ? "guest" : "guests"} allowed (${rooms} ${rooms === 1 ? "room" : "rooms"} × ${perRoom} per room).`,
+      maxGuestsForRooms,
+      perRoom,
+      totalRooms,
+    };
+  }
+  return {
+    ok: true,
+    totalGuests,
+    maxGuestsForRooms,
+    perRoom,
+    totalRooms,
+  };
+}
 
 const ID_TYPE_LABELS = {
   aadhaar: "Aadhaar Card",
@@ -55,7 +129,7 @@ function normalizeSmartGuestCounts({ guests, adults, children, infants } = {}) {
   }
 
   const totalGuests = adultCount + childCount + infantCount;
-  if (totalGuests < 1 || totalGuests > 50) {
+  if (totalGuests < 1 || totalGuests > 10000) {
     return null;
   }
 
@@ -226,6 +300,11 @@ module.exports = {
   ID_TYPE_LABELS,
   GUEST_CATEGORIES,
   OPTIONAL_GENDERS,
+  DEFAULT_MAX_GUESTS_PER_ROOM,
+  getListingTotalRooms,
+  getListingMaxGuestsPerRoom,
+  getListingMaxTotalGuests,
+  validateListingGuestCounts,
   normalizeSmartGuestCounts,
   computeChildInfantCharges,
   normalizeGovernmentIdNumber,

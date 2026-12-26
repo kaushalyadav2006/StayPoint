@@ -20,7 +20,8 @@ module.exports.listingSchema = Joi.object({
       .custom(() => null)
       .optional(),
     totalRooms: Joi.number().integer().min(1).max(500).empty("").default(1),
-    maxGuests: Joi.number().integer().min(1).max(50).empty("").default(4),
+    maxGuestsPerRoom: Joi.number().integer().min(1).max(20).empty("").default(2),
+    maxGuests: Joi.number().integer().min(1).max(10000).empty("").optional(),
     guestPricing: Joi.object({
       idRequiredForCheckIn: Joi.any().optional(),
     }).optional(),
@@ -113,9 +114,9 @@ module.exports.bookingSchema = Joi.object({
         Joi.string().valid(...GUEST_GENDERS, ""),
       )
       .optional(),
-    adults: Joi.number().integer().min(1).max(50).optional(),
-    children: Joi.number().integer().min(0).max(50).optional(),
-    infants: Joi.number().integer().min(0).max(50).optional(),
+    adults: Joi.number().integer().min(1).max(10000).optional(),
+    children: Joi.number().integer().min(0).max(10000).optional(),
+    infants: Joi.number().integer().min(0).max(10000).optional(),
     guestEmail: Joi.string()
       .trim()
       .email({ tlds: { allow: true } })
@@ -155,9 +156,9 @@ module.exports.bookingSchema = Joi.object({
     specialRequests: Joi.string().trim().max(500).allow("", null).optional(),
     earlyCheckInRequested: Joi.any().optional(),
     lateCheckOutRequested: Joi.any().optional(),
-    guests: Joi.number().integer().min(1).max(50).required().messages({
+    guests: Joi.number().integer().min(1).max(10000).required().messages({
       "number.min": "Select at least 1 guest.",
-      "number.max": "Maximum 50 guests allowed.",
+      "number.max": "Guest count exceeds allowed limit.",
     }),
   })
     .or("guestName", "guestNames")

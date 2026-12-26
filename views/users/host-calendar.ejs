@@ -21,7 +21,7 @@
         <p>
           <%= listing.location %>, <%= listing.country %> &middot;
           <%= totalRoomsCount %> <%= totalRoomsCount === 1 ? "room" : "rooms" %> &middot;
-          Up to <%= listing.maxGuests || 4 %> guests
+          Up to <%= listing.totalRooms * (listing.maxGuestsPerRoom || 2) %> guests (<%= listing.maxGuestsPerRoom || 2 %>/room)
         </p>
       </div>
     </div>
@@ -189,8 +189,8 @@
         <h2 id="capDiscountHeading">Guest cap &amp; stay discounts</h2>
         <form method="POST" action="/host/listings/<%= listing._id %>/settings" class="host-cal-form">
           <div class="new-field">
-            <label for="hostMaxGuests">Maximum guests</label>
-            <input id="hostMaxGuests" type="number" name="maxGuests" class="form-control" min="1" max="50" value="<%= listing.maxGuests || 4 %>" required />
+            <label for="hostMaxGuestsPerRoom">Max guests per room</label>
+            <input id="hostMaxGuestsPerRoom" type="number" name="maxGuestsPerRoom" class="form-control" min="1" max="20" value="<%= listing.maxGuestsPerRoom || 2 %>" required />
           </div>
           <div class="host-cal-row-2">
             <div class="new-field">

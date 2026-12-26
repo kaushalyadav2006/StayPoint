@@ -15,6 +15,7 @@ const {
   getListingIdsUnavailableForInterval,
 } = require("./bookings.js");
 const { priceQuote } = require("../utils/bookingPricing.js");
+const { getListingMaxTotalGuests } = require("../utils/guestManagement.js");
 const { sanitizeReviewsForPublic } = require("../utils/privacy.js");
 const mapToken = process.env.MAP_TOKEN;
 const geocodingClient = mbxGeocoding({ accessToken: mapToken });
@@ -534,7 +535,8 @@ function buildSanitizedListingFields(bodyListing, { totalRooms, location, countr
     latitude: _lat,
     coordsPinned: _pinned,
     gstRate: _rawGstRate,
-    maxGuests: rawMaxGuests,
+    maxGuestsPerRoom: rawMaxGuestsPerRoom,
+    maxGuests: _rawMaxGuests,
     discounts: rawDiscounts,
     extensionPricing: rawExtPricing,
     guestPricing: rawGuestPricing,
@@ -542,10 +544,13 @@ function buildSanitizedListingFields(bodyListing, { totalRooms, location, countr
     ...rest
   } = bodyListing || {};
   const normalizedGstRate = null;
-  const maxGuests = Math.max(
-    1,
-    Math.min(50, Math.floor(Number(rawMaxGuests) || 4)),
-  );
+  const maxGuestsPerRoom =
+    rawMaxGuestsPerRoom !== undefined &&
+    rawMaxGuestsPerRoom !== null &&
+    String(rawMaxGuestsPerRoom).trim() !== ""
+      ? Math.max(1, Math.min(20, Math.floor(Number(rawMaxGuestsPerRoom) || 2)))
+      : 2;
+  const maxGuests = totalRooms * maxGuestsPerRoom;
   const discounts = {
     longStay3Percent: sanitizeDiscountPct(rawDiscounts?.longStay3Percent),
     weeklyPercent: sanitizeDiscountPct(rawDiscounts?.weeklyPercent),
@@ -579,6 +584,7 @@ function buildSanitizedListingFields(bodyListing, { totalRooms, location, countr
     ...(country !== undefined ? { country } : {}),
     gstRate: normalizedGstRate,
     totalRooms,
+    maxGuestsPerRoom,
     maxGuests,
     discounts,
     extensionPricing,
@@ -936,13 +942,13 @@ module.exports.index = async (req, res) => {
 
   const rawGuests = Number(req.query.guests);
   const guests =
-    Number.isInteger(rawGuests) && rawGuests > 0 ? Math.min(50, rawGuests) : 0;
+    Number.isInteger(rawGuests) && rawGuests > 0 ? Math.min(10000, rawGuests) : 0;
 
   const searchInterval = resolveSearchIntervalFromQuery(req.query);
   let filteredListings = allListings;
   if (guests > 0) {
     filteredListings = filteredListings.filter(
-      (listing) => Math.max(1, Number(listing.maxGuests) || 4) >= guests,
+      (listing) => getListingMaxTotalGuests(listing) >= guests,
     );
   }
 

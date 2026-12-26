@@ -42,11 +42,16 @@ const listingSchema = new Schema({
     default: 1,
     min: 1,
   },
+  maxGuestsPerRoom: {
+    type: Number,
+    default: 2,
+    min: 1,
+    max: 20,
+  },
   maxGuests: {
     type: Number,
-    default: 4,
+    default: 2,
     min: 1,
-    max: 50,
   },
   guestPricing: {
     extraChildChargePerNight: { type: Number, default: 0, min: 0 },
