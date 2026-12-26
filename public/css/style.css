@@ -14603,7 +14603,7 @@ body:has(.sp-redesign-page) {
   background: var(--sp-white); color: var(--sp-ink); overflow-x: clip;
   font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   .site-navbar { border-bottom: 1px solid var(--sp-line-soft); background: var(--sp-white); box-shadow: none; }
-  .site-navbar .navbar-inner { max-width: 1080px; }
+  /* .site-navbar .navbar-inner { max-width: 1080px; } */
   .brand-lockup { color: var(--sp-pink) !important; font-weight: 800; }
 }
 .container:has(.sp-redesign-page) { max-width: 1200px; padding-inline: 1.25rem; }
@@ -16158,4 +16158,9 @@ html.dark-mode .sp-wizard-gst-rule-pill {
 
 html.dark-mode .sp-wizard-footer {
   border-top-color: #3a3133;
+}
+html.dark-mode .sp-redesign-page select {
+  background-repeat: no-repeat !important;
+  background-position: right 1rem center !important;
+  background-size: 14px 10px !important;
 }
