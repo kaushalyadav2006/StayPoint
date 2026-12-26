@@ -117,6 +117,29 @@ async function run() {
   assert.strictEqual(snapshotQuote.totalAmount, 8400);
 
   // Custom sub-day and cross-day durations via unified priceQuote()
+  const threeHourQuote = priceQuote({
+    listing: { price: 4000 },
+    startAt: "2027-06-10T11:00:00.000Z",
+    endAt: "2027-06-10T14:00:00.000Z",
+  });
+  assert.strictEqual(threeHourQuote.isCustomDuration, true);
+  assert.strictEqual(threeHourQuote.durationLabel, "3 hours");
+  assert.strictEqual(threeHourQuote.billableUnits, 0.25);
+  assert.strictEqual(threeHourQuote.subtotal, 1000);
+  assert.strictEqual(threeHourQuote.gstRate, 0.05);
+  assert.strictEqual(threeHourQuote.totalAmount, 1050);
+
+  const twoRoomQuote = priceQuote({
+    listing: { price: 4000 },
+    roomsBooked: 2,
+    nights: 2,
+  });
+  assert.strictEqual(twoRoomQuote.roomsBooked, 2);
+  assert.strictEqual(twoRoomQuote.subtotal, 16000);
+  assert.strictEqual(twoRoomQuote.gstRate, 0.05);
+  assert.strictEqual(twoRoomQuote.gstAmount, 800);
+  assert.strictEqual(twoRoomQuote.totalAmount, 16800);
+
   const sixHourQuote = priceQuote({
     listing: { price: 4000 },
     startAt: "2027-06-10T10:00:00.000Z",
@@ -1782,6 +1805,20 @@ async function run() {
   assert(!editListingHtml.includes("Tax-exempt / Unregistered host"));
   assert(!newListingHtml.includes('id="gstRate"'));
   assert(!editListingHtml.includes('id="gstRate"'));
+
+  // Booking card on show.ejs uses 3h/6h/12h presets, read-only time summary, rooms selector, requests, and Select dates CTA
+  const showBookingCardHtml = fs.readFileSync(path.join(__dirname, "..", "views/listings/show.ejs"), "utf8");
+  assert(showBookingCardHtml.includes('value="day_use_3"'));
+  assert(showBookingCardHtml.includes('value="day_use_6"'));
+  assert(showBookingCardHtml.includes('value="half_day_12"'));
+  assert(!showBookingCardHtml.includes("one_half_days_36"));
+  assert(showBookingCardHtml.includes('id="stayTimeSummary"'));
+  assert(showBookingCardHtml.includes('id="roomsBooked"'));
+  assert(showBookingCardHtml.includes('id="arrivalTime"'));
+  assert(showBookingCardHtml.includes('id="earlyCheckInRequested"'));
+  assert(showBookingCardHtml.includes('id="lateCheckOutRequested"'));
+  assert(showBookingCardHtml.includes('id="specialRequests"'));
+  assert(showBookingCardHtml.includes("Select dates"));
 
   console.log("ALL SMOKE TESTS PASSED");
 }

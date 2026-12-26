@@ -383,8 +383,9 @@ function getPeakConcurrentBookings(overlappingBookings, rangeStart, rangeEnd) {
     const clampedStart = Math.max(start.getTime(), rangeStartMs);
     const clampedEnd = Math.min(end.getTime(), rangeEndMs);
     if (clampedEnd <= clampedStart) continue;
-    events.push({ time: clampedStart, delta: 1 });
-    events.push({ time: clampedEnd, delta: -1 });
+    const roomsUsed = Math.max(1, Math.floor(Number(booking?.roomsBooked) || 1));
+    events.push({ time: clampedStart, delta: roomsUsed });
+    events.push({ time: clampedEnd, delta: -roomsUsed });
   }
 
   // Process check-outs (-1) before check-ins (+1) on identical timestamps for same-day turnover.
@@ -399,10 +400,23 @@ function getPeakConcurrentBookings(overlappingBookings, rangeStart, rangeEnd) {
   return peak;
 }
 
-function hasAvailableRoomCapacity(overlappingBookings, totalRooms, startDate, endDate) {
+function getRemainingRoomCapacity(overlappingBookings, totalRooms, startDate, endDate) {
+  const capacity = getListingCapacity({ totalRooms });
+  const peak = getPeakConcurrentBookings(overlappingBookings, startDate, endDate);
+  return Math.max(0, capacity - peak);
+}
+
+function hasAvailableRoomCapacity(
+  overlappingBookings,
+  totalRooms,
+  startDate,
+  endDate,
+  roomsRequested = 1,
+) {
+  const needed = Math.max(1, Math.floor(Number(roomsRequested) || 1));
   return (
-    getPeakConcurrentBookings(overlappingBookings, startDate, endDate) <
-    getListingCapacity({ totalRooms })
+    getRemainingRoomCapacity(overlappingBookings, totalRooms, startDate, endDate) >=
+    needed
   );
 }
 
@@ -422,6 +436,7 @@ function buildCapacitySegments(bookings, totalRooms) {
     intervals.push({
       startMs,
       endMs,
+      roomsBooked: Math.max(1, Math.floor(Number(booking.roomsBooked) || 1)),
       confirmed: booking.status === "confirmed",
       held: booking.status === "held",
       blocked: booking.status === "blocked",
@@ -446,10 +461,11 @@ function buildCapacitySegments(bookings, totalRooms) {
     let blockedCount = 0;
     for (const item of intervals) {
       if (item.startMs < segEnd && item.endMs > segStart) {
-        occupiedCount += 1;
-        if (item.confirmed) confirmedCount += 1;
-        if (item.held) heldCount += 1;
-        if (item.blocked) blockedCount += 1;
+        const count = Math.max(1, Math.floor(Number(item.roomsBooked) || 1));
+        occupiedCount += count;
+        if (item.confirmed) confirmedCount += count;
+        if (item.held) heldCount += count;
+        if (item.blocked) blockedCount += count;
       }
     }
     if (occupiedCount === 0) continue;
@@ -604,7 +620,7 @@ async function getListingActiveInventory({
 
   const [bookings, extensionHolds, hostBlocks] = await Promise.all([
     Booking.find(bookingQuery)
-      .select("checkIn checkOut startAt endAt status")
+      .select("checkIn checkOut startAt endAt status roomsBooked")
       .sort({ startAt: 1, checkIn: 1 })
       .lean(),
     BookingExtensionHold.find(holdQuery)
@@ -638,6 +654,7 @@ async function checkBookingAvailability({
   endAt,
   startTime,
   endTime,
+  roomsRequested = 1,
   excludeBookingId,
   excludeExtensionHoldId,
   statusFilter,
@@ -684,11 +701,15 @@ async function checkBookingAvailability({
   }
 
   const [guestConflict, guestHoldConflict, inventory] = await Promise.all([
-    Booking.findOne({ ...baseOverlapQuery, guest: guestId }).select("_id"),
-    BookingExtensionHold.findOne({
-      ...activeHoldFilter,
-      guestId,
-    }).select("_id"),
+    guestId
+      ? Booking.findOne({ ...baseOverlapQuery, guest: guestId }).select("_id")
+      : null,
+    guestId
+      ? BookingExtensionHold.findOne({
+          ...activeHoldFilter,
+          guestId,
+        }).select("_id")
+      : null,
     getListingActiveInventory({
       listingId: listing._id,
       startAt: interval.startAt,
@@ -699,18 +720,28 @@ async function checkBookingAvailability({
       statusFilter: activeFilter,
     }),
   ]);
-  if (guestConflict || guestHoldConflict) {
-    return { available: false, reason: "guest-overlap" };
-  }
-
-  const available = hasAvailableRoomCapacity(
+  const totalRooms = getListingCapacity(listing);
+  const remainingRooms = getRemainingRoomCapacity(
     inventory.intervals,
-    listing.totalRooms,
+    totalRooms,
     interval.startAt,
     interval.endAt,
   );
+  if (guestConflict || guestHoldConflict) {
+    return {
+      available: false,
+      reason: "guest-overlap",
+      totalRooms,
+      remainingRooms,
+    };
+  }
+
+  const neededRooms = Math.max(1, Math.floor(Number(roomsRequested) || 1));
+  const available = remainingRooms >= neededRooms;
   return {
     available,
+    totalRooms,
+    remainingRooms,
     reason: available ? null : "no-capacity",
   };
 }
@@ -1106,6 +1137,7 @@ async function acquireRoomHold({
       checkOut: data.checkOut,
       startAt: data.startAt,
       endAt: data.endAt,
+      roomsRequested: data.roomsBooked,
       excludeBookingId: existingBookingId,
       statusFilter: buildActiveInventoryFilter(now),
       now,
@@ -1118,7 +1150,9 @@ async function acquireRoomHold({
         message:
           availability.reason === "guest-overlap"
             ? "You already have an active booking or hold during these dates."
-            : "Sorry, all rooms for this property are currently held or booked for the selected interval.",
+            : availability.remainingRooms > 0
+              ? `Only ${availability.remainingRooms} ${availability.remainingRooms === 1 ? "room is" : "rooms are"} available for the selected dates.`
+              : "Sorry, all rooms for this property are currently held or booked for the selected interval.",
         redirectUrl: `/listings/${listingId}#booking`,
         listing,
         data,
@@ -1147,6 +1181,10 @@ async function acquireRoomHold({
             startAt: data.startAt,
             endAt: data.endAt,
             guests: data.guests,
+            roomsBooked: data.roomsBooked,
+            arrivalTime: data.arrivalTime,
+            specialRequests: data.specialRequests,
+            timingRequest: data.timingRequest,
             guestCounts: data.guestCounts,
             childChargeAmount: data.childChargeAmount,
             infantChargeAmount: data.infantChargeAmount,
@@ -1192,6 +1230,10 @@ async function acquireRoomHold({
         startAt: data.startAt,
         endAt: data.endAt,
         guests: data.guests,
+        roomsBooked: data.roomsBooked,
+        arrivalTime: data.arrivalTime,
+        specialRequests: data.specialRequests,
+        timingRequest: data.timingRequest,
         guestCounts: data.guestCounts,
         childChargeAmount: data.childChargeAmount,
         infantChargeAmount: data.infantChargeAmount,
@@ -1299,6 +1341,7 @@ async function finalizePaidBooking(booking) {
           checkOut: currentBooking.checkOut,
           startAt: currentBooking.startAt,
           endAt: currentBooking.endAt,
+          roomsRequested: Math.max(1, Number(currentBooking.roomsBooked) || 1),
           excludeBookingId: currentBooking._id,
           statusFilter: buildActiveInventoryFilter(now, { includePending: false }),
           now,
@@ -1516,6 +1559,11 @@ async function validateBookingCreationInput({
     adults,
     children,
     infants,
+    roomsBooked: rawRoomsBooked,
+    arrivalTime: rawArrivalTime,
+    specialRequests: rawSpecialRequests,
+    earlyCheckInRequested: rawEarlyCheckInRequested,
+    lateCheckOutRequested: rawLateCheckOutRequested,
   } = bookingPayload || {};
 
   if (!mongoose.isValidObjectId(listingId)) {
@@ -1682,11 +1730,54 @@ async function validateBookingCreationInput({
     };
   }
 
+  const totalListingRooms = getListingCapacity(listing);
+  const requestedRooms =
+    rawRoomsBooked === undefined || rawRoomsBooked === null || rawRoomsBooked === ""
+      ? 1
+      : Number(rawRoomsBooked);
+  if (
+    !Number.isInteger(requestedRooms) ||
+    requestedRooms < 1 ||
+    requestedRooms > totalListingRooms
+  ) {
+    return {
+      ok: false,
+      statusCode: 400,
+      message: `Select between 1 and ${totalListingRooms} ${totalListingRooms === 1 ? "room" : "rooms"}.`,
+      redirectUrl: `/listings/${listingId}#booking`,
+    };
+  }
+
+  const arrivalTime = String(rawArrivalTime || "").trim();
+  if (arrivalTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(arrivalTime)) {
+    return {
+      ok: false,
+      statusCode: 400,
+      message: "Enter a valid arrival time (HH:MM).",
+      redirectUrl: `/listings/${listingId}#booking`,
+    };
+  }
+
+  const specialRequests = String(rawSpecialRequests || "")
+    .trim()
+    .slice(0, 500);
+  const parseRequestBool = (v) =>
+    v === true || v === "true" || v === "on" || v === "1";
+  const earlyCheckInRequested = parseRequestBool(rawEarlyCheckInRequested);
+  const lateCheckOutRequested = parseRequestBool(rawLateCheckOutRequested);
+  const timingRequest = {
+    earlyCheckInRequested,
+    lateCheckOutRequested,
+    status:
+      earlyCheckInRequested || lateCheckOutRequested ? "pending" : "none",
+  };
+
   const quote = priceQuote({
     listing,
     nightlyRate: nightlyPrice,
     startAt: interval.startAt,
     endAt: interval.endAt,
+    roomsBooked: requestedRooms,
     children: smartCounts.children,
     infants: smartCounts.infants,
   });
@@ -1706,6 +1797,10 @@ async function validateBookingCreationInput({
     startAt: interval.startAt,
     endAt: interval.endAt,
     guests: guestCount,
+    roomsBooked: requestedRooms,
+    arrivalTime,
+    specialRequests,
+    timingRequest,
     guestCounts: {
       adults: smartCounts.adults,
       children: smartCounts.children,
@@ -1733,6 +1828,7 @@ async function validateBookingCreationInput({
       checkOut: endDate,
       startAt: interval.startAt,
       endAt: interval.endAt,
+      roomsRequested: requestedRooms,
     });
 
     if (!availability.available) {
@@ -1742,7 +1838,9 @@ async function validateBookingCreationInput({
         message:
           availability.reason === "guest-overlap"
             ? "You already have an active booking during these dates."
-            : "Sorry, all rooms for this property are fully booked for the selected dates.",
+            : availability.remainingRooms > 0
+              ? `Only ${availability.remainingRooms} ${availability.remainingRooms === 1 ? "room is" : "rooms are"} available for the selected dates.`
+              : "Sorry, all rooms for this property are fully booked for the selected dates.",
         redirectUrl: `/listings/${listingId}#booking`,
         listing,
         data,
@@ -2060,6 +2158,10 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
         startAt: data.startAt,
         endAt: data.endAt,
         guests: data.guests,
+        roomsBooked: data.roomsBooked,
+        arrivalTime: data.arrivalTime,
+        specialRequests: data.specialRequests,
+        timingRequest: data.timingRequest,
         guestCounts: data.guestCounts,
         childChargeAmount: data.childChargeAmount,
         infantChargeAmount: data.infantChargeAmount,
@@ -2196,6 +2298,10 @@ module.exports.createBooking = async (req, res) => {
     startAt: data.startAt,
     endAt: data.endAt,
     guests: data.guests,
+    roomsBooked: data.roomsBooked,
+    arrivalTime: data.arrivalTime,
+    specialRequests: data.specialRequests,
+    timingRequest: data.timingRequest,
     guestCounts: data.guestCounts,
     childChargeAmount: data.childChargeAmount,
     infantChargeAmount: data.infantChargeAmount,
@@ -3348,11 +3454,13 @@ async function evaluateExtensionUnderLock({
     bufferMs,
   );
   const rooms = getListingCapacity(listing);
+  const roomsNeeded = Math.max(1, Math.floor(Number(booking?.roomsBooked) || 1));
   const available = hasAvailableRoomCapacity(
     bufferedIntervals,
     rooms,
     oldEndAt,
     newEndAt,
+    roomsNeeded,
   );
 
   if (!available) {
@@ -5288,6 +5396,205 @@ module.exports.decideLeadGuestChange = async (req, res) => {
     booking,
     { leadGuestChange: booking.leadGuestChange },
     decision === "approved" ? "Lead guest updated safely." : "Lead guest change request declined.",
+  );
+};
+
+module.exports.getListingBookingQuote = async (req, res) => {
+  const { id } = req.params;
+  let listing = null;
+  if (mongoose.isValidObjectId(id)) {
+    listing = await Listing.findById(id).lean();
+  } else if (typeof id === "string" && /^[a-z0-9-]{1,100}$/i.test(id)) {
+    listing = await Listing.findOne({ slug: id }).lean();
+  }
+  if (!listing) {
+    return res.status(404).json({ ok: false, message: "Listing not found." });
+  }
+  if (listing.isArchived) {
+    return res.status(409).json({
+      ok: false,
+      available: false,
+      reason: "archived",
+      message: "This stay is currently paused and not accepting bookings.",
+    });
+  }
+
+  const rawSource = req.method === "POST" ? req.body || {} : req.query || {};
+  const interval = resolveStayInterval({
+    checkIn: rawSource.checkIn,
+    checkOut: rawSource.checkOut,
+    startAt: rawSource.startAt,
+    endAt: rawSource.endAt,
+    startTime: rawSource.startTime,
+    endTime: rawSource.endTime,
+  });
+  const todayUtc = getTodayUtc();
+  if (
+    !interval.checkInDate ||
+    !interval.checkOutDate ||
+    !interval.startAt ||
+    !interval.endAt ||
+    interval.checkInDate < todayUtc ||
+    interval.endAt <= interval.startAt
+  ) {
+    return res.status(400).json({
+      ok: false,
+      available: false,
+      reason: "invalid-dates",
+      message: "Choose valid future dates with check-out after check-in.",
+    });
+  }
+
+  const totalRooms = getListingCapacity(listing);
+  const requestedRooms = Math.max(
+    1,
+    Math.min(totalRooms, Math.floor(Number(rawSource.roomsBooked) || 1)),
+  );
+  const smartCounts = normalizeSmartGuestCounts({
+    guests: rawSource.guests,
+    adults: rawSource.adults,
+    children: rawSource.children,
+    infants: rawSource.infants,
+  });
+  const childrenCount = smartCounts ? smartCounts.children : 0;
+  const infantsCount = smartCounts ? smartCounts.infants : 0;
+
+  const now = new Date();
+  await expireStaleListingHolds(listing._id, now);
+  const availability = await checkBookingAvailability({
+    listing,
+    guestId: req.user?._id || null,
+    checkIn: interval.checkInDate,
+    checkOut: interval.checkOutDate,
+    startAt: interval.startAt,
+    endAt: interval.endAt,
+    roomsRequested: requestedRooms,
+    now,
+  });
+
+  const quote = priceQuote({
+    listing,
+    nightlyRate: Number(listing.price || 0),
+    startAt: interval.startAt,
+    endAt: interval.endAt,
+    roomsBooked: requestedRooms,
+    children: childrenCount,
+    infants: infantsCount,
+  });
+
+  let message = "";
+  if (!availability.available) {
+    message =
+      availability.reason === "guest-overlap"
+        ? "You already have an active booking or hold during these dates."
+        : availability.remainingRooms > 0
+          ? `Only ${availability.remainingRooms} ${availability.remainingRooms === 1 ? "room is" : "rooms are"} available for the selected dates.`
+          : "Sold out for the selected dates and times.";
+  }
+
+  return res.json({
+    ok: true,
+    available: availability.available,
+    reason: availability.reason,
+    message,
+    totalRooms,
+    remainingRooms: availability.remainingRooms,
+    requestedRooms,
+    quote: {
+      startAt: quote.startAt ? quote.startAt.toISOString() : interval.startAt.toISOString(),
+      endAt: quote.endAt ? quote.endAt.toISOString() : interval.endAt.toISOString(),
+      nights: quote.nights,
+      roomsBooked: quote.roomsBooked,
+      isCustomDuration: quote.isCustomDuration,
+      durationLabel: quote.durationLabel,
+      nightlyRate: quote.nightlyRate,
+      baseSubtotal: quote.baseSubtotal,
+      discountPercent: quote.discountPercent,
+      discountLabel: quote.discountLabel,
+      discountAmount: quote.discountAmount,
+      childChargeAmount: quote.childChargeAmount,
+      infantChargeAmount: quote.infantChargeAmount,
+      subtotal: quote.subtotal,
+      gstRate: quote.gstRate,
+      gstPercent: quote.gstPercent,
+      gstLabel: quote.gstLabel,
+      gstSummaryLabel: quote.gstSummaryLabel,
+      gstAmount: quote.gstAmount,
+      totalAmount: quote.totalAmount,
+    },
+  });
+};
+
+module.exports.decideBookingTimingRequest = async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    return respondGuestActionError(req, res, null, 400, "Invalid booking link.");
+  }
+
+  const booking = await Booking.findById(id).populate("listing", "owner");
+  if (!booking || !booking.listing) {
+    return respondGuestActionError(req, res, null, 404, "Booking not found.");
+  }
+
+  const hostId = booking.listing.owner?._id || booking.listing.owner;
+  if (!hostId || !hostId.equals(req.user._id)) {
+    return respondGuestActionError(
+      req,
+      res,
+      id,
+      403,
+      "Only the listing host can approve or decline arrival timing requests.",
+    );
+  }
+
+  const tr = booking.timingRequest || {};
+  if (!tr.earlyCheckInRequested && !tr.lateCheckOutRequested) {
+    return respondGuestActionError(
+      req,
+      res,
+      id,
+      409,
+      "This booking has no early check-in or late check-out request.",
+    );
+  }
+
+  const decision = String(req.body?.decision || "").trim().toLowerCase();
+  if (!["approved", "declined"].includes(decision)) {
+    return respondGuestActionError(req, res, id, 400, "Decision must be approved or declined.");
+  }
+
+  const hostNote = String(req.body?.hostNote || "").trim().slice(0, 300);
+  booking.timingRequest = {
+    earlyCheckInRequested: Boolean(tr.earlyCheckInRequested),
+    lateCheckOutRequested: Boolean(tr.lateCheckOutRequested),
+    status: decision,
+    reviewedAt: new Date(),
+    reviewedBy: req.user._id,
+    hostNote,
+  };
+  appendBookingGuestAudit(booking, {
+    action: decision === "approved" ? "timing_request_approved" : "timing_request_declined",
+    actorId: req.user._id,
+    actorRole: "host",
+    summary: `Host ${decision} early check-in / late check-out request${hostNote ? `: ${hostNote}` : ""}`,
+  });
+  await booking.save();
+
+  const flashMsg =
+    decision === "approved"
+      ? "Early check-in / late check-out request approved."
+      : "Early check-in / late check-out request declined.";
+  const redirectBack = String(req.body?.redirectTo || "").trim();
+  if (redirectBack.startsWith("/") && !redirectBack.startsWith("//")) {
+    req.flash("success", flashMsg);
+    return res.redirect(redirectBack);
+  }
+  return respondGuestActionSuccess(
+    req,
+    res,
+    booking,
+    { timingRequest: booking.timingRequest },
+    flashMsg,
   );
 };
 

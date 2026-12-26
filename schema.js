@@ -150,6 +150,11 @@ module.exports.bookingSchema = Joi.object({
     }),
     startTime: Joi.string().trim().pattern(/^\d{2}:\d{2}$/).optional(),
     endTime: Joi.string().trim().pattern(/^\d{2}:\d{2}$/).optional(),
+    roomsBooked: Joi.number().integer().min(1).max(500).optional(),
+    arrivalTime: Joi.string().trim().max(20).allow("", null).optional(),
+    specialRequests: Joi.string().trim().max(500).allow("", null).optional(),
+    earlyCheckInRequested: Joi.any().optional(),
+    lateCheckOutRequested: Joi.any().optional(),
     guests: Joi.number().integer().min(1).max(50).required().messages({
       "number.min": "Select at least 1 guest.",
       "number.max": "Maximum 50 guests allowed.",

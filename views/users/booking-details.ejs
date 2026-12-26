@@ -166,6 +166,9 @@
           <i class="fa-regular fa-clock" aria-hidden="true"></i> <%= durationLabel %>
         </span>
         <span class="booking-priority-guests">
+          <i class="fa-solid fa-door-open" aria-hidden="true"></i> <%= Math.max(1, Number(booking.roomsBooked) || 1) %> <%= (Math.max(1, Number(booking.roomsBooked) || 1)) === 1 ? "room" : "rooms" %>
+        </span>
+        <span class="booking-priority-guests">
           <i class="fa-solid fa-user-group" aria-hidden="true"></i> <%= booking.guests %> <%= booking.guests === 1 ? "guest" : "guests" %>
         </span>
       </div>
@@ -757,14 +760,15 @@
               <strong>- &#8377; <%= Number(quote.discountAmount).toLocaleString("en-IN") %></strong>
             </div>
           <% } %>
+          <% const bookedRoomsCount = Math.max(1, Number(booking.roomsBooked) || 1); %>
           <% if (listingNightly > 0) { %>
             <div>
-              <span>&#8377; <%= listingNightly.toLocaleString("en-IN") %>/night &middot; <%= durationLabel %></span>
+              <span>&#8377; <%= listingNightly.toLocaleString("en-IN") %>/night &middot; <%= bookedRoomsCount %> <%= bookedRoomsCount === 1 ? "room" : "rooms" %> &middot; <%= durationLabel %></span>
               <strong>&#8377; <%= subtotal.toLocaleString("en-IN") %></strong>
             </div>
           <% } else { %>
             <div>
-              <span>Stay subtotal (<%= durationLabel %>)</span>
+              <span>Stay subtotal (<%= bookedRoomsCount %> <%= bookedRoomsCount === 1 ? "room" : "rooms" %> &middot; <%= durationLabel %>)</span>
               <strong>&#8377; <%= subtotal.toLocaleString("en-IN") %></strong>
             </div>
           <% } %>
@@ -840,6 +844,57 @@
             <div>
               <dt>Contact</dt>
               <dd><%= booking.hostContactHiddenReason %></dd>
+            </div>
+          <% } %>
+          <%
+            const tr = booking.timingRequest || {};
+            const hasTimingReq = Boolean(tr.earlyCheckInRequested || tr.lateCheckOutRequested);
+            const hasAnyGuestRequest = Boolean(booking.arrivalTime || hasTimingReq || booking.specialRequests);
+          %>
+          <% if (booking.arrivalTime) { %>
+            <div>
+              <dt>Estimated arrival</dt>
+              <dd><%= booking.arrivalTime %></dd>
+            </div>
+          <% } %>
+          <% if (hasTimingReq) { %>
+            <div>
+              <dt>Timing request</dt>
+              <dd>
+                <%= [tr.earlyCheckInRequested ? 'Early check-in' : '', tr.lateCheckOutRequested ? 'Late check-out' : ''].filter(Boolean).join(' & ') %>
+                &middot;
+                <span class="host-verify-pill <%= tr.status === 'approved' ? 'is-verified' : tr.status === 'declined' ? 'is-missing' : 'is-pending' %>">
+                  <%= tr.status === 'approved' ? 'Approved by host' : tr.status === 'declined' ? 'Declined' : 'Pending host approval' %>
+                </span>
+                <% if (tr.hostNote) { %>
+                  <small class="d-block text-muted mt-1"><%= tr.hostNote %></small>
+                <% } %>
+              </dd>
+            </div>
+          <% } %>
+          <% if (booking.specialRequests) { %>
+            <div>
+              <dt>Special requests</dt>
+              <dd><%= booking.specialRequests %><% if (!hasTimingReq) { %> <small class="text-muted">(Pending host confirmation)</small><% } %></dd>
+            </div>
+          <% } %>
+          <% if (isListingHost && hasTimingReq && tr.status === 'pending') { %>
+            <div>
+              <dt>Host action</dt>
+              <dd>
+                <div class="d-flex gap-2 flex-wrap">
+                  <form method="POST" action="/host/bookings/<%= booking._id %>/timing-request/decision">
+                    <input type="hidden" name="decision" value="approved">
+                    <input type="hidden" name="redirectTo" value="/bookings/<%= booking._id %>">
+                    <button type="submit" class="confirm-booking-btn">Approve request</button>
+                  </form>
+                  <form method="POST" action="/host/bookings/<%= booking._id %>/timing-request/decision">
+                    <input type="hidden" name="decision" value="declined">
+                    <input type="hidden" name="redirectTo" value="/bookings/<%= booking._id %>">
+                    <button type="submit" class="decline-booking-btn">Decline</button>
+                  </form>
+                </div>
+              </dd>
             </div>
           <% } %>
         </dl>

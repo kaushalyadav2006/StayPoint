@@ -87,6 +87,35 @@ const bookingSchema = new Schema(
       required: true,
       min: 1,
     },
+    roomsBooked: {
+      type: Number,
+      min: 1,
+      default: 1,
+    },
+    arrivalTime: {
+      type: String,
+      trim: true,
+      maxlength: 20,
+      default: "",
+    },
+    specialRequests: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: "",
+    },
+    timingRequest: {
+      earlyCheckInRequested: { type: Boolean, default: false },
+      lateCheckOutRequested: { type: Boolean, default: false },
+      status: {
+        type: String,
+        enum: ["none", "pending", "approved", "declined"],
+        default: "none",
+      },
+      reviewedAt: { type: Date },
+      reviewedBy: { type: Schema.Types.ObjectId, ref: "User" },
+      hostNote: { type: String, trim: true, maxlength: 300, default: "" },
+    },
     guestCounts: {
       adults: { type: Number, min: 1, default: 1 },
       children: { type: Number, min: 0, default: 0 },

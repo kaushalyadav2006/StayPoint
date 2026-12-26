@@ -950,6 +950,122 @@ async function run() {
       await listingsController.updateListing(repinEditReq, repinEditRes);
       const afterRepin = await Listing.findById(createdListing._id).lean();
       assert.deepStrictEqual(afterRepin.geometry.coordinates, [77.75674, 29.008104]);
+
+      // Multi-room booking, server booking-quote, arrival time, and host approval timing requests
+      const checkInFuture = futureUtcDate(35, 14, 0).toISOString().slice(0, 10);
+      const checkOutFuture = futureUtcDate(37, 11, 0).toISOString().slice(0, 10);
+      const multiCreateReq = createMockReq({
+        user: guestOne,
+        params: { id: String(createdListing._id) },
+        body: {
+          booking: {
+            guestName: "Multi Room Guest",
+            guestEmail: guestOne.email,
+            guestPhone: "9876543210",
+            checkIn: checkInFuture,
+            checkOut: checkOutFuture,
+            startTime: "14:00",
+            endTime: "11:00",
+            guests: "4",
+            adults: "4",
+            roomsBooked: "2",
+            arrivalTime: "16:30",
+            earlyCheckInRequested: "true",
+            lateCheckOutRequested: "false",
+            specialRequests: "Prefer rooms near garden",
+          },
+        },
+      });
+      const multiCreateRes = createMockRes();
+      await bookingController.createBooking(multiCreateReq, multiCreateRes);
+      const multiBooking = await Booking.findOne({
+        listing: createdListing._id,
+        guest: guestOne._id,
+        roomsBooked: 2,
+      });
+      assert(multiBooking, "Multi-room booking should be created");
+      assert.strictEqual(multiBooking.roomsBooked, 2);
+      assert.strictEqual(multiBooking.arrivalTime, "16:30");
+      assert.strictEqual(multiBooking.specialRequests, "Prefer rooms near garden");
+      assert.strictEqual(multiBooking.timingRequest.earlyCheckInRequested, true);
+      assert.strictEqual(multiBooking.timingRequest.lateCheckOutRequested, false);
+      assert.strictEqual(multiBooking.timingRequest.status, "pending");
+
+      // Confirm payment so the 2 rooms count toward active listing inventory
+      await Booking.updateOne(
+        { _id: multiBooking._id },
+        { $set: { status: "confirmed", paymentStatus: "paid", confirmedAt: new Date() } },
+      );
+
+      // Server quote reports only 1 of 3 rooms left for those overlapping dates
+      const quoteRes2 = createMockRes();
+      await bookingController.getListingBookingQuote(
+        createMockReq({
+          user: guestTwo,
+          params: { id: String(createdListing._id) },
+          query: {
+            checkIn: checkInFuture,
+            checkOut: checkOutFuture,
+            startTime: "14:00",
+            endTime: "11:00",
+            roomsBooked: "2",
+            adults: "2",
+          },
+        }),
+        quoteRes2,
+      );
+      assert.strictEqual(quoteRes2.statusCode, 200);
+      assert.strictEqual(quoteRes2.body.totalRooms, 3);
+      assert.strictEqual(quoteRes2.body.remainingRooms, 1);
+      assert.strictEqual(quoteRes2.body.available, false);
+
+      const quoteRes1 = createMockRes();
+      await bookingController.getListingBookingQuote(
+        createMockReq({
+          user: guestTwo,
+          params: { id: String(createdListing._id) },
+          query: {
+            checkIn: checkInFuture,
+            checkOut: checkOutFuture,
+            startTime: "14:00",
+            endTime: "11:00",
+            roomsBooked: "1",
+            adults: "2",
+          },
+        }),
+        quoteRes1,
+      );
+      assert.strictEqual(quoteRes1.statusCode, 200);
+      assert.strictEqual(quoteRes1.body.available, true);
+      assert.strictEqual(quoteRes1.body.quote.roomsBooked, 1);
+
+      // Non-host cannot approve timing request; host approval updates status
+      const intruderTimingRes = createMockRes();
+      await bookingController.decideBookingTimingRequest(
+        createMockReq({
+          user: intruder,
+          params: { id: String(multiBooking._id) },
+          body: { decision: "approved" },
+          headers: { accept: "application/json" },
+        }),
+        intruderTimingRes,
+      );
+      assert.strictEqual(intruderTimingRes.statusCode, 403);
+
+      const hostTimingRes = createMockRes();
+      await bookingController.decideBookingTimingRequest(
+        createMockReq({
+          user: hostUser,
+          params: { id: String(multiBooking._id) },
+          body: { decision: "approved", hostNote: "Room ready by 12:30 PM" },
+          headers: { accept: "application/json" },
+        }),
+        hostTimingRes,
+      );
+      assert.strictEqual(hostTimingRes.statusCode, 200);
+      const reviewedMulti = await Booking.findById(multiBooking._id).lean();
+      assert.strictEqual(reviewedMulti.timingRequest.status, "approved");
+      assert.strictEqual(reviewedMulti.timingRequest.hostNote, "Room ready by 12:30 PM");
     }
 
     console.log("ALL 6 TASK 2 FEATURE TEST SUITES PASSED!");

@@ -187,9 +187,9 @@
                 <label for="stayLengthSelect">Stay length</label>
                 <select id="stayLengthSelect" class="sp-control sp-select-control">
                   <option value="standard_night" selected>Standard night &middot; 2 PM to 11 AM</option>
+                  <option value="day_use_3">Day use (3h) &middot; 11 AM to 2 PM</option>
                   <option value="day_use_6">Day use (6h) &middot; 11 AM to 5 PM</option>
                   <option value="half_day_12">Half day (12h) &middot; 9 AM to 9 PM</option>
-                  <option value="one_half_days_36">1.5 days (36h) &middot; 9 AM to 9 PM (+1d)</option>
                   <option value="custom">Custom times</option>
                 </select>
               </div>
@@ -254,8 +254,19 @@
               </details>
             </div>
 
-            <!-- Check-in/out times side by side (always visible above Guests) -->
-            <div id="customTimeFields" class="sp-date-pair">
+            <!-- Listing check-in/check-out times shown as text (editable only in Custom times) -->
+            <div id="stayTimeSummary" class="sp-time-summary-row" aria-live="polite">
+              <div class="sp-time-summary-cell">
+                <small>Check-in time</small>
+                <strong id="checkInTimeText">2:00 PM</strong>
+              </div>
+              <div class="sp-time-summary-cell">
+                <small>Check-out time</small>
+                <strong id="checkOutTimeText">11:00 AM</strong>
+              </div>
+            </div>
+
+            <div id="customTimeFields" class="sp-date-pair" hidden>
               <div class="sp-field">
                 <label for="startTime">Check-in time</label>
                 <input id="startTime" name="booking[startTime]" type="time" class="sp-control" value="<%= initialInterval.startTime || '14:00' %>">
@@ -264,6 +275,19 @@
                 <label for="endTime">Check-out time</label>
                 <input id="endTime" name="booking[endTime]" type="time" class="sp-control" value="<%= initialInterval.endTime || '11:00' %>">
               </div>
+            </div>
+
+            <!-- Rooms selector (dynamically limited by availability for selected dates) -->
+            <div class="sp-rooms-row">
+              <div class="sp-rooms-label-wrap">
+                <label for="roomsBooked">Rooms</label>
+                <small id="roomsAvailabilityHint" class="sp-rooms-avail-hint"><%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %> total</small>
+              </div>
+              <select id="roomsBooked" name="booking[roomsBooked]" class="sp-control sp-select-control sp-rooms-select" aria-label="Number of rooms">
+                <% for (let r = 1; r <= roomsCount; r += 1) { %>
+                  <option value="<%= r %>"><%= r %> <%= r === 1 ? 'room' : 'rooms' %></option>
+                <% } %>
+              </select>
             </div>
 
             <!-- Guests dropdown (keeps Adults / Children / Infants rules) -->
@@ -344,12 +368,43 @@
                   <input id="guestEmail" name="booking[guestEmail]" type="email" class="sp-control" required pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$" value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
                 </div>
               </div>
+
+              <details class="sp-requests-disclosure">
+                <summary class="sp-requests-summary">
+                  <span>Arrival time &amp; special requests <small>(Optional)</small></span>
+                  <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                </summary>
+                <div class="sp-requests-body">
+                  <div class="sp-field">
+                    <label for="arrivalTime">Estimated arrival time</label>
+                    <input id="arrivalTime" name="booking[arrivalTime]" type="time" class="sp-control">
+                  </div>
+                  <div class="sp-timing-checks">
+                    <label class="sp-timing-check">
+                      <input id="earlyCheckInRequested" name="booking[earlyCheckInRequested]" type="checkbox" value="true">
+                      <span>Request early check-in</span>
+                    </label>
+                    <label class="sp-timing-check">
+                      <input id="lateCheckOutRequested" name="booking[lateCheckOutRequested]" type="checkbox" value="true">
+                      <span>Request late check-out</span>
+                    </label>
+                  </div>
+                  <div class="sp-field">
+                    <label for="specialRequests">Special requests</label>
+                    <textarea id="specialRequests" name="booking[specialRequests]" rows="2" maxlength="500" class="sp-control sp-textarea-control" placeholder="Optional note for your host (e.g. ground floor, crib)"></textarea>
+                  </div>
+                  <small class="sp-request-approval-note">
+                    <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                    A request is not confirmed until the host approves it.
+                  </small>
+                </div>
+              </details>
             </div>
 
             <div id="bookingPaymentAlert" class="booking-payment-alert" role="alert" hidden></div>
 
-            <button id="bookingContinueBtn" class="sp-pink-pill-btn" type="submit" disabled>
-              Review booking
+            <button id="bookingContinueBtn" class="sp-pink-pill-btn" type="submit">
+              Select dates
             </button>
           </form>
 
@@ -547,4 +602,4 @@
 <script src="/js/listingGallery.js"></script>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script src="/js/visualCalendar.js"></script>
-<script src="/js/booking.js?v=17"></script>
+<script src="/js/booking.js?v=18"></script>

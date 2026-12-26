@@ -225,6 +225,12 @@
                       <% if (booking.leadGuestChange?.status === 'pending_approval') { %>
                         <span class="host-verify-pill is-pending">Lead Guest Change Pending</span>
                       <% } %>
+                      <% if (booking.timingRequest && (booking.timingRequest.earlyCheckInRequested || booking.timingRequest.lateCheckOutRequested)) { %>
+                        <span class="host-verify-pill <%= booking.timingRequest.status === 'approved' ? 'is-verified' : booking.timingRequest.status === 'declined' ? 'is-missing' : 'is-pending' %>">
+                          <%= [booking.timingRequest.earlyCheckInRequested ? 'Early Check-in' : '', booking.timingRequest.lateCheckOutRequested ? 'Late Check-out' : ''].filter(Boolean).join(' & ') %>:
+                          <%= booking.timingRequest.status === 'approved' ? 'Approved' : booking.timingRequest.status === 'declined' ? 'Declined' : 'Pending' %>
+                        </span>
+                      <% } %>
                     </div>
                   </div>
                 </div>
@@ -251,11 +257,28 @@
               </div>
 
               <div class="booking-history-details">
-                <div><small>Check-in</small><strong><%= booking.checkIn.toLocaleDateString('en-IN', { timeZone: 'UTC' }) %></strong></div>
+                <div><small>Check-in</small><strong><%= booking.checkIn.toLocaleDateString('en-IN', { timeZone: 'UTC' }) %><% if (booking.arrivalTime) { %> · <%= booking.arrivalTime %><% } %></strong></div>
                 <div><small>Check-out</small><strong><%= booking.checkOut.toLocaleDateString('en-IN', { timeZone: 'UTC' }) %></strong></div>
-                <div><small>Guests</small><strong><%= booking.guests %> <%= booking.guests === 1 ? 'guest' : 'guests' %></strong></div>
+                <div><small>Rooms &amp; Guests</small><strong><%= Math.max(1, Number(booking.roomsBooked) || 1) %> <%= (Math.max(1, Number(booking.roomsBooked) || 1)) === 1 ? 'room' : 'rooms' %> · <%= booking.guests %> <%= booking.guests === 1 ? 'guest' : 'guests' %></strong></div>
                 <div><small>Total</small><strong>&#8377; <%= booking.totalAmount.toLocaleString('en-IN') %></strong></div>
               </div>
+              <% if (booking.specialRequests) { %>
+                <p class="small text-muted mb-2"><i class="fa-regular fa-comment-dots" aria-hidden="true"></i> Request: <%= booking.specialRequests %></p>
+              <% } %>
+              <% if (booking.timingRequest && (booking.timingRequest.earlyCheckInRequested || booking.timingRequest.lateCheckOutRequested) && booking.timingRequest.status === 'pending') { %>
+                <div class="host-booking-actions mb-2">
+                  <form method="POST" action="/host/bookings/<%= booking._id %>/timing-request/decision">
+                    <input type="hidden" name="decision" value="approved">
+                    <input type="hidden" name="redirectTo" value="<%= redirectBackTo %>">
+                    <button type="submit" class="confirm-booking-btn">Approve Timing Request</button>
+                  </form>
+                  <form method="POST" action="/host/bookings/<%= booking._id %>/timing-request/decision">
+                    <input type="hidden" name="decision" value="declined">
+                    <input type="hidden" name="redirectTo" value="<%= redirectBackTo %>">
+                    <button type="submit" class="decline-booking-btn">Decline Request</button>
+                  </form>
+                </div>
+              <% } %>
 
               <div class="host-booking-footer">
                 <div class="host-booking-links">

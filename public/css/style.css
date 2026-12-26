@@ -14575,7 +14575,7 @@ body:has(.sp-redesign-page) {
   .site-navbar .navbar-inner { max-width: 1080px; }
   .brand-lockup { color: var(--sp-pink) !important; font-weight: 800; }
 }
-.container:has(.sp-redesign-page) { max-width: 1080px; padding-inline: 1.25rem; }
+.container:has(.sp-redesign-page) { max-width: 1200px; padding-inline: 1.25rem; }
 .sp-redesign-page { padding-block: 1.25rem 4rem; color: var(--sp-ink); }
 
 /* Header */
@@ -14612,7 +14612,7 @@ body:has(.sp-redesign-page) {
 }
 
 /* Two columns */
-.show-layout.sp-two-col-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto 1fr; column-gap: 64px; row-gap: 0; align-items: start; }
+.show-layout.sp-two-col-layout { display: grid; grid-template-columns: minmax(0, 1fr) 430px; grid-template-rows: auto 1fr; column-gap: 64px; row-gap: 0; align-items: start; }
 .sp-left-col { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; gap: 48px; min-width: 0; }
 .sp-booking-col { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 86px; min-width: 0; }
 
@@ -14660,6 +14660,46 @@ body:has(.sp-redesign-page) {
   &:focus { outline: 2px solid var(--sp-pink); outline-offset: 1px; border-color: var(--sp-pink); }
 }
 .sp-date-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.55rem; }
+
+.sp-time-summary-row {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.55rem;
+  padding: 0.55rem 0.75rem; border: 1px solid var(--sp-line-soft); border-radius: 12px; background: #fdf9f8;
+}
+.sp-time-summary-cell {
+  display: grid; gap: 0.1rem;
+  small { font-size: 0.7rem; font-weight: 700; color: var(--sp-soft); }
+  strong { font-size: 0.86rem; font-weight: 700; color: var(--sp-ink); }
+}
+
+.sp-rooms-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  padding: 0.55rem 0.75rem; border: 1px solid var(--sp-line); border-radius: 12px; background: var(--sp-white);
+}
+.sp-rooms-label-wrap {
+  display: grid; gap: 0.05rem;
+  label { margin: 0; font-size: 0.8rem; font-weight: 700; color: var(--sp-ink); }
+}
+.sp-rooms-avail-hint { font-size: 0.72rem; color: var(--sp-soft); }
+.sp-rooms-select { width: auto; min-width: 112px; min-height: 36px; }
+
+.sp-requests-disclosure {
+  border: 1px solid var(--sp-line); border-radius: 12px; padding: 0.55rem 0.75rem; background: var(--sp-white);
+}
+.sp-requests-summary {
+  list-style: none; display: flex; align-items: center; justify-content: space-between;
+  font-size: 0.79rem; font-weight: 700; color: var(--sp-ink); cursor: pointer;
+  small { font-weight: 500; color: var(--sp-soft); }
+  &::-webkit-details-marker { display: none; }
+}
+.sp-requests-body { margin-top: 0.65rem; padding-top: 0.65rem; border-top: 1px solid var(--sp-line-soft); display: grid; gap: 0.55rem; }
+.sp-timing-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; }
+.sp-timing-check {
+  display: flex; align-items: center; gap: 0.4rem; padding: 0.42rem 0.55rem;
+  border: 1px solid var(--sp-line-soft); border-radius: 10px; font-size: 0.75rem; font-weight: 600; color: var(--sp-ink); cursor: pointer;
+  input { accent-color: var(--sp-pink); }
+}
+.sp-textarea-control { min-height: 58px; resize: vertical; }
+.sp-request-approval-note { font-size: 0.72rem; color: var(--sp-soft); display: inline-flex; align-items: center; gap: 0.35rem; }
 
 /* Guests */
 .sp-guests-dropdown { border: 1px solid var(--sp-line); border-radius: 12px; padding: 0.55rem 0.75rem; background: var(--sp-white); }
@@ -14736,12 +14776,12 @@ body:has(.sp-redesign-page) {
 /* Dark mode */
 html.dark-mode {
   body:has(.sp-redesign-page), .sp-redesign-page, .sp-booking-card, .sp-control,
-  .sp-guests-dropdown, .sp-icon-pill, .sp-clean-review-card, .sp-outline-btn { background: #1c1819; color: #f5eff0; border-color: #3f3537; }
+  .sp-guests-dropdown, .sp-rooms-row, .sp-requests-disclosure, .sp-icon-pill, .sp-clean-review-card, .sp-outline-btn { background: #1c1819; color: #f5eff0; border-color: #3f3537; }
   .sp-show-header h1, .sp-host-summary-row h2, .sp-section-title, .sp-included-list li, .sp-stay-description,
-  .sp-price-amount, .sp-guests-trigger label, .sp-info-summary, .sp-rating-link, .sp-info-subblock strong { color: #f5eff0; }
+  .sp-price-amount, .sp-guests-trigger label, .sp-rooms-label-wrap label, .sp-time-summary-cell strong, .sp-requests-summary, .sp-timing-check, .sp-info-summary, .sp-rating-link, .sp-info-subblock strong { color: #f5eff0; }
   .sp-back-link, .sp-show-submeta, .sp-capacity-sub, .sp-location-note, .sp-price-unit,
-  .sp-tax-caption, .sp-field label, .sp-guests-summary-right, .sp-info-body, .sp-muted-copy { color: #b7a8ab; }
-  .sp-estimate-box, .sp-hero-gallery { background: #241f20; border-color: #3f3537; }
+  .sp-tax-caption, .sp-field label, .sp-guests-summary-right, .sp-rooms-avail-hint, .sp-time-summary-cell small, .sp-request-approval-note, .sp-info-body, .sp-muted-copy { color: #b7a8ab; }
+  .sp-estimate-box, .sp-hero-gallery, .sp-time-summary-row { background: #241f20; border-color: #3f3537; }
   .sp-photo-count { background: rgba(28, 24, 25, 0.88); color: #f5eff0; }
 }
 

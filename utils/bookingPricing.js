@@ -311,8 +311,14 @@
       durationHours,
     });
 
+    const roomsBooked = Math.max(
+      1,
+      Math.min(500, Math.floor(Number(input.roomsBooked ?? 1) || 1)),
+    );
     const rawBaseRoomSubtotal =
-      nightlyRate > 0 ? Math.max(1, Math.round(nightlyRate * billableUnits)) : 0;
+      nightlyRate > 0
+        ? Math.max(1, Math.round(nightlyRate * billableUnits * roomsBooked))
+        : 0;
     const childChargeAmount =
       input.childChargeAmount !== undefined && input.childChargeAmount !== null
         ? Math.max(0, Math.round(Number(input.childChargeAmount) || 0))
@@ -379,7 +385,7 @@
       rawBaseSubtotal > 0 ? Math.max(1, rawBaseSubtotal - discountAmount) : 0;
     const effectiveNightlyForGst =
       billableUnits > 0 && discountAmount > 0
-        ? Math.round(computedSubtotal / billableUnits)
+        ? Math.round(computedSubtotal / (billableUnits * roomsBooked))
         : nightlyRate;
 
     const gstRate = resolveIndianHotelGstRate({
@@ -439,6 +445,7 @@
       durationMinutes,
       durationHours,
       nights,
+      roomsBooked,
       billableUnits,
       isCustomDuration,
       durationLabel,

@@ -225,6 +225,11 @@ router.post(
   isHost,
   wrapAsync(bookingController.updateBookingStatus),
 );
+router.post(
+  "/host/bookings/:id/timing-request/decision",
+  isHost,
+  wrapAsync(bookingController.decideBookingTimingRequest),
+);
 
 router.get("/privacy", userController.renderPrivacyPage);
 router.get("/terms", userController.renderTermsPage);
