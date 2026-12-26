@@ -123,11 +123,17 @@
   function resolveCountryCode(rawName) {
     const normalized = (rawName || "").trim().toLowerCase();
     if (!normalized) return "";
+    if (/^[a-z]{2}$/.test(normalized)) {
+      const upper = normalized.toUpperCase();
+      if (COUNTRIES.some((c) => c.code === upper)) return upper;
+    }
     const exact = COUNTRY_BY_NAME.get(normalized);
     if (exact) return exact.code;
     const aliasMatch = COUNTRIES.find((c) => c.aliases.includes(normalized));
     return aliasMatch ? aliasMatch.code : "";
   }
+
+  window.staypointResolveCountryCode = resolveCountryCode;
 
   function announce(message) {
     if (!liveStatus) return;
@@ -505,7 +511,24 @@
         return localMatches;
       }
 
-      const cacheKey = `${trimmed.toLowerCase()}|${countryText.toLowerCase()}|${code}`;
+      const mapEl = document.getElementById("editLocationMap");
+      const rawCenterLng = Number(mapEl?.dataset?.centerLng ?? mapEl?.dataset?.lng);
+      const rawCenterLat = Number(mapEl?.dataset?.centerLat ?? mapEl?.dataset?.lat);
+      const hasProximity =
+        Number.isFinite(rawCenterLng) &&
+        Number.isFinite(rawCenterLat) &&
+        rawCenterLng >= -180 &&
+        rawCenterLng <= 180 &&
+        rawCenterLat >= -90 &&
+        rawCenterLat <= 90;
+      const proxParam = hasProximity
+        ? `${rawCenterLng.toFixed(6)},${rawCenterLat.toFixed(6)}`
+        : "";
+      const proxCache = hasProximity
+        ? `${rawCenterLng.toFixed(2)},${rawCenterLat.toFixed(2)}`
+        : "";
+
+      const cacheKey = `${trimmed.toLowerCase()}|${countryText.toLowerCase()}|${code}|${proxCache}`;
       if (remoteCache.has(cacheKey)) {
         return remoteCache.get(cacheKey);
       }
@@ -513,6 +536,7 @@
       const params = new URLSearchParams({ q: trimmed });
       if (countryText) params.set("country", countryText);
       if (code) params.set("countryCode", code);
+      if (proxParam) params.set("proximity", proxParam);
 
       const res = await fetch(`/listings/suggestions?${params.toString()}`, {
         headers: { Accept: "application/json" },

@@ -62,6 +62,13 @@
       firstInvalid?.focus?.();
     } else {
       stepEl.classList.remove("was-validated");
+      if (
+        stepNumber === 2 &&
+        typeof window.staypointValidateMapPinStep === "function" &&
+        !window.staypointValidateMapPinStep()
+      ) {
+        stepValid = false;
+      }
     }
 
     return stepValid;

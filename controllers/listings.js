@@ -19,35 +19,8 @@ const { sanitizeReviewsForPublic } = require("../utils/privacy.js");
 const mapToken = process.env.MAP_TOKEN;
 const geocodingClient = mbxGeocoding({ accessToken: mapToken });
 
-async function geocodeBestMatch({ location, country }) {
-  const loc = (location || "").trim();
-  const ctry = (country || "").trim();
-
-  // Try both orders because some inputs resolve better as "Country, City"
-  // (example: "Fiji, Nadi") than "City, Country".
-  const queries = [
-    [loc, ctry].filter(Boolean).join(", "),
-    [ctry, loc].filter(Boolean).join(", "),
-    loc,
-  ].filter(Boolean);
-
-  for (const query of queries) {
-    const response = await geocodingClient
-      .forwardGeocode({ query, limit: 5 })
-      .send();
-    const features = response?.body?.features || [];
-    if (!features.length) continue;
-
-    if (!ctry) return features[0];
-
-    const ctryLower = ctry.toLowerCase();
-    const matched =
-      features.find((f) =>
-        (f.place_name || "").toLowerCase().includes(ctryLower),
-      ) || features[0];
-
-    return matched;
-  }
+async function geocodeBestMatch() {
+  // Never silently guess and save geocoded coordinates; hosts must click or drag the map pin.
   return null;
 }
 
@@ -201,6 +174,9 @@ function setCachedSuggestions(cacheKey, data) {
 
 function formatMapboxSuggestion(feature) {
   const context = Array.isArray(feature?.context) ? feature.context : [];
+  const locality =
+    context.find((c) => c.id?.startsWith("locality."))?.text || "";
+  const place = context.find((c) => c.id?.startsWith("place."))?.text || "";
   const region = context.find((c) => c.id?.startsWith("region."))?.text || "";
   const countryCtx = context.find((c) => c.id?.startsWith("country."));
   const country =
@@ -211,10 +187,19 @@ function formatMapboxSuggestion(feature) {
     feature?.properties?.short_code ||
     ""
   ).toUpperCase();
-  const primary = (feature?.text || "").trim();
-  const value = [primary, region && region !== primary ? region : ""]
-    .filter(Boolean)
-    .join(", ");
+  const rawAddress = feature?.address ? String(feature.address).trim() : "";
+  const rawText = (feature?.text || "").trim();
+  const primary =
+    rawAddress && rawText && !rawText.startsWith(rawAddress)
+      ? `${rawAddress} ${rawText}`
+      : rawText;
+  const parts = [primary];
+  for (const part of [place, locality, region]) {
+    if (part && !parts.some((p) => p.toLowerCase() === part.toLowerCase())) {
+      parts.push(part);
+    }
+  }
+  const value = parts.slice(0, 3).join(", ");
   const placeName = (feature?.place_name || "").trim();
   const subtitle = placeName.startsWith(value)
     ? placeName.slice(value.length).replace(/^[,\s]+/, "")
@@ -225,6 +210,9 @@ function formatMapboxSuggestion(feature) {
     subtitle: subtitle || country,
     country,
     countryCode,
+    placeType: Array.isArray(feature?.place_type)
+      ? feature.place_type[0] || ""
+      : "",
     coordinates:
       Array.isArray(feature?.center) && feature.center.length === 2
         ? feature.center
@@ -272,8 +260,29 @@ module.exports.getLocationSuggestions = async (req, res) => {
     .trim()
     .toUpperCase();
   const countryCode = /^[A-Z]{2}$/.test(rawCode) ? rawCode : "";
+  const proxMatch = String(req.query.proximity || "")
+    .trim()
+    .match(/^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/);
+  let proximity = null;
+  if (proxMatch) {
+    const proxLng = Number(proxMatch[1]);
+    const proxLat = Number(proxMatch[2]);
+    if (
+      Number.isFinite(proxLng) &&
+      Number.isFinite(proxLat) &&
+      proxLng >= -180 &&
+      proxLng <= 180 &&
+      proxLat >= -90 &&
+      proxLat <= 90
+    ) {
+      proximity = [proxLng, proxLat];
+    }
+  }
+  const proxKey = proximity
+    ? `${proximity[0].toFixed(2)},${proximity[1].toFixed(2)}`
+    : "";
 
-  const cacheKey = `${q.toLowerCase()}|${country.toLowerCase()}|${countryCode}`;
+  const cacheKey = `${q.toLowerCase()}|${country.toLowerCase()}|${countryCode}|${proxKey}`;
   const cached = getCachedSuggestions(cacheKey);
   if (cached) {
     return res.json({ suggestions: cached });
@@ -294,22 +303,37 @@ module.exports.getLocationSuggestions = async (req, res) => {
       subtitle: item.subtitle || ctry,
       country: ctry,
       countryCode: item.countryCode || "",
+      placeType: item.placeType || "",
+      coordinates:
+        Array.isArray(item?.coordinates) && item.coordinates.length === 2
+          ? item.coordinates
+          : null,
     });
   };
 
   if (q.length >= 2 && mapToken) {
     try {
       const queryText =
-        country && !q.toLowerCase().includes(country.toLowerCase())
+        !countryCode && country && !q.toLowerCase().includes(country.toLowerCase())
           ? `${q}, ${country}`
           : q;
       const geoOptions = {
         query: queryText,
-        types: ["place", "locality", "neighborhood", "district", "region"],
+        types: [
+          "address",
+          "locality",
+          "neighborhood",
+          "place",
+          "district",
+          "region",
+        ],
         limit: 6,
       };
       if (countryCode) {
-        geoOptions.country = [countryCode.toLowerCase()];
+        geoOptions.countries = [countryCode.toLowerCase()];
+      }
+      if (proximity) {
+        geoOptions.proximity = proximity;
       }
       const response = await geocodingClient.forwardGeocode(geoOptions).send();
       const features = response?.body?.features || [];
@@ -607,12 +631,12 @@ module.exports.createNewListing = async (req, res, next) => {
     if (!feature?.geometry?.coordinates) {
       req.flash(
         "error",
-        "Could not find that location on the map. Please enter a more specific location (e.g. City, State, Country).",
+        "Please click the map or drag the pin to set your listing's exact location before saving.",
       );
       return res.redirect("/listings/new");
     }
 
-    newListing.geometry = feature.geometry; // from mapbox
+    newListing.geometry = feature.geometry;
   }
   let savedListing = await newListing.save();
 
@@ -699,22 +723,19 @@ module.exports.updateListing = async (req, res) => {
   const prevCoords = Array.isArray(listing.geometry?.coordinates)
     ? listing.geometry.coordinates
     : [];
-  const didCoordsChange = Boolean(
-    submittedCoords &&
-      (req.body.listing?.coordsPinned === "true" ||
-        prevCoords.length !== 2 ||
-        Math.abs(Number(prevCoords[0]) - submittedCoords[0]) > 1e-6 ||
-        Math.abs(Number(prevCoords[1]) - submittedCoords[1]) > 1e-6),
+  const hasExistingCoords =
+    prevCoords.length === 2 &&
+    Number.isFinite(Number(prevCoords[0])) &&
+    Number.isFinite(Number(prevCoords[1]));
+  const didHostPinCoords = Boolean(
+    submittedCoords && req.body.listing?.coordsPinned === "true",
   );
 
-  // Use pinned/updated coordinates directly when set on map; otherwise geocode updated address text.
-  const didLocationChange =
-    (nextLocation && nextLocation !== prevLocation) ||
-    (nextCountry && nextCountry !== prevCountry);
-
-  if (didCoordsChange) {
+  // Only update saved coordinates when the host explicitly places or drags the pin;
+  // otherwise keep existing coordinates intact and never save a guessed geocode fallback.
+  if (didHostPinCoords) {
     listing.geometry = { type: "Point", coordinates: submittedCoords };
-  } else if (nextLocation && didLocationChange) {
+  } else if (!hasExistingCoords) {
     const feature = await geocodeBestMatch({
       location: nextLocation,
       country: nextCountry,
@@ -722,7 +743,7 @@ module.exports.updateListing = async (req, res) => {
     if (!feature?.geometry?.coordinates) {
       req.flash(
         "error",
-        "Could not find that updated location on the map. Please enter a more specific location.",
+        "Please click the map or drag the pin to set your listing's exact location before saving.",
       );
       return res.redirect(`/listings/${listing.slug}/edit`);
     }

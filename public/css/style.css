@@ -8180,6 +8180,95 @@ html.dark-mode .edit-cancel-link:hover {
 .edit-map-draggable-pin:active {
   cursor: grabbing;
 }
+.edit-map-draggable-pin.is-unpinned {
+  opacity: 0.68;
+  border-style: dashed;
+}
+.edit-location-map.is-pin-error {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+}
+.edit-map-results {
+  margin-bottom: 0.65rem;
+  border: 1px solid #eadfd9;
+  border-radius: 0.85rem;
+  background: #fffdfb;
+  padding: 0.65rem 0.75rem;
+}
+.edit-map-results-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #4f433f;
+}
+.edit-map-results-close {
+  border: 0;
+  background: transparent;
+  color: #6b5d60;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.15rem 0.35rem;
+}
+.edit-map-results-close:hover {
+  color: #e11d48;
+}
+.edit-map-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.edit-map-result-item {
+  width: 100%;
+  text-align: left;
+  border: 1px solid #eee4df;
+  border-radius: 0.65rem;
+  background: #fff;
+  padding: 0.5rem 0.7rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.edit-map-result-item:hover {
+  border-color: #fda4af;
+  background: #fff5f6;
+}
+.edit-map-result-item.is-selected {
+  border-color: #e11d48;
+  background: #fff1f2;
+}
+.edit-map-result-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  color: #2b2224;
+}
+.edit-map-result-type {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: capitalize;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  background: #f5ece9;
+  color: #6b5d60;
+}
+.edit-map-result-sub {
+  font-size: 0.73rem;
+  color: #6b5d60;
+}
+.edit-map-results-empty {
+  font-size: 0.76rem;
+  color: #b91c1c;
+  padding: 0.3rem 0.1rem;
+}
 .new-listing-page .edit-location-map {
   height: 280px;
 }
@@ -8236,6 +8325,39 @@ html.dark-mode .show-owner-contact-pill {
 html.dark-mode .edit-location-map {
   border-color: #433938;
   background: #2b2525;
+}
+html.dark-mode .edit-map-results {
+  border-color: #433938;
+  background: #231e1e;
+}
+html.dark-mode .edit-map-results-header {
+  color: #e8dfdb;
+}
+html.dark-mode .edit-map-results-close,
+html.dark-mode .edit-map-result-sub {
+  color: #b3a7a4;
+}
+html.dark-mode .edit-map-result-item {
+  border-color: #433938;
+  background: #2b2525;
+}
+html.dark-mode .edit-map-result-item:hover {
+  border-color: #fb7185;
+  background: #352729;
+}
+html.dark-mode .edit-map-result-item.is-selected {
+  border-color: #f43f5e;
+  background: #3c2429;
+}
+html.dark-mode .edit-map-result-top {
+  color: #f5eeeb;
+}
+html.dark-mode .edit-map-result-type {
+  background: #3a3130;
+  color: #d6cac6;
+}
+html.dark-mode .edit-map-results-empty {
+  color: #fca5a5;
 }
 html.dark-mode .show-thumbnail {
   border-color: rgba(255, 255, 255, 0.35);

@@ -6,11 +6,14 @@
       ? [listing.image]
       : [];
   const coverUrl = currentImages[0]?.url || "";
-  const savedCoords =
+  const hasSavedCoords =
     Array.isArray(listing.geometry?.coordinates) &&
-    listing.geometry.coordinates.length === 2
-      ? listing.geometry.coordinates
-      : [77.209, 28.6139];
+    listing.geometry.coordinates.length === 2 &&
+    Number.isFinite(Number(listing.geometry.coordinates[0])) &&
+    Number.isFinite(Number(listing.geometry.coordinates[1]));
+  const savedCoords = hasSavedCoords
+    ? listing.geometry.coordinates
+    : [77.209, 28.6139];
   const basePrice = Number(listing.price || 0);
   const fallbackEditRate =
     listing.gstRate === 0 ? 0 : basePrice <= 1000 ? 0 : basePrice <= 7500 ? 0.05 : 0.18;
@@ -281,9 +284,9 @@
           ></div>
 
           <div class="edit-map-toolbar edit-map-header-row mt-2">
-            <span class="sp-muted-sub">Click or drag the pin to fine-tune exact coordinates.</span>
+            <span class="sp-muted-sub">Search only centres the map. Click or drag the pin only if you want to move saved coordinates.</span>
             <span id="mapCoordsDisplay" class="edit-map-coords-pill">
-              Lat <%= Number(savedCoords[1]).toFixed(5) %>, Lng <%= Number(savedCoords[0]).toFixed(5) %>
+              <%= hasSavedCoords ? `Lat ${Number(savedCoords[1]).toFixed(5)}, Lng ${Number(savedCoords[0]).toFixed(5)}` : "Pin not set yet" %>
             </span>
           </div>
 
@@ -298,7 +301,7 @@
             </button>
             <button type="button" id="reverseGeocodePinBtn" class="edit-map-btn">
               <i class="fa-solid fa-map-pin" aria-hidden="true"></i>
-              Use address from pin
+              Fill blank fields from pin
             </button>
             <button type="button" id="resetMapPinBtn" class="edit-map-btn">
               <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
@@ -306,20 +309,31 @@
             </button>
           </div>
 
+          <div id="mapSearchResults" class="edit-map-results" hidden aria-live="polite"></div>
+
           <div
             id="editLocationMap"
             class="edit-location-map"
             data-lng="<%= savedCoords[0] %>"
             data-lat="<%= savedCoords[1] %>"
+            data-has-saved-coords="<%= hasSavedCoords ? 'true' : 'false' %>"
             data-map-token="<%= typeof mapToken !== 'undefined' && mapToken ? mapToken : '' %>"
             role="application"
             aria-label="Map to pin your listing's exact location"
           ></div>
-          <div id="mapPickerStatus" class="edit-map-status" aria-live="polite"></div>
+          <div id="mapPickerStatus" class="edit-map-status" aria-live="polite">
+            <%= hasSavedCoords ? "Saved map pin is kept unless you click the map or drag the pin." : "Click the map or drag the pin to set this listing's coordinates." %>
+          </div>
 
           <input id="listingLng" type="hidden" name="listing[longitude]" value="<%= savedCoords[0] %>" />
           <input id="listingLat" type="hidden" name="listing[latitude]" value="<%= savedCoords[1] %>" />
-          <input id="coordsPinnedInput" type="hidden" name="listing[coordsPinned]" value="false" />
+          <input
+            id="coordsPinnedInput"
+            type="hidden"
+            name="listing[coordsPinned]"
+            value="false"
+            data-pin-required="<%= hasSavedCoords ? 'false' : 'true' %>"
+          />
         </div>
 
         <!-- STEP 3: Photos -->

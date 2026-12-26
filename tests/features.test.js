@@ -870,6 +870,84 @@ async function run() {
       assert.strictEqual(quote3N.infantChargeAmount, 0);
       assert.strictEqual(quote3N.gstAmount, Math.round(7920 * 0.05));
       assert.strictEqual(quote3N.totalAmount, 7920 + Math.round(7920 * 0.05));
+
+      // Location pin rules: unpinned new listing is rejected without silent geocode fallback
+      const unpinnedCreateReq = createMockReq({
+        user: hostUser,
+        body: {
+          listing: {
+            title: `Unpinned Stay ${suffix}`,
+            description: "Should require map pin",
+            totalRooms: "1",
+            maxGuests: "2",
+            country: "India",
+            location: "Ganga Nagar, Meerut",
+            longitude: "78.9629",
+            latitude: "20.5937",
+            coordsPinned: "false",
+            price: "1500",
+          },
+        },
+      });
+      unpinnedCreateReq.files = [
+        { path: "https://example.com/unpinned.jpg", filename: `unpinned_${suffix}` },
+      ];
+      const unpinnedCreateRes = createMockRes();
+      await listingsController.createNewListing(unpinnedCreateReq, unpinnedCreateRes);
+      assert.strictEqual(unpinnedCreateRes.redirected, "/listings/new");
+      const shouldNotExist = await Listing.findOne({ title: `Unpinned Stay ${suffix}` }).lean();
+      assert.strictEqual(shouldNotExist, null);
+
+      // Editing location/country text without moving the pin preserves existing coordinates
+      const textOnlyEditReq = createMockReq({
+        user: hostUser,
+        params: { id: createdListing.slug },
+        body: {
+          listing: {
+            title: `Wizard Villa Updated ${suffix}`,
+            category: "Mountains",
+            description: "Updated description",
+            totalRooms: "3",
+            maxGuests: "6",
+            country: "India",
+            location: "Ganga Nagar, Meerut",
+            longitude: "77.75674",
+            latitude: "29.008104",
+            coordsPinned: "false",
+            price: "3000",
+          },
+        },
+      });
+      const textOnlyEditRes = createMockRes();
+      await listingsController.updateListing(textOnlyEditReq, textOnlyEditRes);
+      const afterTextEdit = await Listing.findById(createdListing._id).lean();
+      assert.strictEqual(afterTextEdit.location, "Ganga Nagar, Meerut");
+      assert.deepStrictEqual(afterTextEdit.geometry.coordinates, [77.1892, 32.2432]);
+
+      // Explicitly pinning new coordinates updates saved geometry
+      const repinEditReq = createMockReq({
+        user: hostUser,
+        params: { id: createdListing.slug },
+        body: {
+          listing: {
+            title: `Wizard Villa Updated ${suffix}`,
+            category: "Mountains",
+            description: "Updated description",
+            totalRooms: "3",
+            maxGuests: "6",
+            country: "India",
+            location: "Ganga Nagar, Meerut",
+            longitude: "77.75674",
+            latitude: "29.008104",
+            coordsPinned: "true",
+            price: "3000",
+          },
+        },
+      });
+      const repinEditRes = createMockRes();
+      await listingsController.updateListing(repinEditReq, repinEditRes);
+      const afterRepin = await Listing.findById(createdListing._id).lean();
+      assert.deepStrictEqual(afterRepin.geometry.coordinates, [77.75674, 29.008104]);
     }
 
     console.log("ALL 6 TASK 2 FEATURE TEST SUITES PASSED!");
