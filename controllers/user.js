@@ -9,6 +9,11 @@ const { EMAIL_REGEX, PHONE_10_DIGIT_REGEX } = require("../schema.js");
 const { isHostUser } = require("../middleware.js");
 const { canSwitchAccountMode } = require("../utils/accountMode.js");
 const { canGuestCancelBooking } = require("./bookings.js");
+const {
+  getAccountDeletionEligibility,
+  pauseHostListings,
+  deleteAccountWithCleanup,
+} = require("../utils/accountDeletion.js");
 const mailerService = require("../utils/mailer.js");
 
 const SIGNUP_PASSWORD_REGEX =
@@ -237,6 +242,7 @@ module.exports.requestRecoveryOtp = async (req, res) => {
   req.session.recoveryFlow = { email: cleanEmail, mode };
   const user = await User.findOne({
     email: new RegExp(`^${escapeRegex(cleanEmail)}$`, "i"),
+    isDeleted: { $ne: true },
   });
   const now = new Date();
   const cooldownMs = 60 * 1000;
@@ -409,7 +415,7 @@ module.exports.renderProfile = async (req, res) => {
   const hostEnabled = isHostUser(req.user);
   const todayUtc = getTodayUtc();
 
-  const [userBookings, authoredReviewsRaw, wishlistCatalog, hostListingsRaw] =
+  const [userBookings, authoredReviewsRaw, wishlistCatalog, hostListingsRaw, deletionEligibility] =
     await Promise.all([
       Booking.find({
         guest: req.user._id,
@@ -422,13 +428,16 @@ module.exports.renderProfile = async (req, res) => {
         .sort({ checkIn: 1, createdAt: -1 })
         .lean(),
       Review.find({ author: req.user._id }).sort({ createdAt: -1 }).lean(),
-      Listing.find({})
+      Listing.find({ isArchived: { $ne: true } })
         .select("_id slug title location country price category image images")
         .sort({ _id: -1 })
         .lean(),
       hostEnabled
-        ? Listing.find({ owner: req.user._id }).sort({ _id: -1 }).lean()
+        ? Listing.find({ owner: req.user._id, isArchived: { $ne: true } })
+            .sort({ _id: -1 })
+            .lean()
         : Promise.resolve([]),
+      getAccountDeletionEligibility(req.user._id),
     ]);
 
   const hostListingIds = hostListingsRaw.map((listing) => listing._id);
@@ -635,6 +644,7 @@ module.exports.renderProfile = async (req, res) => {
     myReviews,
     recentActivities: recentActivities.slice(0, 6),
     wishlistCatalog,
+    deletionEligibility,
   });
 };
 
@@ -910,7 +920,7 @@ module.exports.removeProfilePicture = async (req, res) => {
 };
 
 module.exports.renderMyListings = async (req, res) => {
-  const listings = await Listing.find({ owner: req.user._id })
+  const listings = await Listing.find({ owner: req.user._id, isArchived: { $ne: true } })
     .sort({ _id: -1 })
     .lean();
 
@@ -1136,3 +1146,72 @@ function renderLegalPage(res, key) {
 
 module.exports.renderPrivacyPage = (req, res) => renderLegalPage(res, "privacy");
 module.exports.renderTermsPage = (req, res) => renderLegalPage(res, "terms");
+
+module.exports.pauseAllHostListings = async (req, res) => {
+  if (!isHostUser(req.user)) {
+    req.flash("error", "Only host accounts can pause listings.");
+    return res.redirect("/profile#tab-settings");
+  }
+
+  const result = await pauseHostListings(req.user._id);
+  if (!result.ok) {
+    req.flash("error", result.message || "Unable to pause listings right now.");
+    return res.redirect("/profile#tab-settings");
+  }
+
+  req.flash(
+    "success",
+    `Paused ${result.pausedCount} ${result.pausedCount === 1 ? "listing" : "listings"}. Past booking history remains intact.`,
+  );
+  return res.redirect("/profile#tab-settings");
+};
+
+module.exports.deleteAccount = async (req, res, next) => {
+  const currentPassword = String(req.body?.currentPassword || "");
+  const confirmText = String(req.body?.confirmText || "").trim().toUpperCase();
+
+  if (!currentPassword) {
+    req.flash("error", "Enter your current password to delete your account.");
+    return res.redirect("/profile#tab-settings");
+  }
+
+  if (confirmText !== "DELETE") {
+    req.flash("error", "Type DELETE to confirm permanent account deletion.");
+    return res.redirect("/profile#tab-settings");
+  }
+
+  const authentication = await req.user.authenticate(currentPassword);
+  if (!authentication?.user) {
+    req.flash("error", "Your current password is incorrect.");
+    return res.redirect("/profile#tab-settings");
+  }
+
+  const outcome = await deleteAccountWithCleanup({ userId: req.user._id });
+  if (!outcome.ok) {
+    req.flash("error", outcome.message || "Account cannot be deleted right now.");
+    return res.redirect("/profile#tab-settings");
+  }
+
+  void mailerService
+    .sendAccountDeletedEmail({
+      to: outcome.originalEmail,
+      username: outcome.originalUsername,
+      deletedReviewsCount: outcome.deletedReviewsCount,
+      deletedListingsCount: outcome.deletedListingsCount,
+      archivedListingsCount: outcome.archivedListingsCount,
+    })
+    .catch((err) => {
+      console.error("Failed to send account deletion confirmation email:", err);
+    });
+
+  return req.logout((logoutErr) => {
+    if (logoutErr) return next(logoutErr);
+    if (!req.session) {
+      return res.redirect("/listings?accountDeleted=1");
+    }
+    return req.session.destroy(() => {
+      res.clearCookie("connect.sid");
+      return res.redirect("/listings?accountDeleted=1");
+    });
+  });
+};

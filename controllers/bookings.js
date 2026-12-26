@@ -1535,6 +1535,14 @@ async function validateBookingCreationInput({
       redirectUrl: "/listings",
     };
   }
+  if (listing.isArchived) {
+    return {
+      ok: false,
+      statusCode: 409,
+      message: "This stay is currently paused or archived and not accepting bookings.",
+      redirectUrl: `/listings/${listing.slug || listingId}`,
+    };
+  }
 
   const ownerId = listing.owner?._id || listing.owner;
   if (ownerId && ownerId.equals(userId)) {

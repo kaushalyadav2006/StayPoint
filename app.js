@@ -189,6 +189,10 @@ passport.serializeUser(User.serializeUser());
 passport.deserializeUser(User.deserializeUser());
 
 app.use((req, res, next) => {
+  if (req.user?.isDeleted) {
+    req.logout(() => {});
+    req.user = null;
+  }
   res.locals.success = req.flash("success");
   res.locals.error = req.flash("error");
   res.locals.currUser = req.user;

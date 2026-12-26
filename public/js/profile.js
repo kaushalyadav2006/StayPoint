@@ -528,6 +528,69 @@
     enableLightDismissFallback(dialog);
   }
 
+  function initDeleteAccountDialog() {
+    const dialog = document.getElementById("deleteAccountDialog");
+    const openButtons = document.querySelectorAll("[data-open-delete-account]");
+    const closeBtn = document.getElementById("closeDeleteAccountDialogBtn");
+    const cancelBtn = document.getElementById("cancelDeleteAccountBtn");
+    const form = dialog?.querySelector(".delete-account-form");
+    const passwordInput = document.getElementById("deleteAccountPassword");
+    const confirmInput = document.getElementById("deleteAccountConfirmText");
+    if (!dialog || !openButtons.length || !form || !passwordInput || !confirmInput) return;
+
+    let fallbackInvoker = null;
+
+    const closeDialog = () => {
+      form.classList.remove("was-validated");
+      passwordInput.value = "";
+      confirmInput.value = "";
+      setFieldValidity(passwordInput, "");
+      setFieldValidity(confirmInput, "");
+      if (dialog.open) dialog.close();
+    };
+
+    openButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.disabled) return;
+        fallbackInvoker = btn;
+        dialog.showModal();
+        passwordInput.focus?.();
+      });
+    });
+
+    closeBtn?.addEventListener("click", closeDialog);
+    cancelBtn?.addEventListener("click", closeDialog);
+    enableLightDismissFallback(dialog);
+
+    dialog.addEventListener("close", () => {
+      fallbackInvoker?.focus?.();
+    });
+
+    const validateForm = () => {
+      const pwOk = Boolean(passwordInput.value);
+      setFieldValidity(passwordInput, pwOk ? "" : "Please enter your current password.");
+      const textOk = confirmInput.value.trim().toUpperCase() === "DELETE";
+      setFieldValidity(confirmInput, textOk ? "" : "Type DELETE to confirm.");
+      return pwOk && textOk;
+    };
+
+    passwordInput.addEventListener("input", () => {
+      if (form.classList.contains("was-validated")) validateForm();
+    });
+    confirmInput.addEventListener("input", () => {
+      if (form.classList.contains("was-validated")) validateForm();
+    });
+
+    form.addEventListener("submit", (event) => {
+      if (!validateForm()) {
+        event.preventDefault();
+        event.stopPropagation();
+        form.classList.add("was-validated");
+        (!passwordInput.value ? passwordInput : confirmInput).focus?.();
+      }
+    });
+  }
+
   function initSettingsForms() {
     const settingsEmailInput = document.getElementById("settingsEmailInput");
     const emailForm = settingsEmailInput?.closest("form");
@@ -657,6 +720,7 @@
     initTripsFilter();
     initEditProfileDialog();
     initBecomeHostDialog();
+    initDeleteAccountDialog();
     initSettingsForms();
     initSubmitLoadingStates();
   }

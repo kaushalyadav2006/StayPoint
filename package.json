@@ -21,7 +21,8 @@
     "test:concurrency": "node tests/concurrency.baseline.js",
     "test:extension": "node tests/extension.test.js",
     "test:features": "node tests/features.test.js",
-    "test:guests": "node tests/guestManagement.test.js"
+    "test:guests": "node tests/guestManagement.test.js",
+    "test:account": "node tests/accountDeletion.test.js"
   },
   
   "keywords": [],

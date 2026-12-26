@@ -15,7 +15,7 @@
 <% const ratedReviews = reviews.filter((review) => Number.isFinite(Number(review.rating)) && Number(review.rating) >= 1 && Number(review.rating) <= 5); %>
 <% const averageRating = ratedReviews.length ? (ratedReviews.reduce((sum, review) => sum + Number(review.rating), 0) / ratedReviews.length).toFixed(1) : null; %>
 <% const today = new Date().toISOString().split('T')[0]; %>
-<% const isBookable = Number.isFinite(basePrice) && basePrice > 0; %>
+<% const isBookable = Number.isFinite(basePrice) && basePrice > 0 && !listing.isArchived; %>
 <% const ownerId = listing.owner?._id || listing.owner; %>
 <% const isOwner = Boolean(currUser && ownerId && String(ownerId) === String(currUser._id)); %>
 <% const roomsCount = Math.max(1, Number(typeof totalRooms !== 'undefined' ? totalRooms : listing.totalRooms) || 1); %>
@@ -116,6 +116,11 @@
             <form method="POST" action="/listings/<%= listing.slug %>?_method=DELETE" onsubmit="return confirm('Are you sure you want to delete this listing?');">
               <button class="sp-outline-btn is-danger w-100" type="submit"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Delete</button>
             </form>
+          </div>
+        <% } else if (listing.isArchived) { %>
+          <div class="show-booking-notice sp-clean-notice" role="status">
+            <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
+            <div><strong>Listing paused</strong><small>This stay has been paused or archived and is not accepting new bookings.</small></div>
           </div>
         <% } else if (!isBookable) { %>
           <div class="show-booking-notice sp-clean-notice" role="status">

@@ -1427,6 +1427,60 @@ async function run() {
   assert(signupHtml.includes("<strong>GUEST</strong>"));
   assert(signupHtml.includes("<strong>HOST</strong>"));
 
+  const profileTemplate = ejs.compile(
+    fs.readFileSync(path.join(__dirname, "..", "views/users/profile.ejs"), "utf8"),
+  );
+  const blockedProfileHtml = profileTemplate({
+    layout: () => "",
+    currUser: {
+      _id: new mongoose.Types.ObjectId(),
+      username: "hosttester",
+      email: "host@example.com",
+      role: "host",
+      notificationPreferences: {},
+      privacySettings: {},
+    },
+    canHost: true,
+    activeAccountMode: "host",
+    listingCount: 1,
+    profileStats: {
+      upcomingTripsCount: 1,
+      pastTripsCount: 0,
+      totalTrips: 1,
+      totalListings: 1,
+      totalHostBookings: 1,
+      pendingHostRequestsCount: 0,
+      confirmedHostBookingsCount: 1,
+      totalReviews: 1,
+    },
+    upcomingTrips: [],
+    allTrips: [],
+    yourListings: [],
+    hostBookingsList: [],
+    myReviews: [],
+    recentActivities: [],
+    wishlistCatalog: [],
+    deletionEligibility: {
+      eligible: false,
+      canPauseListings: false,
+      blockers: ["Your properties have 1 upcoming or active guest booking."],
+      counts: {
+        guestUpcomingBookings: 0,
+        guestActiveHolds: 0,
+        hostUpcomingBookings: 1,
+        hostActiveHolds: 0,
+        ownedListingsCount: 1,
+        activeListingsCount: 1,
+        authoredReviewsCount: 1,
+      },
+    },
+  });
+  assert(blockedProfileHtml.includes('id="deleteAccountDialog"'));
+  assert(blockedProfileHtml.includes("/profile/delete-account"));
+  assert(blockedProfileHtml.includes("/profile/listings/pause"));
+  assert(blockedProfileHtml.includes("permanently deletes every review you authored"));
+  assert(blockedProfileHtml.includes("Action required before deleting"));
+
   console.log("ALL SMOKE TESTS PASSED");
 }
 

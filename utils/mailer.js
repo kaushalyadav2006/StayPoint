@@ -1116,6 +1116,68 @@ async function sendRecoveryOtpEmail({
   }
 }
 
+function buildAccountDeletedEmailContent({
+  username,
+  deletedReviewsCount = 0,
+  deletedListingsCount = 0,
+  archivedListingsCount = 0,
+} = {}) {
+  const displayUser = username || "StayPoint member";
+  const subject = "Your StayPoint account has been deleted";
+  const details = [
+    "Your personal details (username, email, phone number, bio, and profile photo) have been removed or anonymized.",
+    `Authored reviews permanently deleted: ${Number(deletedReviewsCount) || 0}.`,
+  ];
+  if (deletedListingsCount > 0 || archivedListingsCount > 0) {
+    details.push(
+      `Host properties cleaned up: ${Number(deletedListingsCount) || 0} deleted, ${Number(archivedListingsCount) || 0} archived (stay history preserved safely for past guests).`,
+    );
+  }
+  const text = [
+    `Hi ${displayUser},`,
+    "",
+    "This email confirms that your StayPoint account has been permanently deleted.",
+    ...details,
+    "",
+    "If you ever decide to return, you can create a fresh account using your email address anytime.",
+  ].join("\n");
+  const html = `
+    <div style="font-family: Arial, sans-serif; color: #222222; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #eeeeee; border-radius: 14px; background: #ffffff;">
+      <div style="margin-bottom: 18px; color: #FF385C; font-size: 20px; font-weight: 800;">StayPoint</div>
+      <h2 style="margin: 0 0 8px; font-size: 20px;">Account deletion confirmed</h2>
+      <p style="margin: 0 0 14px; color: #555555; font-size: 14px;">Hi ${escapeHtml(displayUser)}, your StayPoint account has been permanently deleted.</p>
+      <ul style="margin: 0 0 16px; padding-left: 18px; color: #444444; font-size: 13px; line-height: 1.6;">
+        ${details.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}
+      </ul>
+      <p style="margin: 0; color: #717171; font-size: 13px;">Thank you for using StayPoint. Past booking invoices remain anonymized for legal &amp; tax compliance.</p>
+    </div>
+  `;
+  return { subject, text, html };
+}
+
+async function sendAccountDeletedEmail({
+  to,
+  username,
+  deletedReviewsCount = 0,
+  deletedListingsCount = 0,
+  archivedListingsCount = 0,
+} = {}) {
+  const recipient = String(to || "").trim();
+  if (!recipient) return { sent: false, reason: "missing-recipient" };
+  const { subject, text, html } = buildAccountDeletedEmailContent({
+    username,
+    deletedReviewsCount,
+    deletedListingsCount,
+    archivedListingsCount,
+  });
+  try {
+    return await deliverMail({ to: recipient, subject, text, html });
+  } catch (err) {
+    console.error("Failed to send account deletion confirmation email:", err);
+    return { sent: false, error: err.message };
+  }
+}
+
 module.exports = {
   deliverMail,
   buildBookingConfirmationEmailContent,
@@ -1129,4 +1191,6 @@ module.exports = {
   sendWelcomeEmail,
   buildRecoveryOtpEmailContent,
   sendRecoveryOtpEmail,
+  buildAccountDeletedEmailContent,
+  sendAccountDeletedEmail,
 };

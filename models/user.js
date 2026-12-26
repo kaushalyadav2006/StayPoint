@@ -102,6 +102,15 @@ const userSchema = new Schema({
         url: String,
         filename: String,
     },
+    isDeleted: {
+        type: Boolean,
+        default: false,
+        index: true,
+    },
+    deletedAt: {
+        type: Date,
+        default: undefined,
+    },
 });
 
 userSchema.pre("validate", function normalizeLegacyRole() {
@@ -143,7 +152,9 @@ userSchema.plugin(passportLocalMongoose, {
                 normalizedOr.push(param);
             }
         }
-        return model.findOne(normalizedOr.length ? { $or: normalizedOr } : queryParameters);
+        const activeFilter = { isDeleted: { $ne: true } };
+        const baseQuery = normalizedOr.length ? { $or: normalizedOr } : queryParameters;
+        return model.findOne({ $and: [activeFilter, baseQuery] });
     },
     errorMessages: {
         IncorrectPasswordError: "Incorrect username, email, phone number, or password.",

@@ -41,9 +41,9 @@ module.exports.paymentLimiter = rateLimit({
 });
 
 module.exports.isloggedIn = (req, res, next) => {
-  if (!req.isAuthenticated()) {
+  if (!req.isAuthenticated() || req.user?.isDeleted) {
     //redirectUrl save
-    req.session.redirectUrl = req.originalUrl;
+    if (req.session) req.session.redirectUrl = req.originalUrl;
     req.flash("error", "you must be logged in to create listings!");
     return res.redirect("/login");
   }
@@ -53,8 +53,8 @@ module.exports.isloggedIn = (req, res, next) => {
 module.exports.isHostUser = isHostUser;
 
 module.exports.isHost = (req, res, next) => {
-  if (!req.isAuthenticated()) {
-    req.session.redirectUrl = req.originalUrl;
+  if (!req.isAuthenticated() || req.user?.isDeleted) {
+    if (req.session) req.session.redirectUrl = req.originalUrl;
     req.flash("error", "Please log in to manage properties.");
     return res.redirect("/login");
   }
@@ -66,14 +66,14 @@ module.exports.isHost = (req, res, next) => {
 };
 
 module.exports.isGuest = (req, res, next) => {
-  if (!req.isAuthenticated()) {
+  if (!req.isAuthenticated() || req.user?.isDeleted) {
     if (req.originalUrl.includes("/payment/")) {
       return res.status(401).json({
         ok: false,
         message: "Please log in to complete your booking payment.",
       });
     }
-    req.session.redirectUrl = req.originalUrl;
+    if (req.session) req.session.redirectUrl = req.originalUrl;
     req.flash("error", "Please log in to book a stay.");
     return res.redirect("/login");
   }

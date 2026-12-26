@@ -1072,6 +1072,97 @@
           </section>
         <% } %>
       </div>
+
+      <!-- Card 3: Hosting Pause & Account Deletion (Danger Zone) -->
+      <%
+        const delEligibility = typeof deletionEligibility !== "undefined" && deletionEligibility
+          ? deletionEligibility
+          : { eligible: true, canPauseListings: false, blockers: [], counts: { authoredReviewsCount: myReviews.length, activeListingsCount: listingCount } };
+        const delCounts = delEligibility.counts || {};
+      %>
+      <div class="sp-block sp-settings-card sp-danger-card">
+        <section class="sp-settings-subsection" aria-labelledby="settingsDangerZoneHeading">
+          <div class="sp-block-head">
+            <div>
+              <h2 id="settingsDangerZoneHeading">Danger zone</h2>
+              <p class="sp-muted-sub">
+                <% if (canHost) { %>
+                  Pause hosting temporarily or permanently close your Host &amp; Guest account.
+                <% } else { %>
+                  Permanently close your StayPoint guest account and delete your reviews.
+                <% } %>
+              </p>
+            </div>
+          </div>
+
+          <% if (!delEligibility.eligible && delEligibility.blockers.length > 0) { %>
+            <div class="sp-deletion-blockers" role="status">
+              <strong><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Action required before deleting</strong>
+              <ul>
+                <% delEligibility.blockers.forEach((reason) => { %>
+                  <li><%= reason %></li>
+                <% }) %>
+              </ul>
+              <div class="sp-blocker-links">
+                <% if (delCounts.guestUpcomingBookings > 0 || delCounts.guestActiveHolds > 0) { %>
+                  <a href="/bookings" class="sp-btn-outline">Review my trips</a>
+                <% } %>
+                <% if (canHost && (delCounts.hostUpcomingBookings > 0 || delCounts.hostActiveHolds > 0)) { %>
+                  <a href="/host/bookings" class="sp-btn-outline">Review host bookings</a>
+                <% } %>
+              </div>
+            </div>
+          <% } else { %>
+            <div class="sp-deletion-ready-note">
+              <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+              <span>
+                Your account has no active stays or holds blocking deletion.
+                <% if ((delCounts.authoredReviewsCount || 0) > 0) { %>
+                  Deleting your account will also permanently remove <strong><%= delCounts.authoredReviewsCount %></strong> <%= delCounts.authoredReviewsCount === 1 ? 'review' : 'reviews' %> you wrote.
+                <% } %>
+              </span>
+            </div>
+          <% } %>
+
+          <% if (canHost && listingCount > 0) { %>
+            <div class="sp-danger-row">
+              <div>
+                <strong>Pause all listings (<%= listingCount %> active)</strong>
+                <p class="sp-muted-sub">Hide your stays from search without deleting your account or past receipts.</p>
+              </div>
+              <form action="/profile/listings/pause" method="POST" class="sp-submit-loading-form" onsubmit="return confirm('Pause all active listings? They will be hidden from search until re-created.');">
+                <button
+                  type="submit"
+                  class="sp-btn-outline"
+                  <%= delEligibility.canPauseListings ? "" : "disabled" %>
+                >
+                  Pause all listings
+                </button>
+              </form>
+            </div>
+            <hr class="sp-divider">
+          <% } %>
+
+          <div class="sp-danger-row">
+            <div>
+              <strong>Delete StayPoint account</strong>
+              <p class="sp-muted-sub">
+                Anonymizes your profile, permanently deletes every review you authored (as guest or host),
+                <%= canHost ? "deletes unused listings and archives past stay listings," : "" %>
+                and keeps GST invoices safely anonymized.
+              </p>
+            </div>
+            <button
+              type="button"
+              class="sp-btn-danger"
+              data-open-delete-account
+              <%= delEligibility.eligible ? "" : "disabled" %>
+            >
+              Delete account
+            </button>
+          </div>
+        </section>
+      </div>
     </div>
   </section>
 
@@ -1196,6 +1287,83 @@
       </form>
     </dialog>
   <% } %>
+
+  <!-- Native Modal: Delete Account Confirmation -->
+  <dialog
+    id="deleteAccountDialog"
+    class="sp-dialog sp-dialog-compact"
+    closedby="any"
+    aria-labelledby="deleteAccountDialogTitle"
+  >
+    <div class="sp-dialog-header">
+      <div>
+        <h1 id="deleteAccountDialogTitle">Delete StayPoint account</h1>
+        <p class="sp-dialog-description">This permanently closes your account and cannot be undone.</p>
+      </div>
+      <button
+        type="button"
+        id="closeDeleteAccountDialogBtn"
+        class="sp-dialog-close"
+        aria-label="Close delete account dialog"
+      >
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="sp-dialog-body">
+      <ul class="sp-delete-impact-list">
+        <li>Your personal details (username, email, phone, bio, photo) are wiped &amp; freed.</li>
+        <li>All past reviews you wrote (as guest or host) are permanently deleted.</li>
+        <% if (canHost) { %>
+          <li>Unused properties are deleted; listings with past stay history are archived without access codes.</li>
+        <% } %>
+        <li>Completed booking GST invoices remain anonymized for legal compliance.</li>
+      </ul>
+    </div>
+    <form action="/profile/delete-account" method="POST" class="sp-submit-loading-form delete-account-form" novalidate>
+      <div class="sp-dialog-field">
+        <label for="deleteAccountPassword" class="form-label">Current password <span aria-hidden="true">*</span></label>
+        <div class="sp-password-wrap">
+          <input
+            type="password"
+            id="deleteAccountPassword"
+            name="currentPassword"
+            class="form-control"
+            autocomplete="current-password"
+            required
+          >
+          <button
+            type="button"
+            class="sp-password-toggle"
+            data-toggle-password="deleteAccountPassword"
+            aria-pressed="false"
+            aria-label="Show current password"
+          >
+            <i class="fa-regular fa-eye" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="invalid-feedback">Please enter your current password.</div>
+      </div>
+
+      <div class="sp-dialog-field">
+        <label for="deleteAccountConfirmText" class="form-label">Type <strong>DELETE</strong> to confirm <span aria-hidden="true">*</span></label>
+        <input
+          type="text"
+          id="deleteAccountConfirmText"
+          name="confirmText"
+          class="form-control"
+          placeholder="DELETE"
+          autocomplete="off"
+          required
+        >
+        <div class="invalid-feedback">Please type DELETE to confirm.</div>
+      </div>
+
+      <div class="sp-dialog-actions">
+        <button type="button" id="cancelDeleteAccountBtn" class="sp-btn-outline">Cancel</button>
+        <button type="submit" id="confirmDeleteAccountSubmit" class="sp-btn-danger">Permanently delete</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog
     id="profileCropDialog"

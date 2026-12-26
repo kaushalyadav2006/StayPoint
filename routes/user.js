@@ -88,6 +88,24 @@ router.post(
   isloggedIn,
   wrapAsync(userController.updateSettingsPreferences),
 );
+router.post(
+  "/profile/listings/pause",
+  isHost,
+  wrapAsync(userController.pauseAllHostListings),
+);
+router
+  .route("/profile/account")
+  .delete(
+    isloggedIn,
+    authLimiter,
+    wrapAsync(userController.deleteAccount),
+  );
+router.post(
+  "/profile/delete-account",
+  isloggedIn,
+  authLimiter,
+  wrapAsync(userController.deleteAccount),
+);
 router.get(
   "/profile/listings",
   isHost,

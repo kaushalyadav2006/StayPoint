@@ -319,7 +319,7 @@ module.exports.getLocationSuggestions = async (req, res) => {
   }
 
   if (results.length < 7) {
-    const dbFilter = {};
+    const dbFilter = { isArchived: { $ne: true } };
     if (q) {
       dbFilter.location = new RegExp(escapeRegex(q), "i");
     }
@@ -378,7 +378,7 @@ module.exports.renderNewForm = (req, res) => {
 };
 
 module.exports.renderWishlist = async (req, res) => {
-  const allListings = await Listing.find({})
+  const allListings = await Listing.find({ isArchived: { $ne: true } })
     .populate("owner")
     .populate("reviews", "rating");
   await ensureListingSlugs(allListings);
@@ -900,7 +900,7 @@ module.exports.index = async (req, res) => {
   const category = (req.query.category || "").trim();
   const country = (req.query.country || "").trim();
   const { sort } = req.query;
-  const filter = {};
+  const filter = { isArchived: { $ne: true } };
   if (q) {
     const regex = new RegExp(escapeRegex(q), "i");
     filter.$or = [{ title: regex }, { location: regex }, { country: regex }];
@@ -924,7 +924,7 @@ module.exports.index = async (req, res) => {
 
   const [allListings, rawCountries] = await Promise.all([
     query,
-    Listing.distinct("country"),
+    Listing.distinct("country", { isArchived: { $ne: true } }),
   ]);
   await ensureListingSlugs(allListings);
 
@@ -1005,6 +1005,10 @@ module.exports.index = async (req, res) => {
     );
     return res.redirect("/listings");
   }
+  if (req.query.accountDeleted === "1" && (!res.locals.success || res.locals.success.length === 0)) {
+    res.locals.success = ["Your StayPoint account and all reviews you authored have been permanently deleted."];
+  }
+
   res.render("listings/index.ejs", {
     allListings: filteredListings,
     q,
