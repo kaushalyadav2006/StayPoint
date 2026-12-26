@@ -47,6 +47,9 @@ const maxGuestsLimit = Math.max(
 const conflictAlert = document.getElementById("bookingConflictAlert");
 const liveAvailabilityPill = document.getElementById("liveAvailabilityPill");
 const stayLengthSelect = document.getElementById("stayLengthSelect");
+const customTimeFields = document.getElementById("customTimeFields");
+const checkInDisplay = document.getElementById("checkInDisplay");
+const checkOutDisplay = document.getElementById("checkOutDisplay");
 const guestSummaryText = document.getElementById("guestSummaryText");
 const primaryGuestSection = document.getElementById("primaryGuestSection");
 const summaryEmptyPrompt = document.getElementById("summaryEmptyPrompt");
@@ -734,8 +737,41 @@ function computeCheckoutQuote() {
   };
 }
 
+function syncDateHalfDisplay(inputEl, displayEl) {
+  if (!inputEl || !displayEl) return;
+  const iso = inputEl.value;
+  const ms = parseIsoUtcMs(iso);
+  if (!Number.isNaN(ms)) {
+    displayEl.textContent = new Date(ms).toLocaleDateString("en-GB", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+    displayEl.classList.remove("is-placeholder");
+  } else {
+    displayEl.textContent = "Add date";
+    displayEl.classList.add("is-placeholder");
+  }
+}
+
+function openDatePickerFor(inputEl) {
+  if (!inputEl) return;
+  inputEl.focus();
+  if (typeof inputEl.showPicker === "function") {
+    try {
+      inputEl.showPicker();
+    } catch {
+      // Focus already makes dd/mm/yyyy and calendar icon directly visible
+    }
+  }
+}
+
 function updateBookingEstimate() {
   if (!checkInInput || !checkOutInput) return;
+  syncDateHalfDisplay(checkInInput, checkInDisplay);
+  syncDateHalfDisplay(checkOutInput, checkOutDisplay);
   const areDatesValid = validateBookingDates();
   window.StayPointCalendar?.refresh?.();
 
@@ -1054,6 +1090,22 @@ if (checkInInput && checkOutInput) {
   endTimeInput?.addEventListener("change", updateBookingEstimate);
   endTimeInput?.addEventListener("input", updateBookingEstimate);
 
+  document.querySelectorAll("[data-date-trigger]").forEach((half) => {
+    half.addEventListener("click", (event) => {
+      const targetId = half.dataset.dateTrigger;
+      const inputEl = targetId ? document.getElementById(targetId) : null;
+      if (!inputEl) return;
+      const wasFocused = document.activeElement === inputEl;
+      if (event.target !== inputEl) {
+        openDatePickerFor(inputEl);
+      } else if (!wasFocused && typeof inputEl.showPicker === "function") {
+        try {
+          inputEl.showPicker();
+        } catch {}
+      }
+    });
+  });
+
   const presetButtons = document.querySelectorAll("[data-stay-preset]");
   const addUtcDaysIso = (isoStr, days) => {
     const ms = parseIsoUtcMs(isoStr);
@@ -1066,17 +1118,29 @@ if (checkInInput && checkOutInput) {
     standard_night: { days: 1, startTime: "14:00", endTime: "11:00" },
     one_half_days_36: { days: 1, startTime: "09:00", endTime: "21:00" },
   };
+  const syncCustomTimeVisibility = (value) => {
+    if (customTimeFields) {
+      customTimeFields.hidden = false;
+    }
+    if (value === "custom" && startTimeInput && document.activeElement === stayLengthSelect) {
+      startTimeInput.focus();
+    }
+  };
   const applyStayPreset = (presetKey) => {
+    syncCustomTimeVisibility(presetKey);
+    if (presetKey === "custom") {
+      if (stayLengthSelect) stayLengthSelect.value = "custom";
+      updateBookingEstimate();
+      return;
+    }
     const cfg = PRESET_DEFS[presetKey];
     if (!cfg) return;
     const todayStr = new Date().toISOString().slice(0, 10);
-    const baseStart =
-      checkInInput.value && checkInInput.value >= todayStr
-        ? checkInInput.value
-        : todayStr;
-    checkInInput.value = baseStart;
-    checkOutInput.min = baseStart;
-    checkOutInput.value = addUtcDaysIso(baseStart, cfg.days);
+    const hasValidExistingStart = checkInInput.value && checkInInput.value >= todayStr;
+    if (hasValidExistingStart) {
+      checkOutInput.min = checkInInput.value;
+      checkOutInput.value = addUtcDaysIso(checkInInput.value, cfg.days);
+    }
     if (startTimeInput) startTimeInput.value = cfg.startTime;
     if (endTimeInput) endTimeInput.value = cfg.endTime;
     if (stayLengthSelect) stayLengthSelect.value = presetKey;
@@ -1088,9 +1152,20 @@ if (checkInInput && checkOutInput) {
     updateBookingEstimate();
   };
 
-  stayLengthSelect?.addEventListener("change", () => {
-    applyStayPreset(stayLengthSelect.value);
-  });
+  if (stayLengthSelect) {
+    const startVal = startTimeInput?.value || "14:00";
+    const endVal = endTimeInput?.value || "11:00";
+    if (checkInInput.value && (startVal !== "14:00" || endVal !== "11:00")) {
+      const matched = Object.entries(PRESET_DEFS).find(
+        ([, cfg]) => cfg.startTime === startVal && cfg.endTime === endVal,
+      );
+      stayLengthSelect.value = matched ? matched[0] : "custom";
+    }
+    syncCustomTimeVisibility(stayLengthSelect.value);
+    stayLengthSelect.addEventListener("change", () => {
+      applyStayPreset(stayLengthSelect.value);
+    });
+  }
 
   presetButtons.forEach((btn) => {
     btn.addEventListener("click", () => {

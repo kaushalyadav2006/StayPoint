@@ -182,30 +182,80 @@
             novalidate
           >
             <!-- Stay length dropdown -->
-            <div class="sp-field">
-              <label for="stayLengthSelect">Stay length</label>
-              <select id="stayLengthSelect" class="sp-control">
-                <option value="standard_night" selected>Standard night (21h · 14:00–11:00)</option>
-                <option value="day_use_6">Day use (6h · 11:00–17:00)</option>
-                <option value="half_day_12">Half day (12h · 09:00–21:00)</option>
-                <option value="one_half_days_36">1.5 days (36h · 09:00 next day 21:00)</option>
-              </select>
-            </div>
-
-            <!-- Check-in and check-out dates side by side -->
-            <div class="sp-date-pair">
+            <div class="sp-stay-length-block">
               <div class="sp-field">
-                <label for="checkIn">Check-in <span class="required-star" aria-hidden="true">*</span></label>
-                <input id="checkIn" name="booking[checkIn]" type="date" class="sp-control" required min="<%= today %>" value="<%= initialInterval.checkIn %>">
-              </div>
-              <div class="sp-field">
-                <label for="checkOut">Check-out <span class="required-star" aria-hidden="true">*</span></label>
-                <input id="checkOut" name="booking[checkOut]" type="date" class="sp-control" required min="<%= initialInterval.checkIn || today %>" value="<%= initialInterval.checkOut %>">
+                <label for="stayLengthSelect">Stay length</label>
+                <select id="stayLengthSelect" class="sp-control sp-select-control">
+                  <option value="standard_night" selected>Standard night &middot; 2 PM to 11 AM</option>
+                  <option value="day_use_6">Day use (6h) &middot; 11 AM to 5 PM</option>
+                  <option value="half_day_12">Half day (12h) &middot; 9 AM to 9 PM</option>
+                  <option value="one_half_days_36">1.5 days (36h) &middot; 9 AM to 9 PM (+1d)</option>
+                  <option value="custom">Custom times</option>
+                </select>
               </div>
             </div>
 
-            <!-- Check-in/out times side by side -->
-            <div class="sp-date-pair">
+            <!-- Check-in and check-out split bordered box -->
+            <div class="sp-dates-split-wrap">
+              <div class="sp-dates-split-box">
+                <div class="sp-date-half" data-date-trigger="checkIn">
+                  <label for="checkIn">Check-in</label>
+                  <span id="checkInDisplay" class="sp-date-display is-placeholder">Add date</span>
+                  <input id="checkIn" name="booking[checkIn]" type="date" class="sp-date-native-input" required min="<%= today %>" value="<%= initialInterval.checkIn %>" aria-label="Check-in date">
+                </div>
+                <div class="sp-date-half" data-date-trigger="checkOut">
+                  <label for="checkOut">Check-out</label>
+                  <span id="checkOutDisplay" class="sp-date-display is-placeholder">Add date</span>
+                  <input id="checkOut" name="booking[checkOut]" type="date" class="sp-date-native-input" required min="<%= initialInterval.checkIn || today %>" value="<%= initialInterval.checkOut %>" aria-label="Check-out date">
+                </div>
+              </div>
+
+              <!-- Availability calendar & scheduled slots disclosure -->
+              <details class="sp-availability-disclosure">
+                <summary class="sp-availability-link">
+                  View availability (<%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %>)
+                </summary>
+                <div class="sp-guests-menu sp-calendar-menu">
+                  <div class="show-cal-legend">
+                    <span class="cal-leg-item"><i class="cal-dot is-available" aria-hidden="true"></i> Available</span>
+                    <span class="cal-leg-item"><i class="cal-dot is-booked" aria-hidden="true"></i> Booked</span>
+                    <span class="cal-leg-item"><i class="cal-dot is-blocked" aria-hidden="true"></i> Blocked</span>
+                    <span class="cal-leg-item"><i class="cal-dot is-held" aria-hidden="true"></i> Held</span>
+                  </div>
+                  <div
+                    id="showVisualCalendar"
+                    class="show-visual-calendar"
+                    data-availability-ranges='<%- JSON.stringify(activeAvailabilityRanges).replace(/'/g, "&#39;") %>'
+                    data-total-rooms="<%= roomsCount %>"
+                    data-checkin-input="checkIn"
+                    data-checkout-input="checkOut"
+                  ></div>
+                  <% if (activeAvailabilityRanges.length) { %>
+                    <div class="sp-scheduled-slots-block">
+                      <strong>Scheduled slots (<%= activeAvailabilityRanges.length %>)</strong>
+                      <div class="booked-dates-list mt-1">
+                        <% activeAvailabilityRanges.forEach((range) => { %>
+                          <% if (range.isSoldOut) { %>
+                            <span class="booked-date-pill is-sold-out">
+                              <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
+                              <small><%= range.status === 'blocked' ? 'Blocked' : roomsCount > 1 ? 'Sold out' : (range.status === 'confirmed' ? 'Confirmed' : range.status === 'held' ? 'Held' : 'Pending') %></small>
+                            </span>
+                          <% } else if (roomsCount > 1) { %>
+                            <span class="booked-date-pill is-partial">
+                              <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
+                              <small><%= range.remainingRooms %> of <%= range.totalRooms %> left</small>
+                            </span>
+                          <% } %>
+                        <% }) %>
+                      </div>
+                    </div>
+                  <% } %>
+                </div>
+              </details>
+            </div>
+
+            <!-- Check-in/out times side by side (always visible above Guests) -->
+            <div id="customTimeFields" class="sp-date-pair">
               <div class="sp-field">
                 <label for="startTime">Check-in time</label>
                 <input id="startTime" name="booking[startTime]" type="time" class="sp-control" value="<%= initialInterval.startTime || '14:00' %>">
@@ -215,49 +265,6 @@
                 <input id="endTime" name="booking[endTime]" type="time" class="sp-control" value="<%= initialInterval.endTime || '11:00' %>">
               </div>
             </div>
-
-            <!-- Availability calendar & scheduled slots disclosure -->
-            <details class="sp-availability-disclosure">
-              <summary class="sp-availability-link">
-                View availability (<%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %>)
-              </summary>
-              <div class="sp-guests-menu sp-calendar-menu">
-                <div class="show-cal-legend">
-                  <span class="cal-leg-item"><i class="cal-dot is-available" aria-hidden="true"></i> Available</span>
-                  <span class="cal-leg-item"><i class="cal-dot is-booked" aria-hidden="true"></i> Booked</span>
-                  <span class="cal-leg-item"><i class="cal-dot is-blocked" aria-hidden="true"></i> Blocked</span>
-                  <span class="cal-leg-item"><i class="cal-dot is-held" aria-hidden="true"></i> Held</span>
-                </div>
-                <div
-                  id="showVisualCalendar"
-                  class="show-visual-calendar"
-                  data-availability-ranges='<%- JSON.stringify(activeAvailabilityRanges).replace(/'/g, "&#39;") %>'
-                  data-total-rooms="<%= roomsCount %>"
-                  data-checkin-input="checkIn"
-                  data-checkout-input="checkOut"
-                ></div>
-                <% if (activeAvailabilityRanges.length) { %>
-                  <div class="sp-scheduled-slots-block">
-                    <strong>Scheduled slots (<%= activeAvailabilityRanges.length %>)</strong>
-                    <div class="booked-dates-list mt-1">
-                      <% activeAvailabilityRanges.forEach((range) => { %>
-                        <% if (range.isSoldOut) { %>
-                          <span class="booked-date-pill is-sold-out">
-                            <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
-                            <small><%= range.status === 'blocked' ? 'Blocked' : roomsCount > 1 ? 'Sold out' : (range.status === 'confirmed' ? 'Confirmed' : range.status === 'held' ? 'Held' : 'Pending') %></small>
-                          </span>
-                        <% } else if (roomsCount > 1) { %>
-                          <span class="booked-date-pill is-partial">
-                            <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
-                            <small><%= range.remainingRooms %> of <%= range.totalRooms %> left</small>
-                          </span>
-                        <% } %>
-                      <% }) %>
-                    </div>
-                  </div>
-                <% } %>
-              </div>
-            </details>
 
             <!-- Guests dropdown (keeps Adults / Children / Infants rules) -->
             <details class="sp-guests-dropdown">
@@ -343,7 +350,7 @@
             <div id="bookingPaymentAlert" class="booking-payment-alert" role="alert" hidden></div>
 
             <button id="bookingContinueBtn" class="sp-pink-pill-btn" type="submit" disabled>
-              Continue to payment
+              Review booking
             </button>
           </form>
 
@@ -534,4 +541,4 @@
 <script src="/js/listingGallery.js"></script>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script src="/js/visualCalendar.js"></script>
-<script src="/js/booking.js?v=11"></script>
+<script src="/js/booking.js?v=17"></script>

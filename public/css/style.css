@@ -14567,7 +14567,7 @@ body:has(.sp-redesign-page) {
 .sp-pink-pill-btn {
   display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 46px; padding: 0.7rem 1.25rem;
   border: 0; border-radius: 999px; background: var(--sp-pink); color: var(--sp-white); font-size: 0.94rem; font-weight: 700;
-  text-decoration: none; cursor: pointer; transition: background-color 0.15s ease, transform 0.12s ease;
+  text-decoration: none; cursor: pointer; user-select: none; transition: background-color 0.15s ease, transform 0.12s ease;
   &:hover:not(:disabled) { background: #be123c; color: var(--sp-white); }
   &:disabled { opacity: 0.55; cursor: not-allowed; }
 }
@@ -14810,6 +14810,173 @@ html.dark-mode {
   border: 1px solid #eadbd8;
   border-radius: 12px;
   background: #ffffff;
+}
+
+.sp-booking-card [hidden] {
+  display: none !important;
+}
+
+.sp-stay-length-block,
+.sp-dates-split-wrap {
+  display: grid;
+  gap: 8px;
+}
+
+.sp-custom-time-fields {
+  margin-top: 4px;
+}
+
+.sp-booking-form .sp-control {
+  width: 100%;
+  min-height: 46px;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid #eadbd8;
+  border-radius: 12px;
+  background-color: #ffffff;
+  color: #2b2224;
+  font-size: 0.86rem;
+  font-weight: 700;
+  font-family: inherit;
+}
+
+.sp-booking-form .sp-control:focus {
+  outline: 2px solid #e11d48;
+  outline-offset: 1px;
+  border-color: #e11d48;
+  box-shadow: none;
+}
+
+.sp-booking-form .sp-select-control {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.35rem;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%232b2224' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.9rem center;
+  background-size: 11px 7px;
+}
+
+.sp-dates-split-box {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid #2b2224;
+  border-radius: 12px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.sp-date-half {
+  position: relative;
+  min-height: 54px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.sp-date-half + .sp-date-half {
+  border-left: 1px solid #eadbd8;
+}
+
+.sp-date-half:focus-within {
+  box-shadow: inset 0 0 0 2px #e11d48;
+}
+
+.sp-date-half:focus-within .sp-date-display {
+  display: none;
+}
+
+.sp-date-half:focus-within .sp-date-native-input {
+  position: static;
+  opacity: 1;
+  height: auto;
+}
+
+.sp-date-half label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #2b2224;
+  margin: 0;
+  pointer-events: none;
+}
+
+.sp-date-display {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #2b2224;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sp-date-display.is-placeholder {
+  color: #6b5d60;
+}
+
+.sp-booking-form .sp-date-native-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 0.83rem;
+  font-weight: 500;
+  color: #2b2224;
+}
+
+.sp-booking-form .sp-date-native-input:focus {
+  border: 0;
+  box-shadow: none;
+}
+
+html.dark-mode .sp-booking-form .sp-control {
+  background-color: #1c1819;
+  border-color: #3f3537;
+  color: #f5eff0;
+  color-scheme: dark;
+}
+
+html.dark-mode .sp-booking-form .sp-control option {
+  background: #1c1819;
+  color: #f5eff0;
+}
+
+html.dark-mode .sp-booking-form .sp-select-control {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%23f5eff0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+html.dark-mode .sp-dates-split-box {
+  background: #1c1819;
+  border-color: #524547;
+}
+
+html.dark-mode .sp-date-half + .sp-date-half {
+  border-left-color: #393133;
+}
+
+html.dark-mode .sp-date-half label,
+html.dark-mode .sp-date-display {
+  color: #f5eff0;
+}
+
+html.dark-mode .sp-date-display.is-placeholder {
+  color: #a99f9c;
+}
+
+html.dark-mode .sp-booking-form .sp-date-native-input {
+  background: transparent;
+  color: #f5eff0;
+  color-scheme: dark;
 }
 
 .sp-calendar-dropdown .sp-guests-trigger > span {
