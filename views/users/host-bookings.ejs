@@ -241,6 +241,12 @@
                       <span><%= booking.guestPhone %></span>
                     </a>
                   <% } %>
+                  <% if (!booking.guestEmail && !booking.guestPhone && booking.hostContactHiddenReason) { %>
+                    <span class="host-contact-chip" title="<%= booking.hostContactHiddenReason %>">
+                      <i class="fa-solid fa-lock" aria-hidden="true"></i>
+                      <span><%= booking.hostContactHiddenReason %></span>
+                    </span>
+                  <% } %>
                 </div>
               </div>
 
@@ -300,7 +306,14 @@
                 <span class="booking-created">#<%= bookingRef %></span>
               </div>
               <h2><a href="/bookings/<%= booking._id %>">Reservation #<%= bookingRef %></a></h2>
-              <p>Listing removed &middot; Guest: <strong><%= booking.guestName %></strong> (<%= booking.guestPhone %>)</p>
+              <p>
+                Listing removed &middot; Guest: <strong><%= booking.guestName %></strong>
+                <% if (booking.guestPhone) { %>
+                  (<%= booking.guestPhone %>)
+                <% } else if (booking.hostContactHiddenReason) { %>
+                  &middot; <%= booking.hostContactHiddenReason %>
+                <% } %>
+              </p>
               <div class="host-booking-footer">
                 <div class="host-booking-links">
                   <a href="/bookings/<%= booking._id %>" class="booking-card-details-link">View details <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>

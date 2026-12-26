@@ -8,6 +8,9 @@ const Review = require("../models/review.js");
 const {isloggedIn, validateReview, isReviewAuthor,} = require("../middleware.js");
 const reviewController = require("../controllers/reviews.js");
 
+//LIST REVIEWS API (public sanitized JSON)
+router.get("/", wrapAsync(reviewController.listReviews));
+
 //POST  REVIEW ROUTE
 router.post(
   "/",

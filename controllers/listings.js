@@ -15,6 +15,7 @@ const {
   getListingIdsUnavailableForInterval,
 } = require("./bookings.js");
 const { priceQuote } = require("../utils/bookingPricing.js");
+const { sanitizeReviewsForPublic } = require("../utils/privacy.js");
 const mapToken = process.env.MAP_TOKEN;
 const geocodingClient = mbxGeocoding({ accessToken: mapToken });
 
@@ -401,9 +402,16 @@ module.exports.showListing = async (req, res) => {
     return res.redirect(301, `/listings/${listing.slug}${querySuffix}`);
   }
   await listing.populate([
-    { path: "reviews", populate: { path: "author" } },
-    { path: "owner" },
+    {
+      path: "reviews",
+      populate: {
+        path: "author",
+        select: "username profilePicture privacySettings isDeleted",
+      },
+    },
+    { path: "owner", select: "username fullName profilePicture" },
   ]);
+  const publicReviews = sanitizeReviewsForPublic(listing.reviews || [], req.user?._id);
   const now = new Date();
   const [availability, userBookedRanges, userListingBooking, eligibleReviewBooking] =
     await Promise.all([
@@ -445,7 +453,7 @@ module.exports.showListing = async (req, res) => {
 
   res.render("listings/show.ejs", {
     listing,
-    reviews: listing.reviews,
+    reviews: publicReviews,
     bookedRanges: availability.soldOutRanges,
     availabilityRanges: availability.availabilityRanges,
     blockedRanges: availability.blockedRanges || [],

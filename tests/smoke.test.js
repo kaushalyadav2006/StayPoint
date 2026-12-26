@@ -1478,8 +1478,13 @@ async function run() {
   assert(blockedProfileHtml.includes('id="deleteAccountDialog"'));
   assert(blockedProfileHtml.includes("/profile/delete-account"));
   assert(blockedProfileHtml.includes("/profile/listings/pause"));
-  assert(blockedProfileHtml.includes("permanently deletes all reviews you wrote"));
+  assert(blockedProfileHtml.includes("remove all reviews you wrote"));
   assert(blockedProfileHtml.includes("Active stays or holds prevent deletion"));
+  assert(blockedProfileHtml.includes('href="/bookings"'));
+  assert(blockedProfileHtml.includes("My Trips"));
+  assert(!blockedProfileHtml.includes("sp-deletion-ready-note"));
+  assert(blockedProfileHtml.includes("sp-btn-danger-outline"));
+  assert(blockedProfileHtml.includes("Delete permanently"));
   assert(blockedProfileHtml.includes("StayPoint account"));
   assert(!blockedProfileHtml.includes("Save Preferences"));
   assert(blockedProfileHtml.includes("Always on"));
@@ -1622,6 +1627,20 @@ async function run() {
   assert(pendingEmailProfileHtml.includes('id="emailOtpExpiryCountdown"'));
   assert(pendingEmailProfileHtml.includes('id="emailOtpResendBtn"'));
   assert(pendingEmailProfileHtml.includes("Change email"));
+  assert(guestProfileHtml.includes("sp-host-benefits"));
+  assert(guestProfileHtml.includes("What will be deleted"));
+  assert(guestProfileHtml.includes("What will be kept"));
+  assert(!guestProfileHtml.includes("sp-deletion-ready-note"));
+  assert(guestProfileHtml.includes("Show my name on reviews"));
+  assert(guestProfileHtml.includes("Share contact with host"));
+  assert(guestProfileHtml.includes("StayPoint guest"));
+  assert(guestProfileHtml.includes("Add phone number"));
+
+  const listingsClientJs = fs.readFileSync(
+    path.join(__dirname, "..", "public/js/listings.js"),
+    "utf8",
+  );
+  assert(listingsClientJs.includes('accountDeleted') && listingsClientJs.includes('staypoint-favorites'));
 
   console.log("ALL SMOKE TESTS PASSED");
 }

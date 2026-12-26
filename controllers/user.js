@@ -15,6 +15,7 @@ const {
   deleteAccountWithCleanup,
 } = require("../utils/accountDeletion.js");
 const mailerService = require("../utils/mailer.js");
+const { sanitizeBookingContactForViewer } = require("../utils/privacy.js");
 
 const SIGNUP_PASSWORD_REGEX =
   /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9\s])\S{8,}$/;
@@ -449,10 +450,10 @@ module.exports.renderProfile = async (req, res) => {
           listing: { $in: hostListingIds },
           status: { $nin: ["awaiting_payment", "held"] },
         })
-          .populate("guest", "username email")
+          .populate("guest", "username email phone privacySettings isDeleted")
           .populate({
             path: "listing",
-            select: "_id slug title location country image images",
+            select: "_id slug title location country image images owner",
           })
           .sort({ createdAt: -1 })
           .lean()
@@ -496,12 +497,15 @@ module.exports.renderProfile = async (req, res) => {
     };
   });
 
+  const sanitizedHostBookingsRaw = hostBookingsRaw.map((b) =>
+    sanitizeBookingContactForViewer(b, req.user._id, req.user._id),
+  );
   const hostBookingsList = [
-    ...hostBookingsRaw.filter((b) => {
+    ...sanitizedHostBookingsRaw.filter((b) => {
       const st = b.status || "pending";
       return st === "pending" || st === "requested";
     }),
-    ...hostBookingsRaw.filter((b) => {
+    ...sanitizedHostBookingsRaw.filter((b) => {
       const st = b.status || "pending";
       return st !== "pending" && st !== "requested";
     }),
@@ -1246,13 +1250,17 @@ module.exports.renderMyListings = async (req, res) => {
         listing: { $in: listingIds },
         status: { $nin: ["awaiting_payment", "held"] },
       })
-        .populate("guest", "username email")
+        .populate("guest", "username email phone privacySettings isDeleted")
         .sort({ createdAt: -1 })
         .lean()
     : [];
 
+  const sanitizedMyListingBookings = bookings.map((b) =>
+    sanitizeBookingContactForViewer(b, req.user._id, req.user._id),
+  );
+
   const bookingsByListing = new Map();
-  for (const booking of bookings) {
+  for (const booking of sanitizedMyListingBookings) {
     const key = String(booking.listing);
     if (!bookingsByListing.has(key)) bookingsByListing.set(key, []);
     bookingsByListing.get(key).push(booking);
@@ -1484,6 +1492,7 @@ module.exports.pauseAllHostListings = async (req, res) => {
 
 module.exports.deleteAccount = async (req, res, next) => {
   const currentPassword = String(req.body?.currentPassword || "");
+  const hasConfirmText = req.body?.confirmText !== undefined;
   const confirmText = String(req.body?.confirmText || "").trim().toUpperCase();
 
   if (!currentPassword) {
@@ -1491,7 +1500,7 @@ module.exports.deleteAccount = async (req, res, next) => {
     return res.redirect("/profile#tab-settings");
   }
 
-  if (confirmText !== "DELETE") {
+  if (hasConfirmText && confirmText !== "DELETE") {
     req.flash("error", "Type DELETE to confirm permanent account deletion.");
     return res.redirect("/profile#tab-settings");
   }
@@ -1502,7 +1511,10 @@ module.exports.deleteAccount = async (req, res, next) => {
     return res.redirect("/profile#tab-settings");
   }
 
-  const outcome = await deleteAccountWithCleanup({ userId: req.user._id });
+  const outcome = await deleteAccountWithCleanup({
+    userId: req.user._id,
+    sessionIds: req.sessionID ? [req.sessionID] : [],
+  });
   if (!outcome.ok) {
     req.flash("error", outcome.message || "Account cannot be deleted right now.");
     return res.redirect("/profile#tab-settings");

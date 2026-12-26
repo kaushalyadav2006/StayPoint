@@ -278,16 +278,184 @@ async function pauseHostListings(userId, { now = new Date() } = {}) {
   });
 }
 
+const USER_PII_UNSET = {
+  phone: 1,
+  hash: 1,
+  salt: 1,
+  profilePicture: 1,
+  resetPasswordTokenHash: 1,
+  resetPasswordExpiresAt: 1,
+  recoveryOtpHash: 1,
+  recoveryOtpExpiresAt: 1,
+  recoveryOtpSentAt: 1,
+  pendingEmail: 1,
+  emailChangeOtpHash: 1,
+  emailChangeOtpExpiresAt: 1,
+  emailChangeOtpSentAt: 1,
+  emailChangeResendWindowStart: 1,
+};
+
+function escapeRegexLiteral(value) {
+  return String(value || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function collectBookingDocFilenames(booking) {
+  const filenames = [];
+  const docs = booking?.checkInVerification?.guestDocs;
+  if (Array.isArray(docs)) {
+    for (const doc of docs) {
+      const fn = String(doc?.filename || doc?.file?.filename || "").trim();
+      if (fn) filenames.push(fn);
+    }
+  }
+  return filenames;
+}
+
+function buildAnonymizedGuestEmail(userId) {
+  return `deleted+${String(userId).slice(-8)}@deleted.staypoint.invalid`;
+}
+
+function buildAnonymizedBookingPayload(booking, userId) {
+  const safeGuestCount = Math.max(
+    1,
+    Array.isArray(booking?.guestNames) && booking.guestNames.length
+      ? booking.guestNames.length
+      : Number(booking?.guests) || 1,
+  );
+  const anonymizedNames = Array.from({ length: safeGuestCount }, () => "Deleted Guest");
+  const anonymizedDetails = Array.isArray(booking?.guestDetails)
+    ? booking.guestDetails.map((detail, index) => ({
+        name: "Deleted Guest",
+        category: detail?.category || "adult",
+        age: null,
+        gender: "",
+        isPrimary: typeof detail?.isPrimary === "boolean" ? detail.isPrimary : index === 0,
+        nationality: "",
+      }))
+    : [];
+
+  return {
+    $set: {
+      guestName: "Deleted Guest",
+      guestNames: anonymizedNames,
+      guestDetails: anonymizedDetails,
+      guestEmail: buildAnonymizedGuestEmail(userId),
+      guestPhone: "0000000000",
+      "checkInVerification.status": "not_submitted",
+      "checkInVerification.rejectionReason": "",
+      "checkInVerification.guestDocs": [],
+      "leadGuestChange.status": "none",
+      "leadGuestChange.verifiedByGuest": false,
+      guestAuditLog: [],
+    },
+    $unset: {
+      "checkInVerification.submittedAt": 1,
+      "checkInVerification.reviewedAt": 1,
+      "checkInVerification.reviewedBy": 1,
+      "leadGuestChange.requestedName": 1,
+      "leadGuestChange.requestedEmail": 1,
+      "leadGuestChange.requestedPhone": 1,
+      "leadGuestChange.reason": 1,
+      "leadGuestChange.requestedAt": 1,
+      "leadGuestChange.reviewedAt": 1,
+      "leadGuestChange.reviewedBy": 1,
+      "leadGuestChange.reviewNotes": 1,
+    },
+  };
+}
+
+async function scrubUserBookingsPii(userId, { session = null } = {}) {
+  const opts = session ? { session } : {};
+  const userBookings = await withSession(
+    Booking.find({ guest: userId }).select(
+      "_id guests guestName guestNames guestDetails guestEmail guestPhone checkInVerification leadGuestChange guestAuditLog",
+    ),
+    session,
+  ).lean();
+
+  const assetsToDestroy = [];
+  let updatedCount = 0;
+
+  for (const booking of userBookings) {
+    assetsToDestroy.push(...collectBookingDocFilenames(booking));
+    await Booking.updateOne(
+      { _id: booking._id, guest: userId },
+      buildAnonymizedBookingPayload(booking, userId),
+      opts,
+    );
+    updatedCount += 1;
+  }
+
+  return { updatedCount, assetsToDestroy };
+}
+
+async function scrubArchivedListingAndBlocks(listingId, { now = new Date(), session = null, setArchived = true } = {}) {
+  const opts = session ? { session } : {};
+  const listingSet = {
+    hostEmail: "",
+    hostPhone: "",
+    "checkInGuide.arrivalInstructions": "",
+    "checkInGuide.directions": "",
+    "checkInGuide.wifiName": "",
+    "checkInGuide.wifiPassword": "",
+    "checkInGuide.parkingInfo": "",
+    "checkInGuide.gateCode": "",
+    "checkInGuide.doorCode": "",
+  };
+  if (setArchived) {
+    listingSet.isArchived = true;
+    listingSet.archivedAt = now;
+  }
+  await Listing.updateOne({ _id: listingId }, { $set: listingSet }, opts);
+  await HostBlock.updateMany(
+    { listingId },
+    { $set: { notes: "" } },
+    opts,
+  );
+}
+
+async function purgeUserSessions({ sessionIds = [], usernames = [] } = {}) {
+  const db = mongoose.connection?.db;
+  if (!db) return 0;
+
+  let sessionsCol;
+  try {
+    sessionsCol = db.collection("sessions");
+  } catch {
+    return 0;
+  }
+
+  const orClauses = [];
+  const cleanIds = [...new Set((sessionIds || []).map((id) => String(id || "").trim()).filter(Boolean))];
+  if (cleanIds.length > 0) {
+    orClauses.push({ _id: { $in: cleanIds } });
+  }
+  for (const uname of usernames || []) {
+    const cleanName = String(uname || "").trim();
+    if (!cleanName) continue;
+    orClauses.push({
+      session: new RegExp(`"user"\\s*:\\s*"${escapeRegexLiteral(cleanName)}"`),
+    });
+  }
+
+  if (orClauses.length === 0) return 0;
+  const delRes = await sessionsCol.deleteMany(
+    orClauses.length === 1 ? orClauses[0] : { $or: orClauses },
+  );
+  return delRes?.deletedCount || 0;
+}
+
 /**
  * Guard-checked account deletion (anonymization + review deletion + listing cleanup).
- * Preserves anonymized financial receipts while wiping PII and authored reviews.
+ * Preserves anonymized GST invoices and financial amounts while wiping PII and authored reviews.
  */
-async function deleteAccountWithCleanup({ userId, now = new Date() } = {}) {
+async function deleteAccountWithCleanup({ userId, sessionIds = [], now = new Date() } = {}) {
   if (!userId || !mongoose.isValidObjectId(userId)) {
     return { ok: false, statusCode: 400, message: "Invalid account." };
   }
 
   let postCommitAssets = [];
+  let sessionPurgeTarget = { sessionIds: [], usernames: [] };
   let txResult;
 
   try {
@@ -333,12 +501,10 @@ async function deleteAccountWithCleanup({ userId, now = new Date() } = {}) {
         { $set: { status: "expired" } },
         opts,
       );
-      // Scrub optional identity docs on completed/historical guest stays while retaining GST receipts
-      await Booking.updateMany(
-        { guest: userId, "guestIdDocs.0": { $exists: true } },
-        { $set: { guestIdDocs: [] } },
-        opts,
-      );
+
+      // Anonymize personal data & clear checkInVerification.guestDocs on remaining bookings while retaining GST invoices
+      const bookingScrub = await scrubUserBookingsPii(userId, { session });
+      assetsToDestroy.push(...bookingScrub.assetsToDestroy);
 
       // Requirement: Delete all reviews authored by this guest or host user
       const deletedReviewsCount = await deleteAllUserReviews(userId, { session });
@@ -388,25 +554,11 @@ async function deleteAccountWithCleanup({ userId, now = new Date() } = {}) {
           assetsToDestroy.push(...collectListingFilenames(listing));
           deletedListingsCount += 1;
         } else {
-          await Listing.updateOne(
-            { _id: listing._id },
-            {
-              $set: {
-                isArchived: true,
-                archivedAt: now,
-                hostEmail: "",
-                hostPhone: "",
-                "checkInGuide.arrivalInstructions": "",
-                "checkInGuide.directions": "",
-                "checkInGuide.wifiName": "",
-                "checkInGuide.wifiPassword": "",
-                "checkInGuide.parkingInfo": "",
-                "checkInGuide.gateCode": "",
-                "checkInGuide.doorCode": "",
-              },
-            },
-            opts,
-          );
+          await scrubArchivedListingAndBlocks(listing._id, {
+            now,
+            session,
+            setArchived: true,
+          });
           archivedListingsCount += 1;
         }
       }
@@ -419,6 +571,11 @@ async function deleteAccountWithCleanup({ userId, now = new Date() } = {}) {
         );
       }
 
+      const combinedSessionIds = [
+        ...(Array.isArray(userDoc.activeSessionIds) ? userDoc.activeSessionIds : []),
+        ...(Array.isArray(sessionIds) ? sessionIds : []),
+      ];
+
       const anonymizedUsername = `deleted_${String(userId).slice(-8)}_${crypto.randomBytes(2).toString("hex")}`;
       const anonymizedEmail = `deleted+${String(userId)}@deleted.staypoint.invalid`;
 
@@ -428,12 +585,18 @@ async function deleteAccountWithCleanup({ userId, now = new Date() } = {}) {
           $set: {
             username: anonymizedUsername,
             email: anonymizedEmail,
+            fullName: "",
+            gender: "",
+            age: null,
             role: "guest",
             bio: "",
             wishlist: [],
+            activeSessionIds: [],
             isDeleted: true,
             deletedAt: now,
             recoveryOtpAttempts: 0,
+            emailChangeOtpAttempts: 0,
+            emailChangeResendCount: 0,
             notificationPreferences: {
               bookingUpdates: false,
               hostRequests: false,
@@ -445,22 +608,16 @@ async function deleteAccountWithCleanup({ userId, now = new Date() } = {}) {
               allowHostContact: false,
             },
           },
-          $unset: {
-            phone: 1,
-            hash: 1,
-            salt: 1,
-            profilePicture: 1,
-            resetPasswordTokenHash: 1,
-            resetPasswordExpiresAt: 1,
-            recoveryOtpHash: 1,
-            recoveryOtpExpiresAt: 1,
-            recoveryOtpSentAt: 1,
-          },
+          $unset: USER_PII_UNSET,
         },
         opts,
       );
 
       postCommitAssets = assetsToDestroy;
+      sessionPurgeTarget = {
+        sessionIds: combinedSessionIds,
+        usernames: [originalUsername],
+      };
 
       return {
         ok: true,
@@ -470,6 +627,7 @@ async function deleteAccountWithCleanup({ userId, now = new Date() } = {}) {
         deletedReviewsCount,
         deletedListingsCount,
         archivedListingsCount,
+        anonymizedBookingsCount: bookingScrub.updatedCount,
       };
     });
   } catch (err) {
@@ -480,13 +638,189 @@ async function deleteAccountWithCleanup({ userId, now = new Date() } = {}) {
     return txResult;
   }
 
-  if (postCommitAssets.length > 0) {
-    await Promise.allSettled(
-      postCommitAssets.map((filename) => cloudinary.uploader.destroy(filename)),
+  const [deletedSessionsCount] = await Promise.all([
+    purgeUserSessions(sessionPurgeTarget).catch((err) => {
+      console.error("Failed to purge deleted user sessions:", err);
+      return 0;
+    }),
+    postCommitAssets.length > 0
+      ? Promise.allSettled(
+          postCommitAssets.map((filename) => cloudinary.uploader.destroy(filename)),
+        )
+      : Promise.resolve(),
+  ]);
+
+  return {
+    ...txResult,
+    deletedSessionsCount,
+  };
+}
+
+/**
+ * One-time cleanup for legacy accounts already flagged isDeleted: true.
+ * Supports dryRun=true (default) for safe auditing without database writes.
+ */
+async function cleanupLegacyDeletedAccounts({ dryRun = true, now = new Date() } = {}) {
+  const deletedUsers = await User.find({ isDeleted: true }).lean();
+  const report = {
+    dryRun: Boolean(dryRun),
+    scannedAccounts: deletedUsers.length,
+    accountsNeedingCleanup: 0,
+    usersUpdated: 0,
+    bookingsAnonymized: 0,
+    reviewsDeleted: 0,
+    hostBlocksScrubbed: 0,
+    listingsScrubbed: 0,
+    sessionsDeleted: 0,
+    cloudinaryAssetsDestroyed: 0,
+    details: [],
+  };
+
+  for (const user of deletedUsers) {
+    const userId = user._id;
+    const expectedGuestEmail = buildAnonymizedGuestEmail(userId);
+    const hasUserPii = Boolean(
+      user.fullName ||
+        user.gender ||
+        (user.age !== null && user.age !== undefined) ||
+        user.phone ||
+        user.bio ||
+        user.profilePicture?.url ||
+        user.profilePicture?.filename ||
+        user.hash ||
+        user.salt ||
+        user.pendingEmail ||
+        user.emailChangeOtpHash ||
+        user.emailChangeOtpExpiresAt ||
+        user.emailChangeOtpSentAt ||
+        user.emailChangeOtpAttempts ||
+        user.emailChangeResendCount ||
+        user.emailChangeResendWindowStart ||
+        user.resetPasswordTokenHash ||
+        user.recoveryOtpHash ||
+        (Array.isArray(user.activeSessionIds) && user.activeSessionIds.length > 0),
     );
+
+    const bookingsToClean = await Booking.find({
+      guest: userId,
+      $or: [
+        { guestName: { $ne: "Deleted Guest" } },
+        { guestEmail: { $ne: expectedGuestEmail } },
+        { guestPhone: { $ne: "0000000000" } },
+        { "checkInVerification.guestDocs.0": { $exists: true } },
+        { "guestAuditLog.0": { $exists: true } },
+        { "leadGuestChange.requestedName": { $exists: true, $ne: "" } },
+        { "leadGuestChange.requestedEmail": { $exists: true, $ne: "" } },
+        { "leadGuestChange.requestedPhone": { $exists: true, $ne: "" } },
+        { "guestDetails.age": { $ne: null } },
+        { "guestDetails.gender": { $ne: "" } },
+      ],
+    })
+      .select("_id")
+      .lean();
+
+    const leftoverReviewsCount = await Review.countDocuments({ author: userId });
+
+    const ownedListings = await Listing.find({ owner: userId })
+      .select("_id hostEmail hostPhone checkInGuide")
+      .lean();
+    const ownedListingIds = ownedListings.map((l) => l._id);
+
+    const unScrubbedListings = ownedListings.filter(
+      (l) =>
+        Boolean(l.hostEmail) ||
+        Boolean(l.hostPhone) ||
+        Boolean(l.checkInGuide?.arrivalInstructions) ||
+        Boolean(l.checkInGuide?.directions) ||
+        Boolean(l.checkInGuide?.wifiName) ||
+        Boolean(l.checkInGuide?.wifiPassword) ||
+        Boolean(l.checkInGuide?.parkingInfo) ||
+        Boolean(l.checkInGuide?.gateCode) ||
+        Boolean(l.checkInGuide?.doorCode),
+    );
+    const unScrubbedBlocksCount = ownedListingIds.length
+      ? await HostBlock.countDocuments({
+          listingId: { $in: ownedListingIds },
+          notes: { $exists: true, $ne: "" },
+        })
+      : 0;
+
+    const sessionIds = Array.isArray(user.activeSessionIds) ? user.activeSessionIds : [];
+
+    const needsCleanup =
+      hasUserPii ||
+      bookingsToClean.length > 0 ||
+      leftoverReviewsCount > 0 ||
+      unScrubbedListings.length > 0 ||
+      unScrubbedBlocksCount > 0 ||
+      sessionIds.length > 0;
+
+    if (!needsCleanup) continue;
+    report.accountsNeedingCleanup += 1;
+    report.details.push({
+      userId: String(userId),
+      hasUserPii,
+      bookingsToClean: bookingsToClean.length,
+      leftoverReviewsCount,
+      unScrubbedListings: unScrubbedListings.length,
+      unScrubbedBlocksCount,
+      trackedSessionsCount: sessionIds.length,
+    });
+
+    if (dryRun) continue;
+
+    const assetsToDestroy = [];
+    if (user.profilePicture?.filename) {
+      assetsToDestroy.push(user.profilePicture.filename);
+    }
+
+    const bookingRes = await scrubUserBookingsPii(userId);
+    report.bookingsAnonymized += bookingRes.updatedCount;
+    assetsToDestroy.push(...bookingRes.assetsToDestroy);
+
+    const delReviews = await deleteAllUserReviews(userId);
+    report.reviewsDeleted += delReviews;
+
+    for (const listing of ownedListings) {
+      await scrubArchivedListingAndBlocks(listing._id, { now, setArchived: false });
+    }
+    report.listingsScrubbed += unScrubbedListings.length;
+    report.hostBlocksScrubbed += unScrubbedBlocksCount;
+
+    const purgedSessions = await purgeUserSessions({
+      sessionIds,
+      usernames: [user.username],
+    });
+    report.sessionsDeleted += purgedSessions;
+
+    await User.updateOne(
+      { _id: userId, isDeleted: true },
+      {
+        $set: {
+          fullName: "",
+          gender: "",
+          age: null,
+          bio: "",
+          wishlist: [],
+          activeSessionIds: [],
+          recoveryOtpAttempts: 0,
+          emailChangeOtpAttempts: 0,
+          emailChangeResendCount: 0,
+        },
+        $unset: USER_PII_UNSET,
+      },
+    );
+    report.usersUpdated += 1;
+
+    if (assetsToDestroy.length > 0) {
+      const results = await Promise.allSettled(
+        assetsToDestroy.map((filename) => cloudinary.uploader.destroy(filename)),
+      );
+      report.cloudinaryAssetsDestroyed += results.filter((r) => r.status === "fulfilled").length;
+    }
   }
 
-  return txResult;
+  return report;
 }
 
 module.exports = {
@@ -494,4 +828,7 @@ module.exports = {
   deleteAllUserReviews,
   pauseHostListings,
   deleteAccountWithCleanup,
+  cleanupLegacyDeletedAccounts,
+  purgeUserSessions,
+  buildAnonymizedGuestEmail,
 };

@@ -65,5 +65,22 @@ window.initCardGalleries = () => {
   });
 };
 
+window.clearDeletedAccountFavorites = () => {
+  try {
+    const params = new URLSearchParams(window.location?.search || "");
+    if (params.get("accountDeleted") === "1") {
+      window.localStorage?.removeItem("staypoint-favorites");
+      window.dispatchEvent(
+        new CustomEvent("staypoint:wishlist-change", {
+          detail: { id: null, saved: false, cleared: true },
+        }),
+      );
+    }
+  } catch {
+    // Ignore storage errors in restricted environments.
+  }
+};
+
+window.clearDeletedAccountFavorites();
 window.initListingFavorites();
 window.initCardGalleries();

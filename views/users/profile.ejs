@@ -1244,7 +1244,7 @@
           <div class="sp-block-head">
             <div>
               <h2 id="settingsPrivacyHeading">Privacy</h2>
-              <p class="sp-muted-sub">Control how your name and contact details appear on StayPoint.</p>
+              <p class="sp-muted-sub">Control how your name and contact details are shared on StayPoint.</p>
             </div>
             <span class="sp-pref-status" data-pref-status="privacy" aria-live="polite"></span>
           </div>
@@ -1252,11 +1252,12 @@
           <div class="sp-fieldset">
             <label class="sp-check-row">
               <span>
-                <strong>Public review attribution</strong>
-                <small>Display your username on verified reviews you publish.</small>
+                <strong>Show my name on reviews</strong>
+                <small>When off, existing and future reviews show &ldquo;StayPoint guest&rdquo; instead of your username and photo.</small>
               </span>
               <input
                 type="checkbox"
+                id="settingsShowNameInReviews"
                 class="sp-switch sp-auto-pref-switch"
                 data-pref-group="privacy"
                 name="showProfileInReviews"
@@ -1267,11 +1268,17 @@
 
             <label class="sp-check-row">
               <span>
-                <strong>Booking check-in contact</strong>
-                <small>Share contact info with hosts only on confirmed stays.</small>
+                <strong>Share contact with host</strong>
+                <small>
+                  Share your phone number and email only with the host of a confirmed booking. When off, hosts cannot view your contact info and have no direct way to contact you.
+                  <% if (!(currUser.phone || "").trim()) { %>
+                    <a href="#settingsPhoneInput" class="sp-inline-link ms-1" data-focus-phone>Add phone number</a>
+                  <% } %>
+                </small>
               </span>
               <input
                 type="checkbox"
+                id="settingsAllowHostContact"
                 class="sp-switch sp-auto-pref-switch"
                 data-pref-group="privacy"
                 name="allowHostContact"
@@ -1325,27 +1332,26 @@
 
         <!-- 6. Hosting -->
         <section id="settings-hosting" class="sp-block sp-settings-card" aria-labelledby="settingsHostingHeading">
-          <div class="sp-block-head">
-            <div>
-              <h2 id="settingsHostingHeading">Hosting</h2>
-              <p class="sp-muted-sub">
-                <%= canHost ? "Manage your hosting access and active properties." : "Upgrade this account to Host & Guest without creating a new one." %>
-              </p>
-            </div>
-          </div>
-
           <% if (!canHost) { %>
-            <div class="sp-role-settings-row">
-              <div>
-                <strong>Share your space on StayPoint</strong>
-                <p class="sp-muted-sub">Unlocks listing creation, host calendar blocks, earnings, and guest management while keeping your existing trips.</p>
+            <div class="sp-hosting-upgrade">
+              <div class="sp-hosting-head">
+                <h2 id="settingsHostingHeading">Become a Host</h2>
+                <p class="sp-muted-sub mb-0">Turn your extra space into income while keeping all your guest bookings in one account.</p>
               </div>
-              <button type="button" id="becomeHostBtn" class="sp-btn-accent" data-open-become-host>Become a Host</button>
+              <ul class="sp-host-benefits">
+                <li><i class="fa-solid fa-check" aria-hidden="true"></i><span>Publish stays with hourly or nightly rates</span></li>
+                <li><i class="fa-solid fa-check" aria-hidden="true"></i><span>Manage bookings and block custom dates</span></li>
+                <li><i class="fa-solid fa-check" aria-hidden="true"></i><span>Track earnings, occupancy, and GST invoices</span></li>
+                <li><i class="fa-solid fa-check" aria-hidden="true"></i><span>Keep your existing trips and reviews intact</span></li>
+              </ul>
+              <div class="sp-hosting-cta">
+                <button type="button" id="becomeHostBtn" class="sp-btn-accent" data-open-become-host>Become a Host</button>
+              </div>
             </div>
           <% } else { %>
-            <div class="sp-role-settings-row">
+            <div class="sp-block-head">
               <div>
-                <strong>Host &amp; Guest access active</strong>
+                <h2 id="settingsHostingHeading">Hosting</h2>
                 <p class="sp-muted-sub">Currently viewing in <strong><%= activeAccountMode === "host" ? "Host" : "Guest" %> mode</strong> (<%= listingCount %> active <%= listingCount === 1 ? "listing" : "listings" %>).</p>
               </div>
               <div class="sp-blocker-links">
@@ -1365,7 +1371,7 @@
               <div class="sp-danger-row">
                 <div>
                   <strong>Pause all listings (<%= listingCount %> active)</strong>
-                  <p class="sp-muted-sub">Hide all stays from search without deleting your StayPoint account or past receipts.</p>
+                  <p class="sp-muted-sub mb-0">Hide all stays from search without deleting your StayPoint account.</p>
                 </div>
                 <form action="/profile/listings/pause" method="POST" class="sp-submit-loading-form" onsubmit="return confirm('Pause all active listings? They will be hidden from public search.');">
                   <button
@@ -1383,11 +1389,19 @@
 
         <!-- 7. Delete account (red styling at bottom) -->
         <section id="settings-delete" class="sp-block sp-settings-card sp-danger-card" aria-labelledby="settingsDangerZoneHeading">
-          <div class="sp-block-head">
-            <div>
+          <div class="sp-danger-row">
+            <div class="sp-danger-copy">
               <h2 id="settingsDangerZoneHeading">Delete account</h2>
-              <p class="sp-muted-sub">Permanently close your StayPoint account and delete all reviews you authored.</p>
+              <p class="sp-muted-sub mb-0">Permanently close your StayPoint account, anonymize your profile, and remove all reviews you wrote.</p>
             </div>
+            <button
+              type="button"
+              class="sp-btn-danger-outline"
+              data-open-delete-account
+              <%= delEligibility.eligible ? "" : "disabled" %>
+            >
+              Delete account
+            </button>
           </div>
 
           <% if (!delEligibility.eligible && delEligibility.blockers.length > 0) { %>
@@ -1399,44 +1413,13 @@
                 <% }) %>
               </ul>
               <div class="sp-blocker-links">
-                <% if (delCounts.guestUpcomingBookings > 0 || delCounts.guestActiveHolds > 0) { %>
-                  <a href="/bookings" class="sp-btn-outline">Review my trips</a>
-                <% } %>
+                <a href="/bookings" class="sp-btn-outline sp-btn-sm">My Trips</a>
                 <% if (canHost && (delCounts.hostUpcomingBookings > 0 || delCounts.hostActiveHolds > 0)) { %>
-                  <a href="/host/bookings" class="sp-btn-outline">Review host bookings</a>
+                  <a href="/host/bookings" class="sp-btn-outline sp-btn-sm">Host Bookings</a>
                 <% } %>
               </div>
             </div>
-          <% } else { %>
-            <div class="sp-deletion-ready-note">
-              <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
-              <span>
-                Your StayPoint account has no active stays or holds blocking deletion.
-                <% if ((delCounts.authoredReviewsCount || 0) > 0) { %>
-                  Deleting your StayPoint account will also permanently delete <strong><%= delCounts.authoredReviewsCount %></strong> <%= delCounts.authoredReviewsCount === 1 ? 'review' : 'reviews' %> you wrote.
-                <% } %>
-              </span>
-            </div>
           <% } %>
-
-          <div class="sp-danger-row">
-            <div>
-              <strong>Permanently delete StayPoint account</strong>
-              <p class="sp-muted-sub">
-                Anonymizes your profile, permanently deletes all reviews you wrote,
-                <%= canHost ? "removes unused listings and archives listings with stay history," : "" %>
-                and retains anonymized GST invoices for legal compliance.
-              </p>
-            </div>
-            <button
-              type="button"
-              class="sp-btn-danger"
-              data-open-delete-account
-              <%= delEligibility.eligible ? "" : "disabled" %>
-            >
-              Delete account
-            </button>
-          </div>
         </section>
       </div>
     </div>
@@ -1681,15 +1664,26 @@
         <i class="fa-solid fa-xmark" aria-hidden="true"></i>
       </button>
     </div>
-    <div class="sp-dialog-body">
-      <ul class="sp-delete-impact-list">
-        <li>Your personal details (username, email, phone, bio, photo) are wiped &amp; freed.</li>
-        <li>All past reviews you wrote (as guest or host) are permanently deleted.</li>
-        <% if (canHost) { %>
-          <li>Unused properties are deleted; listings with past stay history are archived without access codes.</li>
-        <% } %>
-        <li>Completed booking GST invoices remain anonymized for legal compliance.</li>
-      </ul>
+    <div class="sp-dialog-body sp-delete-summary-groups">
+      <div class="sp-delete-summary-block">
+        <strong class="sp-summary-heading is-deleted">What will be deleted</strong>
+        <ul class="sp-delete-impact-list">
+          <li>Your profile details (name, username, gender, age, email, phone, bio, and photo).</li>
+          <li>All reviews you wrote (as guest or host).</li>
+          <% if (canHost) { %>
+            <li>Unused listings with no stay history.</li>
+          <% } %>
+        </ul>
+      </div>
+      <div class="sp-delete-summary-block">
+        <strong class="sp-summary-heading is-kept">What will be kept</strong>
+        <ul class="sp-delete-impact-list">
+          <li>Anonymized GST invoices and past payment records required for tax compliance.</li>
+          <% if (canHost) { %>
+            <li>Past stay history archived cleanly without check-in codes or personal details.</li>
+          <% } %>
+        </ul>
+      </div>
     </div>
     <form action="/profile/delete-account" method="POST" class="sp-submit-loading-form delete-account-form" novalidate>
       <div class="sp-dialog-field">
@@ -1716,23 +1710,9 @@
         <div class="invalid-feedback">Please enter your current password.</div>
       </div>
 
-      <div class="sp-dialog-field">
-        <label for="deleteAccountConfirmText" class="form-label">Type <strong>DELETE</strong> to confirm <span aria-hidden="true">*</span></label>
-        <input
-          type="text"
-          id="deleteAccountConfirmText"
-          name="confirmText"
-          class="form-control"
-          placeholder="DELETE"
-          autocomplete="off"
-          required
-        >
-        <div class="invalid-feedback">Please type DELETE to confirm.</div>
-      </div>
-
       <div class="sp-dialog-actions">
         <button type="button" id="cancelDeleteAccountBtn" class="sp-btn-outline">Cancel</button>
-        <button type="submit" id="confirmDeleteAccountSubmit" class="sp-btn-danger">Permanently delete</button>
+        <button type="submit" id="confirmDeleteAccountSubmit" class="sp-btn-danger">Delete permanently</button>
       </div>
     </form>
   </dialog>

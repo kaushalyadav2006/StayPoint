@@ -9,6 +9,7 @@ const {
 } = require("./bookingPricing.js");
 const { generatePaymentReceiptPdf } = require("./receiptPdf.js");
 const getListingMapUrl = require("./listingMapUrl.js");
+const { getHostContactShareStatus } = require("./privacy.js");
 
 const STAYPOINT_BASE_URL = "https://staypoint-1-5gs8.onrender.com";
 const GMAIL_TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -520,6 +521,10 @@ function buildHostNewBookingEmailContent(booking) {
   const guestName = booking.guestName || booking.guest?.username || "Guest";
   const guestDetails = getBookingGuestDetails(booking);
   const isConfirmed = booking.status === "confirmed";
+  const contactShare = getHostContactShareStatus(booking);
+  const guestContactSummary = contactShare.allowed
+    ? `${booking.guestEmail || "-"} · ${booking.guestPhone || "-"}`
+    : contactShare.reason;
 
   const subject = isConfirmed
     ? `New Confirmed Booking #${bookingRef} – ${listingName}`
@@ -535,7 +540,7 @@ function buildHostNewBookingEmailContent(booking) {
     `Location: ${propertyLocation}`,
     ...(mapUrl ? [`Map: ${mapUrl}`] : []),
     `Booking ID: ${bookingIdStr}`,
-    `Guest: ${guestName} (${booking.guestEmail || "-"}, ${booking.guestPhone || "-"})`,
+    `Guest: ${guestName} (${guestContactSummary})`,
     "Guest details:",
     ...guestDetails.map(
       (guest) => `Guest ${guest.number}: ${formatGuestDetailsForEmail(guest)}`,
@@ -566,7 +571,7 @@ function buildHostNewBookingEmailContent(booking) {
     metaRows: [
       ["Booking ID", bookingIdStr],
       ["Guest", guestName],
-      ["Guest Contact", `${booking.guestEmail || "-"} · ${booking.guestPhone || "-"}`],
+      ["Guest Contact", guestContactSummary],
       ["Check-in", checkInLabel],
       ["Check-out", checkOutLabel],
       ["Duration & Guests", `${durationLabel} · ${booking.guests}`],
@@ -769,7 +774,7 @@ async function sendBookingConfirmationEmail(bookingIdOrDoc) {
     { new: true },
   )
     .populate("listing")
-    .populate("guest", "username email");
+    .populate("guest", "username email phone privacySettings isDeleted");
 
   if (!claimedBooking) {
     return { sent: false, alreadySentOrUnpaid: true };
@@ -836,7 +841,7 @@ async function sendHostNewBookingEmail(bookingIdOrDoc) {
       path: "listing",
       populate: { path: "owner", select: "username email" },
     })
-    .populate("guest", "username email");
+    .populate("guest", "username email phone privacySettings isDeleted");
 
   if (!claimedBooking) {
     return { sent: false, alreadySentOrUnpaid: true };
@@ -886,7 +891,7 @@ async function sendBookingStatusUpdateEmail(
         path: "listing",
         populate: { path: "owner", select: "username email" },
       })
-      .populate("guest", "username email");
+      .populate("guest", "username email phone privacySettings isDeleted");
   }
   if (!booking && bookingIdOrDoc && typeof bookingIdOrDoc === "object") {
     booking = bookingIdOrDoc;

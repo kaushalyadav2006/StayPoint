@@ -34,6 +34,7 @@ const {
   buildSanitizedGuestVerificationView,
   appendBookingGuestAudit,
 } = require("../utils/guestManagement.js");
+const { sanitizeBookingContactForViewer } = require("../utils/privacy.js");
 const {
   EXTENSION_HOLD_DURATION_MS,
   logExtensionEvent,
@@ -851,7 +852,7 @@ module.exports.renderHostBookings = async (req, res) => {
     targetIds.length
       ? Booking.find(bookingQuery)
           .populate("listing")
-          .populate("guest")
+          .populate("guest", "username email phone privacySettings isDeleted")
           .sort({ createdAt: -1 })
       : Promise.resolve([]),
     allListingIds.length
@@ -877,7 +878,7 @@ module.exports.renderHostBookings = async (req, res) => {
   });
 
   const sanitizedHostBookings = bookings.map((b) => {
-    const obj = typeof b.toObject === "function" ? b.toObject() : { ...b };
+    const obj = sanitizeBookingContactForViewer(b, req.user._id);
     obj.guestCompletion = computeGuestCompletionStatus(obj);
     obj.checkInVerificationView = buildSanitizedGuestVerificationView(obj);
     if (obj.checkInVerification) {
@@ -2233,7 +2234,7 @@ module.exports.renderBookingDetails = async (req, res) => {
       path: "listing",
       populate: { path: "owner", select: "username" },
     })
-    .populate("guest", "username email");
+    .populate("guest", "username email phone privacySettings isDeleted");
 
   if (!booking) {
     req.flash("error", "Booking not found.");
@@ -2278,8 +2279,13 @@ module.exports.renderBookingDetails = async (req, res) => {
           .lean()
       : null;
 
+  const bookingForView =
+    isListingHost && !isBookingGuest
+      ? sanitizeBookingContactForViewer(booking, req.user._id)
+      : booking;
+
   res.render("users/booking-details.ejs", {
-    booking,
+    booking: bookingForView,
     isListingHost,
     canCancelBooking,
     canExtendBooking,
@@ -3089,7 +3095,7 @@ module.exports.downloadBookingReceipt = async (req, res) => {
       path: "listing",
       populate: { path: "owner", select: "username" },
     })
-    .populate("guest", "username email");
+    .populate("guest", "username email phone privacySettings isDeleted");
 
   if (!booking) {
     req.flash("error", "Booking not found.");

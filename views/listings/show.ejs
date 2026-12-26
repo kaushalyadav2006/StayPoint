@@ -494,17 +494,28 @@
         <% if (reviews.length > 0) { %>
           <div class="reviews-grid sp-clean-reviews-grid">
             <% for (let review of reviews) { %>
+              <%
+                const reviewHidden = Boolean(review.isAnonymousGuest) || !review.author?.username;
+                const reviewAvatarUrl = reviewHidden ? "" : (review.displayAuthorAvatarUrl || review.author?.profilePicture?.url || "");
+                const reviewAuthorDisplay = reviewHidden
+                  ? "StayPoint guest"
+                  : (review.displayAuthorName || `@${review.author.username}`);
+                const canDeleteThisReview = Boolean(
+                  review.canDelete ||
+                  (currUser && review.author && String(review.author._id) === String(currUser._id))
+                );
+              %>
               <article class="review-card sp-clean-review-card">
                 <div class="review-card-top">
                   <div class="review-avatar">
-                    <% if (review.author?.profilePicture?.url) { %>
-                      <img src="<%= review.author.profilePicture.url %>" alt="<%= review.author.username %>">
+                    <% if (reviewAvatarUrl) { %>
+                      <img src="<%= reviewAvatarUrl %>" alt="<%= reviewAuthorDisplay %>">
                     <% } else { %>
                       <i class="fa-solid fa-user" aria-hidden="true"></i>
                     <% } %>
                   </div>
                   <div>
-                    <strong>@<%= review.author?.username || "former member" %></strong>
+                    <strong><%= reviewAuthorDisplay %></strong>
                     <span><%= review.verifiedStay ? 'Verified Stay' : 'StayPoint guest' %></span>
                   </div>
                   <% if (review.verifiedStay) { %>
@@ -513,7 +524,7 @@
                 </div>
                 <p class="starability-result" data-rating="<%= review.rating %>"></p>
                 <p class="review-comment"><%= review.comment %></p>
-                <% if (currUser && review.author && String(review.author._id) === String(currUser._id)) { %>
+                <% if (canDeleteThisReview) { %>
                   <form method="POST" action="/listings/<%= listing._id %>/reviews/<%= review._id %>?_method=DELETE">
                     <button class="review-delete-btn" type="submit"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Delete</button>
                   </form>

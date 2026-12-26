@@ -15,7 +15,12 @@ const Listing = require("../models/listing.js");
 const Booking = require("../models/booking.js");
 const Review = require("../models/review.js");
 const userController = require("../controllers/user.js");
+const reviewController = require("../controllers/reviews.js");
 const mailerService = require("../utils/mailer.js");
+const {
+  sanitizeReviewsForPublic,
+  sanitizeBookingContactForViewer,
+} = require("../utils/privacy.js");
 const { isHost } = require("../middleware.js");
 
 if (!process.env.MAP_TOKEN) {
@@ -217,6 +222,149 @@ async function run() {
         true,
         "forged body.userId must never mutate another user",
       );
+    }
+
+    // 2c. Privacy toggles: "Show my name on reviews" and "Share contact with host" (ON & OFF)
+    {
+      const privListing = await Listing.create({
+        title: `Privacy Stay ${suffix}`,
+        description: "Test privacy rules",
+        price: 2200,
+        location: "Udaipur",
+        country: "India",
+        owner: otherUser._id,
+        geometry: { type: "Point", coordinates: [73.7125, 24.5854] },
+        totalRooms: 1,
+        maxGuests: 2,
+      });
+      createdListings.push(privListing._id);
+
+      const oldPastBooking = await Booking.create({
+        listing: privListing._id,
+        guest: guest._id,
+        startAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
+        endAt: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000),
+        checkIn: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
+        checkOut: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000),
+        roomsBooked: 1,
+        guests: 1,
+        adultsCount: 1,
+        guestName: "Privacy Guest",
+        guestPhone: "9811112222",
+        guestEmail: `priv_${suffix}@example.com`,
+        totalAmount: 2200,
+        status: "confirmed",
+        paymentStatus: "paid",
+        razorpayOrderId: `order_priv_old_${suffix}`,
+      });
+      createdBookings.push(oldPastBooking._id);
+
+      const oldReview = await Review.create({
+        name: guest.username,
+        comment: "Older review before toggling privacy",
+        rating: 5,
+        author: guest._id,
+        listing: privListing._id,
+        booking: oldPastBooking._id,
+        verifiedStay: true,
+      });
+      createdReviews.push(oldReview._id);
+      await Listing.findByIdAndUpdate(privListing._id, {
+        $addToSet: { reviews: oldReview._id },
+      });
+
+      // Turn OFF showProfileInReviews and allowHostContact
+      const privOffReq = createMockReq({
+        user: await User.findById(guest._id),
+        body: {
+          bookingUpdates: "true",
+          promotions: "false",
+          showProfileInReviews: "false",
+          allowHostContact: "false",
+          showWishlistSummary: "false",
+        },
+        headers: { accept: "application/json" },
+        xhr: true,
+      });
+      const privOffRes = createMockRes();
+      await userController.updateSettingsPreferences(privOffReq, privOffRes, (err) => {
+        if (err) throw err;
+      });
+      assert.strictEqual(privOffRes.jsonPayload.privacySettings.showProfileInReviews, false);
+      assert.strictEqual(privOffRes.jsonPayload.privacySettings.allowHostContact, false);
+
+      // Public API response hides username on old review when OFF
+      const listOffReq = { params: { id: String(privListing._id) }, user: null };
+      const listOffRes = createMockRes();
+      await reviewController.listReviews(listOffReq, listOffRes);
+      assert.strictEqual(listOffRes.jsonPayload.ok, true);
+      assert.strictEqual(listOffRes.jsonPayload.reviews[0].name, "StayPoint guest");
+      assert.strictEqual(listOffRes.jsonPayload.reviews[0].author, null);
+      assert(!JSON.stringify(listOffRes.jsonPayload.reviews[0]).includes(guest.username));
+
+      // Pending booking + Confirmed booking contact sanitization when allowHostContact=false
+      const populatedBookingOff = await Booking.findById(oldPastBooking._id)
+        .populate("listing", "owner title location country")
+        .populate("guest", "username email phone privacySettings isDeleted")
+        .lean();
+      const hostViewOff = sanitizeBookingContactForViewer(populatedBookingOff, otherUser._id);
+      assert.strictEqual(hostViewOff.hostContactAllowed, false);
+      assert.strictEqual(hostViewOff.guestEmail, "");
+      assert.strictEqual(hostViewOff.guestPhone, "");
+
+      const hostMailOff = mailerService.buildHostNewBookingEmailContent(populatedBookingOff);
+      assert(!hostMailOff.text.includes("9811112222"));
+
+      // Turn ON showProfileInReviews and allowHostContact
+      const privOnReq = createMockReq({
+        user: await User.findById(guest._id),
+        body: {
+          bookingUpdates: "true",
+          promotions: "false",
+          showProfileInReviews: "true",
+          allowHostContact: "true",
+          showWishlistSummary: "false",
+        },
+        headers: { accept: "application/json" },
+        xhr: true,
+      });
+      const privOnRes = createMockRes();
+      await userController.updateSettingsPreferences(privOnReq, privOnRes, (err) => {
+        if (err) throw err;
+      });
+      assert.strictEqual(privOnRes.jsonPayload.privacySettings.showProfileInReviews, true);
+      assert.strictEqual(privOnRes.jsonPayload.privacySettings.allowHostContact, true);
+
+      // Public API response restores @username when ON
+      const listOnReq = { params: { id: String(privListing._id) }, user: null };
+      const listOnRes = createMockRes();
+      await reviewController.listReviews(listOnReq, listOnRes);
+      assert.strictEqual(listOnRes.jsonPayload.reviews[0].name, guest.username);
+      assert.strictEqual(listOnRes.jsonPayload.reviews[0].author.username, guest.username);
+
+      // Confirmed booking shares contact ONLY with listing host (never to non-host/stranger, never if unconfirmed)
+      const populatedBookingOn = await Booking.findById(oldPastBooking._id)
+        .populate("listing", "owner title location country")
+        .populate("guest", "username email phone privacySettings isDeleted")
+        .lean();
+      const hostViewOn = sanitizeBookingContactForViewer(populatedBookingOn, otherUser._id);
+      assert.strictEqual(hostViewOn.hostContactAllowed, true);
+      assert.strictEqual(hostViewOn.guestEmail, `priv_${suffix}@example.com`);
+      assert.strictEqual(hostViewOn.guestPhone, "9811112222");
+
+      const pendingView = sanitizeBookingContactForViewer(
+        { ...populatedBookingOn, status: "pending" },
+        otherUser._id,
+      );
+      assert.strictEqual(pendingView.hostContactAllowed, false);
+      assert.strictEqual(pendingView.guestEmail, "");
+      assert.strictEqual(pendingView.guestPhone, "");
+
+      const strangerId = new mongoose.Types.ObjectId();
+      const strangerView = sanitizeBookingContactForViewer(populatedBookingOn, strangerId);
+      assert.strictEqual(strangerView.hostContactAllowed, false);
+      assert.strictEqual(strangerView.guestEmail, undefined);
+      assert.strictEqual(strangerView.guestPhone, undefined);
     }
 
     // 2b. Edit Profile saves fullName, username, gender, age, bio and rejects invalid gender/age
@@ -613,10 +761,10 @@ async function run() {
       });
       createdReviews.push(review._id);
 
-      // Blocked due to active stay
+      // Blocked due to active stay (server-side check, even with valid password)
       const delBlockedReq = createMockReq({
         user: await User.findById(guest._id),
-        body: { currentPassword: "NewPass@123", confirmText: "DELETE" },
+        body: { currentPassword: "NewPass@123" },
       });
       await userController.deleteAccount(delBlockedReq, createMockRes(), (err) => {
         if (err) throw err;
@@ -624,7 +772,7 @@ async function run() {
       assert(delBlockedReq._flashes.some((f) => f.type === "error"));
       assert.strictEqual((await User.findById(guest._id).lean()).isDeleted, false);
 
-      // Mark stay cancelled -> deletion allowed
+      // Mark stay cancelled -> wrong password rejected, then valid password-only deletion succeeds
       await Booking.findByIdAndUpdate(booking._id, {
         status: "cancelled",
         endAt: new Date(now.getTime() - 60 * 1000),
@@ -632,9 +780,19 @@ async function run() {
       });
       mailerService.sendAccountDeletedEmail = async () => ({ sent: true });
 
+      const delWrongPwReq = createMockReq({
+        user: await User.findById(guest._id),
+        body: { currentPassword: "WrongPassword!" },
+      });
+      await userController.deleteAccount(delWrongPwReq, createMockRes(), (err) => {
+        if (err) throw err;
+      });
+      assert(delWrongPwReq._flashes.some((f) => f.type === "error"));
+      assert.strictEqual((await User.findById(guest._id).lean()).isDeleted, false);
+
       const delOkReq = createMockReq({
         user: await User.findById(guest._id),
-        body: { currentPassword: "NewPass@123", confirmText: "DELETE" },
+        body: { currentPassword: "NewPass@123" },
       });
       const delOkRes = createMockRes();
       await userController.deleteAccount(delOkReq, delOkRes, (err) => {

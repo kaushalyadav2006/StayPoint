@@ -149,6 +149,10 @@ const userSchema = new Schema({
         url: String,
         filename: String,
     },
+    activeSessionIds: {
+        type: [String],
+        default: [],
+    },
     isDeleted: {
         type: Boolean,
         default: false,

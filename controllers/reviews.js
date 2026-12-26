@@ -3,6 +3,28 @@ const Listing = require("../models/listing.js");
 const Review = require("../models/review.js");
 const Booking = require("../models/booking.js");
 const ExpressError = require("../utils/ExpressError.js");
+const { sanitizeReviewsForPublic } = require("../utils/privacy.js");
+
+module.exports.listReviews = async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(400).json({ ok: false, message: "Invalid listing link." });
+  }
+  const listing = await Listing.findById(id)
+    .populate({
+      path: "reviews",
+      populate: {
+        path: "author",
+        select: "username profilePicture privacySettings isDeleted",
+      },
+    })
+    .lean();
+  if (!listing) {
+    return res.status(404).json({ ok: false, message: "Listing Not Found" });
+  }
+  const sanitized = sanitizeReviewsForPublic(listing.reviews || [], req.user?._id);
+  return res.json({ ok: true, reviews: sanitized });
+};
 
 module.exports.createReview = async (req, res) => {
   const { id } = req.params;
@@ -56,7 +78,10 @@ module.exports.createReview = async (req, res) => {
     comment: req.body?.review?.comment,
   };
   const newReview = new Review(reviewInput);
-  newReview.name = req.user.username;
+  newReview.name =
+    req.user?.privacySettings?.showProfileInReviews === false
+      ? "StayPoint guest"
+      : req.user.username;
   newReview.author = req.user._id;
   newReview.listing = listing._id;
   newReview.booking = eligibleBooking._id;

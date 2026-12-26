@@ -669,17 +669,14 @@
     const cancelBtn = document.getElementById("cancelDeleteAccountBtn");
     const form = dialog?.querySelector(".delete-account-form");
     const passwordInput = document.getElementById("deleteAccountPassword");
-    const confirmInput = document.getElementById("deleteAccountConfirmText");
-    if (!dialog || !openButtons.length || !form || !passwordInput || !confirmInput) return;
+    if (!dialog || !openButtons.length || !form || !passwordInput) return;
 
     let fallbackInvoker = null;
 
     const closeDialog = () => {
       form.classList.remove("was-validated");
       passwordInput.value = "";
-      confirmInput.value = "";
       setFieldValidity(passwordInput, "");
-      setFieldValidity(confirmInput, "");
       if (dialog.open) dialog.close();
     };
 
@@ -703,15 +700,10 @@
     const validateForm = () => {
       const pwOk = Boolean(passwordInput.value);
       setFieldValidity(passwordInput, pwOk ? "" : "Please enter your current password.");
-      const textOk = confirmInput.value.trim().toUpperCase() === "DELETE";
-      setFieldValidity(confirmInput, textOk ? "" : "Type DELETE to confirm.");
-      return pwOk && textOk;
+      return pwOk;
     };
 
     passwordInput.addEventListener("input", () => {
-      if (form.classList.contains("was-validated")) validateForm();
-    });
-    confirmInput.addEventListener("input", () => {
       if (form.classList.contains("was-validated")) validateForm();
     });
 
@@ -720,7 +712,7 @@
         event.preventDefault();
         event.stopPropagation();
         form.classList.add("was-validated");
-        (!passwordInput.value ? passwordInput : confirmInput).focus?.();
+        passwordInput.focus?.();
       }
     });
   }
@@ -1082,6 +1074,17 @@
         }
       });
     }
+
+    document.querySelectorAll("[data-focus-phone]").forEach((link) => {
+      link.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (phoneInput) {
+          phoneInput.scrollIntoView({ behavior: "smooth", block: "center" });
+          phoneInput.focus?.();
+        }
+      });
+    });
 
     // 4. Auto-saving preference toggles + Display controls
     const prefSwitches = Array.from(document.querySelectorAll(".sp-auto-pref-switch"));

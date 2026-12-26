@@ -845,14 +845,25 @@
               <dd><%= guestDemographics %></dd>
             </div>
           <% } %>
-          <div>
-            <dt>Email</dt>
-            <dd><%= booking.guestEmail %></dd>
-          </div>
-          <div>
-            <dt>Phone</dt>
-            <dd><%= booking.guestPhone %></dd>
-          </div>
+          <% if (booking.guestEmail || booking.guestPhone) { %>
+            <% if (booking.guestEmail) { %>
+              <div>
+                <dt>Email</dt>
+                <dd><%= booking.guestEmail %></dd>
+              </div>
+            <% } %>
+            <% if (booking.guestPhone) { %>
+              <div>
+                <dt>Phone</dt>
+                <dd><%= booking.guestPhone %></dd>
+              </div>
+            <% } %>
+          <% } else if (booking.hostContactHiddenReason) { %>
+            <div>
+              <dt>Contact</dt>
+              <dd><%= booking.hostContactHiddenReason %></dd>
+            </div>
+          <% } %>
         </dl>
       </details>
 

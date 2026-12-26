@@ -20,7 +20,10 @@ const {
   getAccountDeletionEligibility,
   pauseHostListings,
   deleteAccountWithCleanup,
+  cleanupLegacyDeletedAccounts,
+  buildAnonymizedGuestEmail,
 } = require("../utils/accountDeletion.js");
+const { cloudinary } = require("../cloudConfig.js");
 const mailerService = require("../utils/mailer.js");
 
 if (!process.env.MAP_TOKEN) {
@@ -64,11 +67,30 @@ async function run() {
     const futureStart = new Date(now.getTime() + 10 * 24 * 60 * 60 * 1000);
     const futureEnd = new Date(now.getTime() + 12 * 24 * 60 * 60 * 1000);
 
-    // 1. Setup users: guest, host, third-party host, third-party guest
+    // 1. Setup users: guest (with fullName/gender/age/OTPs/photo/sessions), host, third-party host, third-party guest
     const guest = new User({
       username: `delguest_${suffix}`,
       email: `delguest_${suffix}@example.com`,
       phone: `91${String(Math.floor(10000000 + Math.random() * 89999999))}`,
+      fullName: "Deletion Audit Guest",
+      gender: "female",
+      age: 28,
+      bio: "Bio to clear",
+      profilePicture: {
+        url: "https://example.com/guest.jpg",
+        filename: `guest_avatar_${suffix}`,
+      },
+      pendingEmail: `pending_${suffix}@example.com`,
+      emailChangeOtpHash: "otp_hash_x",
+      emailChangeOtpExpiresAt: new Date(now.getTime() + 600000),
+      emailChangeOtpAttempts: 2,
+      emailChangeOtpSentAt: now,
+      emailChangeResendCount: 3,
+      emailChangeResendWindowStart: now,
+      recoveryOtpHash: "rec_hash_x",
+      recoveryOtpExpiresAt: new Date(now.getTime() + 600000),
+      resetPasswordTokenHash: "reset_hash_x",
+      activeSessionIds: [`sess_dev1_${suffix}`, `sess_dev2_${suffix}`],
       role: "guest",
     });
     await User.register(guest, "Pass@1234");
@@ -148,28 +170,84 @@ async function run() {
       startAt: futureStart,
       endAt: futureEnd,
       reason: "Maintenance",
+      notes: "Unused block note",
       status: "ACTIVE",
     });
     createdBlocks.push(block._id);
 
-    // Past completed guest booking + verified review by guest
+    const archivedHostBlock = await HostBlock.create({
+      listingId: hostHistoryListing._id,
+      hostId: host._id,
+      startAt: pastStart,
+      endAt: pastEnd,
+      reason: "Personal Use",
+      notes: "Private host family note with phone 9876543210",
+      status: "RELEASED",
+    });
+    createdBlocks.push(archivedHostBlock._id);
+
+    // Past completed guest booking (with ID docs, guest details, leadGuestChange, auditLog, GST invoice fields) + verified review by guest
     const guestPastBooking = await Booking.create({
       listing: thirdPartyListing._id,
       guest: guest._id,
-      guestName: guest.username,
+      guestName: "Deletion Audit Guest",
+      guestNames: ["Deletion Audit Guest", "Companion Guest"],
+      guestDetails: [
+        { name: "Deletion Audit Guest", category: "adult", age: 28, gender: "female", isPrimary: true, nationality: "Indian" },
+        { name: "Companion Guest", category: "adult", age: 29, gender: "male", isPrimary: false, nationality: "Indian" },
+      ],
       guestEmail: guest.email,
       guestPhone: "9876543210",
       checkIn: pastStart,
       checkOut: pastEnd,
       startAt: pastStart,
       endAt: pastEnd,
-      guests: 1,
+      guests: 2,
+      guestCounts: { adults: 2, children: 0, infants: 0 },
       status: "confirmed",
       paymentStatus: "paid",
-      totalAmount: 4200,
       subtotal: 4000,
-      gstAmount: 200,
       gstRate: 0.05,
+      gstAmount: 200,
+      totalAmount: 4200,
+      platformCommissionRate: 0.1,
+      platformCommissionAmount: 400,
+      hostNetEarnings: 3600,
+      razorpayOrderId: `order_gst_${suffix}`,
+      razorpayPaymentId: `pay_gst_${suffix}`,
+      checkInVerification: {
+        status: "verified",
+        submittedAt: pastStart,
+        reviewedAt: pastStart,
+        reviewedBy: otherHost._id,
+        guestDocs: [
+          {
+            guestName: "Deletion Audit Guest",
+            idType: "aadhaar",
+            encryptedIdNumber: "enc_aadhaar_secret",
+            maskedIdNumber: "XXXX-XXXX-4321",
+            nationality: "Indian",
+            city: "Jaipur",
+          },
+        ],
+      },
+      leadGuestChange: {
+        requestedName: "Alt Lead",
+        requestedEmail: "altlead@example.com",
+        requestedPhone: "9111111111",
+        reason: "Personal schedule",
+        verifiedByGuest: true,
+        status: "rejected",
+        requestedAt: pastStart,
+      },
+      guestAuditLog: [
+        {
+          action: "id_submitted",
+          actorId: guest._id,
+          actorRole: "guest",
+          summary: "Submitted Aadhaar for Deletion Audit Guest",
+        },
+      ],
     });
     createdBookings.push(guestPastBooking._id);
 
@@ -244,27 +322,109 @@ async function run() {
       $set: { status: "EXPIRED" },
     });
     const originalGuestEmail = guest.email;
-    const guestDeletionRes = await deleteAccountWithCleanup({ userId: guest._id });
+    const origCloudinaryDestroy = cloudinary.uploader.destroy;
+    const destroyedCloudinaryIds = [];
+    cloudinary.uploader.destroy = async (filename) => {
+      destroyedCloudinaryIds.push(filename);
+      return { result: "ok" };
+    };
+
+    const sessionsCol = mongoose.connection.db.collection("sessions");
+    await sessionsCol.insertMany([
+      {
+        _id: `sess_dev1_${suffix}`,
+        expires: new Date(now.getTime() + 86400000),
+        session: "encrypted-payload-dev1",
+      },
+      {
+        _id: `sess_dev2_${suffix}`,
+        expires: new Date(now.getTime() + 86400000),
+        session: "encrypted-payload-dev2",
+      },
+      {
+        _id: `sess_other_user_${suffix}`,
+        expires: new Date(now.getTime() + 86400000),
+        session: JSON.stringify({ passport: { user: otherGuest.username } }),
+      },
+    ]);
+
+    const guestDeletionRes = await deleteAccountWithCleanup({
+      userId: guest._id,
+      sessionIds: [`sess_req_extra_${suffix}`],
+    });
+    cloudinary.uploader.destroy = origCloudinaryDestroy;
+
     assert.strictEqual(guestDeletionRes.ok, true);
     assert.strictEqual(guestDeletionRes.deletedReviewsCount, 1);
     assert.strictEqual(guestDeletionRes.originalEmail, originalGuestEmail);
+    assert(destroyedCloudinaryIds.includes(`guest_avatar_${suffix}`));
+
+    // All user sessions deleted across every device; other user's session untouched
+    assert.strictEqual(
+      await sessionsCol.countDocuments({ _id: { $in: [`sess_dev1_${suffix}`, `sess_dev2_${suffix}`] } }),
+      0,
+    );
+    assert.strictEqual(
+      await sessionsCol.countDocuments({ _id: `sess_other_user_${suffix}` }),
+      1,
+    );
 
     // Review authored by guest must be deleted and removed from listing + booking
     const reviewAfterGuestDel = await Review.findById(guestReview._id);
     assert.strictEqual(reviewAfterGuestDel, null);
     const listingAfterGuestDel = await Listing.findById(thirdPartyListing._id).lean();
     assert(!listingAfterGuestDel.reviews.some((id) => String(id) === String(guestReview._id)));
+
+    // Booking PII & checkInVerification.guestDocs anonymized while preserving GST invoice & amounts
     const pastBookingAfterGuestDel = await Booking.findById(guestPastBooking._id).lean();
     assert.strictEqual(pastBookingAfterGuestDel.reviewId, undefined);
+    assert.strictEqual(pastBookingAfterGuestDel.guestName, "Deleted Guest");
+    assert.deepStrictEqual(pastBookingAfterGuestDel.guestNames, ["Deleted Guest", "Deleted Guest"]);
+    assert.strictEqual(pastBookingAfterGuestDel.guestEmail, buildAnonymizedGuestEmail(guest._id));
+    assert.strictEqual(pastBookingAfterGuestDel.guestPhone, "0000000000");
+    assert.strictEqual(pastBookingAfterGuestDel.guestDetails[0].name, "Deleted Guest");
+    assert.strictEqual(pastBookingAfterGuestDel.guestDetails[0].age, null);
+    assert.strictEqual(pastBookingAfterGuestDel.guestDetails[0].gender, "");
+    assert.strictEqual(pastBookingAfterGuestDel.checkInVerification.guestDocs.length, 0);
+    assert.strictEqual(pastBookingAfterGuestDel.leadGuestChange.status, "none");
+    assert.strictEqual(pastBookingAfterGuestDel.leadGuestChange.requestedEmail, undefined);
+    assert.strictEqual(pastBookingAfterGuestDel.guestAuditLog.length, 0);
+    // Retained GST invoice fields:
+    assert.strictEqual(pastBookingAfterGuestDel.subtotal, 4000);
+    assert.strictEqual(pastBookingAfterGuestDel.gstRate, 0.05);
+    assert.strictEqual(pastBookingAfterGuestDel.gstAmount, 200);
     assert.strictEqual(pastBookingAfterGuestDel.totalAmount, 4200);
+    assert.strictEqual(pastBookingAfterGuestDel.platformCommissionAmount, 400);
+    assert.strictEqual(pastBookingAfterGuestDel.hostNetEarnings, 3600);
+    assert.strictEqual(pastBookingAfterGuestDel.razorpayOrderId, `order_gst_${suffix}`);
+    assert.strictEqual(pastBookingAfterGuestDel.razorpayPaymentId, `pay_gst_${suffix}`);
 
-    // Anonymized user cannot authenticate and frees original email/phone
+    // Anonymized user clears fullName, gender, age, pendingEmail, emailChange*, OTPs, phone, photo, hash/salt
     const updatedGuest = await User.findById(guest._id).lean();
     assert.strictEqual(updatedGuest.isDeleted, true);
     assert.notStrictEqual(updatedGuest.email, originalGuestEmail);
+    assert.strictEqual(updatedGuest.fullName, "");
+    assert.strictEqual(updatedGuest.gender, "");
+    assert.strictEqual(updatedGuest.age, null);
     assert.strictEqual(updatedGuest.phone, undefined);
+    assert.strictEqual(updatedGuest.profilePicture, undefined);
+    assert.strictEqual(updatedGuest.hash, undefined);
+    assert.strictEqual(updatedGuest.salt, undefined);
+    assert.strictEqual(updatedGuest.pendingEmail, undefined);
+    assert.strictEqual(updatedGuest.emailChangeOtpHash, undefined);
+    assert.strictEqual(updatedGuest.emailChangeOtpExpiresAt, undefined);
+    assert.strictEqual(updatedGuest.emailChangeOtpSentAt, undefined);
+    assert.strictEqual(updatedGuest.emailChangeOtpAttempts, 0);
+    assert.strictEqual(updatedGuest.emailChangeResendCount, 0);
+    assert.strictEqual(updatedGuest.emailChangeResendWindowStart, undefined);
+    assert.strictEqual(updatedGuest.activeSessionIds.length, 0);
     const authResult = await User.authenticate()(originalGuestEmail, "Pass@1234");
     assert(!authResult.user);
+
+    // Other guest's profile/session/data untouched
+    const otherGuestFresh = await User.findById(otherGuest._id).lean();
+    assert.strictEqual(otherGuestFresh.isDeleted, false);
+    assert.strictEqual(otherGuestFresh.email, otherGuest.email);
 
     // Email confirmation builder works
     const deletedMail = mailerService.buildAccountDeletedEmailContent({
@@ -373,6 +533,58 @@ async function run() {
     assert.strictEqual(archivedListing.checkInGuide.doorCode, "");
     assert.strictEqual(archivedListing.checkInGuide.wifiPassword, "");
     assert.strictEqual(archivedListing.hostEmail, "");
+    // HostBlock notes on archived listing are scrubbed, while otherGuest's completed booking PII stays intact
+    const scrubbedArchivedBlock = await HostBlock.findById(archivedHostBlock._id).lean();
+    assert.strictEqual(scrubbedArchivedBlock.notes, "");
+    const thirdPartyBookingOnArchivedListing = await Booking.findById(
+      hostHistoryCompletedBooking._id,
+    ).lean();
+    assert.strictEqual(thirdPartyBookingOnArchivedListing.guestEmail, otherGuest.email);
+
+    // 3. One-time legacy cleanup script tests (dry-run vs apply)
+    const legacyDirtyUser = await User.create({
+      username: `deleted_legacy_${suffix}`,
+      email: `deleted+leg_${suffix}@deleted.staypoint.invalid`,
+      isDeleted: true,
+      deletedAt: pastStart,
+      fullName: "Legacy PII Name",
+      gender: "male",
+      age: 33,
+      pendingEmail: `leg_pending_${suffix}@example.com`,
+      emailChangeOtpHash: "legacy_hash",
+      emailChangeResendCount: 2,
+      activeSessionIds: [`sess_legacy_${suffix}`],
+    });
+    createdUsers.push(legacyDirtyUser._id);
+    await sessionsCol.insertOne({
+      _id: `sess_legacy_${suffix}`,
+      expires: new Date(now.getTime() + 86400000),
+      session: "legacy-encrypted-session",
+    });
+
+    const dryRunReport = await cleanupLegacyDeletedAccounts({ dryRun: true });
+    assert(dryRunReport.dryRun === true);
+    assert(
+      dryRunReport.details.some((d) => String(d.userId) === String(legacyDirtyUser._id)),
+    );
+    // Dry-run makes zero mutations
+    assert.strictEqual((await User.findById(legacyDirtyUser._id).lean()).fullName, "Legacy PII Name");
+    assert.strictEqual(await sessionsCol.countDocuments({ _id: `sess_legacy_${suffix}` }), 1);
+
+    const applyReport = await cleanupLegacyDeletedAccounts({ dryRun: false });
+    assert.strictEqual(applyReport.dryRun, false);
+    assert(applyReport.usersUpdated >= 1);
+    const cleanedLegacyUser = await User.findById(legacyDirtyUser._id).lean();
+    assert.strictEqual(cleanedLegacyUser.fullName, "");
+    assert.strictEqual(cleanedLegacyUser.gender, "");
+    assert.strictEqual(cleanedLegacyUser.age, null);
+    assert.strictEqual(cleanedLegacyUser.pendingEmail, undefined);
+    assert.strictEqual(cleanedLegacyUser.emailChangeOtpHash, undefined);
+    assert.strictEqual(await sessionsCol.countDocuments({ _id: `sess_legacy_${suffix}` }), 0);
+
+    await sessionsCol
+      .deleteMany({ _id: { $in: [`sess_other_user_${suffix}`] } })
+      .catch(() => {});
 
     console.log("ALL ACCOUNT DELETION TESTS PASSED");
   } finally {

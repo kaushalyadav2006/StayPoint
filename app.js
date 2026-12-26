@@ -191,7 +191,26 @@ passport.deserializeUser(User.deserializeUser());
 app.use((req, res, next) => {
   if (req.user?.isDeleted) {
     req.logout(() => {});
+    if (req.session?.destroy) {
+      req.session.destroy(() => {});
+    }
     req.user = null;
+  } else if (req.user?._id && req.sessionID) {
+    const tracked = Array.isArray(req.user.activeSessionIds)
+      ? req.user.activeSessionIds
+      : [];
+    if (!tracked.includes(req.sessionID)) {
+      tracked.push(req.sessionID);
+      req.user.activeSessionIds = tracked.slice(-25);
+      void User.updateOne(
+        { _id: req.user._id, isDeleted: { $ne: true } },
+        {
+          $push: {
+            activeSessionIds: { $each: [req.sessionID], $slice: -25 },
+          },
+        },
+      ).catch(() => {});
+    }
   }
   res.locals.success = req.flash("success");
   res.locals.error = req.flash("error");
