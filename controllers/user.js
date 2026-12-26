@@ -648,21 +648,65 @@ module.exports.renderProfile = async (req, res) => {
   });
 };
 
+const ALLOWED_PROFILE_GENDERS = new Set(["", "male", "female", "prefer-not-to-say"]);
+
 module.exports.updateProfile = async (req, res, next) => {
-  const { username, bio } = req.body || {};
+  const {
+    fullName,
+    username,
+    gender,
+    age,
+    bio,
+    removeProfilePicture,
+    returnTo,
+  } = req.body || {};
+
+  const targetRedirect =
+    String(returnTo || "").trim() === "/profile#tab-settings"
+      ? "/profile#tab-settings"
+      : "/profile";
+
+  const cleanFullName = String(fullName ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
   const cleanUsername = String(username || "").trim();
+  const cleanGender = String(gender ?? "").trim().toLowerCase();
+  const rawAge = age === undefined || age === null ? "" : String(age).trim();
   const cleanBio = String(bio ?? "")
     .replace(/\r\n/g, "\n")
     .trim();
 
+  if (cleanFullName && (cleanFullName.length < 2 || cleanFullName.length > 80)) {
+    req.flash("error", "Full name must be between 2 and 80 characters.");
+    return res.redirect(targetRedirect);
+  }
+
   if (cleanUsername.length < 2 || cleanUsername.length > 40) {
     req.flash("error", "Username must be between 2 and 40 characters.");
-    return res.redirect("/profile");
+    return res.redirect(targetRedirect);
+  }
+
+  if (!ALLOWED_PROFILE_GENDERS.has(cleanGender)) {
+    req.flash("error", "Please select a valid gender option.");
+    return res.redirect(targetRedirect);
+  }
+
+  let parsedAge = null;
+  if (rawAge !== "") {
+    if (!/^\d+$/.test(rawAge)) {
+      req.flash("error", "Please enter a valid whole-number age between 1 and 120.");
+      return res.redirect(targetRedirect);
+    }
+    parsedAge = Number(rawAge);
+    if (!Number.isInteger(parsedAge) || parsedAge < 1 || parsedAge > 120) {
+      req.flash("error", "Please enter a valid age between 1 and 120.");
+      return res.redirect(targetRedirect);
+    }
   }
 
   if (cleanBio.length > 240) {
     req.flash("error", "Bio must be 240 characters or fewer.");
-    return res.redirect("/profile");
+    return res.redirect(targetRedirect);
   }
 
   const duplicateUsername = await User.findOne({
@@ -672,14 +716,39 @@ module.exports.updateProfile = async (req, res, next) => {
 
   if (duplicateUsername) {
     req.flash("error", "That username is already taken. Please choose another.");
-    return res.redirect("/profile");
+    return res.redirect(targetRedirect);
   }
 
+  const previousFilename = req.user.profilePicture?.filename;
+  let filenameToDestroy = null;
+
+  if (req.file) {
+    req.user.profilePicture = {
+      url: req.file.path,
+      filename: req.file.filename,
+    };
+    if (previousFilename && previousFilename !== req.file.filename) {
+      filenameToDestroy = previousFilename;
+    }
+  } else if (String(removeProfilePicture || "") === "1") {
+    if (previousFilename) {
+      filenameToDestroy = previousFilename;
+    }
+    req.user.profilePicture = undefined;
+  }
+
+  req.user.fullName = cleanFullName;
   req.user.username = cleanUsername;
+  req.user.gender = cleanGender;
+  req.user.age = parsedAge;
   req.user.bio = cleanBio;
   await req.user.save();
 
-  refreshSessionAndRedirect(req, res, next, "Your profile was updated.", "/profile");
+  if (filenameToDestroy) {
+    await destroyCloudinaryAsset(filenameToDestroy);
+  }
+
+  refreshSessionAndRedirect(req, res, next, "Your profile was updated.", targetRedirect);
 };
 
 module.exports.becomeHost = async (req, res, next) => {
@@ -737,14 +806,38 @@ module.exports.switchAccountMode = (req, res) => {
   return res.redirect(redirectTarget);
 };
 
-module.exports.updateSettingsEmail = async (req, res, next) => {
+function clearEmailChangeState(user) {
+  user.pendingEmail = undefined;
+  user.emailChangeOtpHash = undefined;
+  user.emailChangeOtpExpiresAt = undefined;
+  user.emailChangeOtpAttempts = 0;
+}
+
+module.exports.requestEmailChangeOtp = async (req, res) => {
   const cleanEmail = String(req.body?.email || "").trim().toLowerCase();
+  const currentPassword = String(req.body?.currentPassword || "");
 
   if (!EMAIL_REGEX.test(cleanEmail)) {
     req.flash(
       "error",
       "Please enter a valid email address (e.g. name@example.com).",
     );
+    return res.redirect("/profile#tab-settings");
+  }
+
+  if (!currentPassword) {
+    req.flash("error", "Enter your current password to verify an email change.");
+    return res.redirect("/profile#tab-settings");
+  }
+
+  if (cleanEmail === String(req.user.email || "").trim().toLowerCase()) {
+    req.flash("error", "New email address must be different from your current email.");
+    return res.redirect("/profile#tab-settings");
+  }
+
+  const authentication = await req.user.authenticate(currentPassword);
+  if (!authentication?.user) {
+    req.flash("error", "Your current password is incorrect.");
     return res.redirect("/profile#tab-settings");
   }
 
@@ -758,17 +851,103 @@ module.exports.updateSettingsEmail = async (req, res, next) => {
     return res.redirect("/profile#tab-settings");
   }
 
-  req.user.email = cleanEmail;
+  const code = String(crypto.randomInt(100000, 1000000));
+  req.user.pendingEmail = cleanEmail;
+  req.user.emailChangeOtpHash = hashRecoveryOtp(code);
+  req.user.emailChangeOtpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  req.user.emailChangeOtpAttempts = 0;
+  await req.user.save();
+
+  const delivery = await mailerService.sendEmailChangeOtp({
+    to: cleanEmail,
+    username: req.user.username,
+    code,
+  });
+  if (!delivery.sent) {
+    clearEmailChangeState(req.user);
+    await req.user.save();
+    req.flash(
+      "error",
+      "Could not send the verification code to that email address. Please check email service configuration and try again.",
+    );
+    return res.redirect("/profile#tab-settings");
+  }
+
+  req.flash(
+    "success",
+    `Verification code sent to ${cleanEmail}. Enter the 6-digit code below to finish updating your email.`,
+  );
+  return res.redirect("/profile#tab-settings");
+};
+
+module.exports.verifyEmailChangeOtp = async (req, res, next) => {
+  const code = String(req.body?.otp || "").trim();
+  const pendingEmail = String(req.user.pendingEmail || "").trim().toLowerCase();
+  const expiresAt = req.user.emailChangeOtpExpiresAt
+    ? new Date(req.user.emailChangeOtpExpiresAt).getTime()
+    : 0;
+
+  if (!pendingEmail || !req.user.emailChangeOtpHash || expiresAt <= Date.now()) {
+    clearEmailChangeState(req.user);
+    await req.user.save();
+    req.flash("error", "Your email verification code expired. Please request a new code.");
+    return res.redirect("/profile#tab-settings");
+  }
+
+  if (!/^\d{6}$/.test(code)) {
+    req.flash("error", "Enter the 6-digit verification code sent to your new email.");
+    return res.redirect("/profile#tab-settings");
+  }
+
+  if (!isRecoveryOtpMatch(code, req.user.emailChangeOtpHash)) {
+    req.user.emailChangeOtpAttempts = (req.user.emailChangeOtpAttempts || 0) + 1;
+    const remaining = Math.max(0, 5 - req.user.emailChangeOtpAttempts);
+    if (remaining === 0) {
+      clearEmailChangeState(req.user);
+    }
+    await req.user.save();
+    req.flash(
+      "error",
+      remaining
+        ? `Incorrect verification code. ${remaining} ${remaining === 1 ? "attempt" : "attempts"} left.`
+        : "Too many incorrect attempts. Please request a new email verification code.",
+    );
+    return res.redirect("/profile#tab-settings");
+  }
+
+  const duplicateEmail = await User.findOne({
+    _id: { $ne: req.user._id },
+    email: new RegExp(`^${escapeRegex(pendingEmail)}$`, "i"),
+  }).select("_id");
+
+  if (duplicateEmail) {
+    clearEmailChangeState(req.user);
+    await req.user.save();
+    req.flash("error", "That email address is already registered to another account.");
+    return res.redirect("/profile#tab-settings");
+  }
+
+  req.user.email = pendingEmail;
+  clearEmailChangeState(req.user);
   await req.user.save();
 
   refreshSessionAndRedirect(
     req,
     res,
     next,
-    "Your email address has been updated.",
+    "Your new email address has been verified and updated.",
     "/profile#tab-settings",
   );
 };
+
+module.exports.cancelEmailChangeOtp = async (req, res) => {
+  clearEmailChangeState(req.user);
+  await req.user.save();
+  req.flash("success", "Pending email change cancelled.");
+  return res.redirect("/profile#tab-settings");
+};
+
+module.exports.updateSettingsEmail = module.exports.requestEmailChangeOtp;
 
 module.exports.updateSettingsPhone = async (req, res, next) => {
   const rawPhone = String(req.body?.phone || "").trim();
@@ -815,8 +994,8 @@ module.exports.updateSettingsPassword = async (req, res, next) => {
     return res.redirect("/profile#tab-settings");
   }
 
-  if (newPassword.length < 6) {
-    req.flash("error", "New password must be at least 6 characters long.");
+  if (newPassword.length < 8) {
+    req.flash("error", "New password must be at least 8 characters long.");
     return res.redirect("/profile#tab-settings");
   }
 
@@ -849,20 +1028,39 @@ module.exports.updateSettingsPassword = async (req, res, next) => {
 
 module.exports.updateSettingsPreferences = async (req, res, next) => {
   const body = req.body || {};
+  const wantsJson =
+    req.xhr ||
+    req.is("application/json") ||
+    String(req.get?.("Accept") || "").includes("application/json");
   const toBool = (val) => val === "true" || val === "on" || val === true;
+  const hostCapable = isHostUser(req.user);
 
-  req.user.notificationPreferences = {
-    bookingUpdates: toBool(body.bookingUpdates),
-    hostRequests: toBool(body.hostRequests),
+  const nextPrefs = {
+    bookingUpdates: true, // Always on: confirmations & receipts cannot be disabled
+    hostRequests: hostCapable ? toBool(body.hostRequests) : true,
     promotions: toBool(body.promotions),
   };
-  req.user.privacySettings = {
+  const nextPrivacy = {
     showProfileInReviews: toBool(body.showProfileInReviews),
     showWishlistSummary: toBool(body.showWishlistSummary),
     allowHostContact: toBool(body.allowHostContact),
   };
 
+  req.user.notificationPreferences = nextPrefs;
+  req.user.privacySettings = nextPrivacy;
+
   await req.user.save();
+
+  if (wantsJson) {
+    return req.login(req.user, (err) => {
+      if (err) return next(err);
+      return res.json({
+        ok: true,
+        notificationPreferences: nextPrefs,
+        privacySettings: nextPrivacy,
+      });
+    });
+  }
 
   refreshSessionAndRedirect(
     req,

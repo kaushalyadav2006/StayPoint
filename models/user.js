@@ -59,6 +59,24 @@ const userSchema = new Schema({
         type: Date,
         default: undefined,
     },
+    pendingEmail: {
+        type: String,
+        trim: true,
+        lowercase: true,
+        default: undefined,
+    },
+    emailChangeOtpHash: {
+        type: String,
+        default: undefined,
+    },
+    emailChangeOtpExpiresAt: {
+        type: Date,
+        default: undefined,
+    },
+    emailChangeOtpAttempts: {
+        type: Number,
+        default: 0,
+    },
     role: {
         type: String,
         enum: ["guest", "host"],
@@ -69,6 +87,23 @@ const userSchema = new Schema({
         trim: true,
         maxlength: [240, "Bio cannot exceed 240 characters."],
         default: "",
+    },
+    fullName: {
+        type: String,
+        trim: true,
+        maxlength: [80, "Full name cannot exceed 80 characters."],
+        default: "",
+    },
+    gender: {
+        type: String,
+        enum: ["", "male", "female", "prefer-not-to-say"],
+        default: "",
+    },
+    age: {
+        type: Number,
+        min: [1, "Please enter a valid age between 1 and 120."],
+        max: [120, "Please enter a valid age between 1 and 120."],
+        default: null,
     },
     notificationPreferences: {
         bookingUpdates: {

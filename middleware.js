@@ -53,12 +53,29 @@ module.exports.isloggedIn = (req, res, next) => {
 module.exports.isHostUser = isHostUser;
 
 module.exports.isHost = (req, res, next) => {
+  const wantsJson =
+    req.xhr ||
+    (typeof req.get === "function" &&
+      String(req.get("Accept") || "").includes("application/json")) ||
+    req.is?.("application/json");
   if (!req.isAuthenticated() || req.user?.isDeleted) {
+    if (wantsJson) {
+      return res.status(401).json({
+        ok: false,
+        message: "Please log in to manage properties.",
+      });
+    }
     if (req.session) req.session.redirectUrl = req.originalUrl;
     req.flash("error", "Please log in to manage properties.");
     return res.redirect("/login");
   }
   if (!isHostUser(req.user)) {
+    if (wantsJson) {
+      return res.status(403).json({
+        ok: false,
+        message: "A host account is required to access host resources.",
+      });
+    }
     req.flash("error", "A host account is required to manage properties.");
     return res.redirect("/listings");
   }

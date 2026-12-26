@@ -56,7 +56,12 @@ router
 
 router.get("/logout", userController.logout);
 router.get("/profile", isloggedIn, wrapAsync(userController.renderProfile));
-router.post("/profile/update", isloggedIn, wrapAsync(userController.updateProfile));
+router.post(
+  "/profile/update",
+  isloggedIn,
+  upload.single("profilePicture"),
+  wrapAsync(userController.updateProfile),
+);
 router.post(
   "/profile/become-host",
   isloggedIn,
@@ -69,9 +74,27 @@ router.post(
   userController.switchAccountMode,
 );
 router.post(
+  "/profile/settings/email/request-otp",
+  isloggedIn,
+  authLimiter,
+  wrapAsync(userController.requestEmailChangeOtp),
+);
+router.post(
+  "/profile/settings/email/verify",
+  isloggedIn,
+  authLimiter,
+  wrapAsync(userController.verifyEmailChangeOtp),
+);
+router.post(
+  "/profile/settings/email/cancel",
+  isloggedIn,
+  wrapAsync(userController.cancelEmailChangeOtp),
+);
+router.post(
   "/profile/settings/email",
   isloggedIn,
-  wrapAsync(userController.updateSettingsEmail),
+  authLimiter,
+  wrapAsync(userController.requestEmailChangeOtp),
 );
 router.post(
   "/profile/settings/phone",

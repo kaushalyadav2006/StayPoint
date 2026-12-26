@@ -358,7 +358,16 @@
     if (!dialog) return;
 
     const form = dialog.querySelector(".sp-edit-profile-form");
+    const returnToInput = document.getElementById("editProfileReturnTo");
+    const removePhotoFlagInput = document.getElementById("editProfileRemovePhotoFlag");
+    const photoPreview = document.getElementById("editProfilePhotoPreview");
+    const photoInput = document.getElementById("editProfilePhotoInput");
+    const choosePhotoBtn = document.getElementById("editProfileChoosePhotoBtn");
+    const removePhotoBtn = document.getElementById("editProfileRemovePhotoBtn");
+    const fullNameInput = document.getElementById("editProfileFullName");
     const usernameInput = document.getElementById("editProfileUsername");
+    const genderInput = document.getElementById("editProfileGender");
+    const ageInput = document.getElementById("editProfileAge");
     const bioInput = document.getElementById("editProfileBio");
     const bioCountEl = document.getElementById("editProfileBioCount");
     const openBtn = document.getElementById("openEditProfileBtn");
@@ -366,11 +375,52 @@
     const cancelBtn = document.getElementById("cancelEditProfileBtn");
 
     let fallbackInvoker = null;
+    let tempObjectUrl = null;
+
+    const revokeTempUrl = () => {
+      if (tempObjectUrl && typeof URL.revokeObjectURL === "function") {
+        URL.revokeObjectURL(tempObjectUrl);
+        tempObjectUrl = null;
+      }
+    };
+
+    const renderPhotoPreview = (srcUrl) => {
+      if (!photoPreview) return;
+      photoPreview.textContent = "";
+      if (srcUrl) {
+        const img = document.createElement("img");
+        img.src = srcUrl;
+        img.alt = "Selected profile picture";
+        photoPreview.appendChild(img);
+        if (removePhotoBtn) removePhotoBtn.hidden = false;
+        const label = choosePhotoBtn?.querySelector("span");
+        if (label) label.textContent = "Change photo";
+      } else {
+        const span = document.createElement("span");
+        span.textContent = photoPreview.getAttribute("data-initial") || "S";
+        photoPreview.appendChild(span);
+        if (removePhotoBtn) removePhotoBtn.hidden = true;
+        const label = choosePhotoBtn?.querySelector("span");
+        if (label) label.textContent = "Upload photo";
+      }
+    };
 
     const updateBioCounter = () => {
       if (bioInput && bioCountEl) {
         bioCountEl.textContent = `${bioInput.value.length} / 240`;
       }
+    };
+
+    const validateFullName = () => {
+      if (!fullNameInput) return true;
+      const val = fullNameInput.value.trim();
+      if (val && (val.length < 2 || val.length > 80)) {
+        return setFieldValidity(
+          fullNameInput,
+          "Full name must be between 2 and 80 characters.",
+        );
+      }
+      return setFieldValidity(fullNameInput, "");
     };
 
     const validateUsername = () => {
@@ -386,6 +436,29 @@
       return setFieldValidity(usernameInput, "");
     };
 
+    const validateGender = () => {
+      if (!genderInput) return true;
+      const allowed = new Set(["", "male", "female", "prefer-not-to-say"]);
+      if (!allowed.has(String(genderInput.value || "").trim())) {
+        return setFieldValidity(genderInput, "Please select a valid gender option.");
+      }
+      return setFieldValidity(genderInput, "");
+    };
+
+    const validateAge = () => {
+      if (!ageInput) return true;
+      const raw = ageInput.value.trim();
+      if (!raw) return setFieldValidity(ageInput, "");
+      if (!/^\d+$/.test(raw)) {
+        return setFieldValidity(ageInput, "Please enter a valid age between 1 and 120.");
+      }
+      const parsed = Number(raw);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 120) {
+        return setFieldValidity(ageInput, "Please enter a valid age between 1 and 120.");
+      }
+      return setFieldValidity(ageInput, "");
+    };
+
     const validateBio = () => {
       if (!bioInput) return true;
       if (bioInput.value.length > 240) {
@@ -396,7 +469,7 @@
 
     const resetValidation = () => {
       form?.classList.remove("was-validated");
-      [usernameInput, bioInput].forEach((input) => {
+      [fullNameInput, usernameInput, genderInput, ageInput, bioInput].forEach((input) => {
         if (!input) return;
         if (typeof input.setCustomValidity === "function") {
           input.setCustomValidity("");
@@ -410,14 +483,46 @@
       fallbackInvoker = triggerEl || document.activeElement;
       resetValidation();
       updateBioCounter();
+      revokeTempUrl();
+      if (photoInput) photoInput.value = "";
+      if (removePhotoFlagInput) removePhotoFlagInput.value = "0";
+      if (photoPreview) {
+        renderPhotoPreview(photoPreview.getAttribute("data-original-url") || "");
+      }
+      if (returnToInput) {
+        returnToInput.value =
+          triggerEl?.getAttribute("data-edit-return") || "/profile";
+      }
 
       if (typeof dialog.showModal === "function") {
         if (!dialog.open) dialog.showModal();
       } else {
         dialog.setAttribute("open", "");
       }
-      usernameInput?.focus?.();
+      (fullNameInput || usernameInput)?.focus?.();
     };
+
+    choosePhotoBtn?.addEventListener("click", () => {
+      photoInput?.click?.();
+    });
+
+    photoInput?.addEventListener("change", () => {
+      const file = photoInput.files?.[0];
+      if (!file) return;
+      revokeTempUrl();
+      if (removePhotoFlagInput) removePhotoFlagInput.value = "0";
+      if (typeof URL.createObjectURL === "function") {
+        tempObjectUrl = URL.createObjectURL(file);
+        renderPhotoPreview(tempObjectUrl);
+      }
+    });
+
+    removePhotoBtn?.addEventListener("click", () => {
+      revokeTempUrl();
+      if (photoInput) photoInput.value = "";
+      if (removePhotoFlagInput) removePhotoFlagInput.value = "1";
+      renderPhotoPreview("");
+    });
 
     const closeDialog = () => {
       const passwordInput = document.getElementById("becomeHostCurrentPassword");
@@ -430,6 +535,9 @@
       }
     };
 
+    document.querySelectorAll("[data-open-edit-profile]").forEach((btn) => {
+      btn.addEventListener("click", () => openDialog(btn));
+    });
     openBtn?.addEventListener("click", () => openDialog(openBtn));
     closeBtn?.addEventListener("click", closeDialog);
     cancelBtn?.addEventListener("click", closeDialog);
@@ -445,10 +553,25 @@
 
     enableLightDismissFallback(dialog);
 
+    fullNameInput?.addEventListener("blur", validateFullName);
+    fullNameInput?.addEventListener("input", () => {
+      if (fullNameInput.classList.contains("is-invalid") || form?.classList.contains("was-validated")) {
+        validateFullName();
+      }
+    });
+
     usernameInput?.addEventListener("blur", validateUsername);
     usernameInput?.addEventListener("input", () => {
       if (usernameInput.classList.contains("is-invalid") || form?.classList.contains("was-validated")) {
         validateUsername();
+      }
+    });
+
+    genderInput?.addEventListener("change", validateGender);
+    ageInput?.addEventListener("blur", validateAge);
+    ageInput?.addEventListener("input", () => {
+      if (ageInput.classList.contains("is-invalid") || form?.classList.contains("was-validated")) {
+        validateAge();
       }
     });
 
@@ -461,10 +584,16 @@
     bioInput?.addEventListener("blur", validateBio);
 
     form?.addEventListener("submit", (event) => {
+      const okFullName = validateFullName();
       const okUsername = validateUsername();
+      const okGender = validateGender();
+      const okAge = validateAge();
       const okBio = validateBio();
       const valid =
+        okFullName &&
         okUsername &&
+        okGender &&
+        okAge &&
         okBio &&
         (typeof form.checkValidity === "function" ? form.checkValidity() : true);
 
@@ -473,14 +602,19 @@
         event.stopPropagation();
         form.classList.add("was-validated");
         const firstInvalid =
+          (!okFullName && fullNameInput) ||
           (!okUsername && usernameInput) ||
+          (!okGender && genderInput) ||
+          (!okAge && ageInput) ||
           (!okBio && bioInput) ||
           form.querySelector(":invalid");
         firstInvalid?.focus?.();
         return;
       }
 
+      if (fullNameInput) fullNameInput.value = fullNameInput.value.trim();
       if (usernameInput) usernameInput.value = usernameInput.value.trim();
+      if (ageInput) ageInput.value = ageInput.value.trim();
       if (bioInput) bioInput.value = bioInput.value.trim();
     });
   }
@@ -592,42 +726,71 @@
   }
 
   function initSettingsForms() {
-    const settingsEmailInput = document.getElementById("settingsEmailInput");
-    const emailForm = settingsEmailInput?.closest("form");
+    // 1. Phone form (10-digit validation)
+    const phoneForm = document.getElementById("settingsPhoneForm");
+    const phoneInput = document.getElementById("settingsPhoneInput");
+    if (phoneForm && phoneInput) {
+      const validatePhone = () => {
+        const raw = phoneInput.value.replace(/\D/g, "").slice(0, 10);
+        if (phoneInput.value !== raw) phoneInput.value = raw;
+        if (!raw) return setFieldValidity(phoneInput, "");
+        if (!/^\d{10}$/.test(raw)) {
+          return setFieldValidity(phoneInput, "Please enter a valid 10-digit mobile number.");
+        }
+        return setFieldValidity(phoneInput, "");
+      };
+      phoneInput.addEventListener("input", validatePhone);
+      phoneForm.addEventListener("submit", (event) => {
+        if (!validatePhone()) {
+          event.preventDefault();
+          event.stopPropagation();
+          phoneForm.classList.add("was-validated");
+          phoneInput.focus?.();
+        }
+      });
+    }
 
-    if (settingsEmailInput && emailForm) {
-      const validateSettingsEmail = () => {
+    // 2. Email change form (requires valid new email + current password)
+    const emailForm = document.getElementById("settingsEmailForm");
+    const settingsEmailInput = document.getElementById("settingsEmailInput");
+    const settingsEmailPw = document.getElementById("settingsEmailPasswordInput");
+    if (emailForm && settingsEmailInput && settingsEmailPw) {
+      const validateEmail = () => {
         const val = settingsEmailInput.value.trim();
-        if (!val) return setFieldValidity(settingsEmailInput, "Please enter an email address.");
+        if (!val) return setFieldValidity(settingsEmailInput, "Please enter a new email address.");
         if (!EMAIL_PATTERN.test(val)) {
           return setFieldValidity(settingsEmailInput, "Please enter a valid email address.");
         }
         return setFieldValidity(settingsEmailInput, "");
       };
-
-      settingsEmailInput.addEventListener("blur", validateSettingsEmail);
-      settingsEmailInput.addEventListener("input", () => {
-        if (settingsEmailInput.classList.contains("is-invalid") || emailForm.classList.contains("was-validated")) {
-          validateSettingsEmail();
+      const validateEmailPw = () => {
+        if (!settingsEmailPw.value) {
+          return setFieldValidity(settingsEmailPw, "Please enter your current password.");
         }
-      });
-
+        return setFieldValidity(settingsEmailPw, "");
+      };
+      settingsEmailInput.addEventListener("blur", validateEmail);
+      settingsEmailPw.addEventListener("blur", validateEmailPw);
       emailForm.addEventListener("submit", (event) => {
-        if (!validateSettingsEmail()) {
+        const okEmail = validateEmail();
+        const okPw = validateEmailPw();
+        if (!okEmail || !okPw) {
           event.preventDefault();
           event.stopPropagation();
           emailForm.classList.add("was-validated");
-          settingsEmailInput.focus?.();
+          (!okEmail ? settingsEmailInput : settingsEmailPw).focus?.();
           return;
         }
         settingsEmailInput.value = settingsEmailInput.value.trim();
       });
     }
 
+    // 3. Password change form (minimum 8 chars; mismatch shown ONLY when new & confirm differ)
     const passwordForm = document.querySelector(".sp-password-form");
     const currentPw = document.getElementById("currentPasswordInput");
     const newPw = document.getElementById("newPasswordInput");
     const confirmPw = document.getElementById("confirmPasswordInput");
+    const mismatchEl = document.getElementById("passwordMismatchFeedback");
 
     if (passwordForm && currentPw && newPw && confirmPw) {
       const validateCurrentPw = () => {
@@ -638,32 +801,42 @@
       };
 
       const validateNewPw = () => {
-        if (!newPw.value || newPw.value.length < 6) {
-          return setFieldValidity(newPw, "New password must be at least 6 characters.");
+        if (!newPw.value || newPw.value.length < 8) {
+          return setFieldValidity(newPw, "Minimum 8 characters required.");
         }
         return setFieldValidity(newPw, "");
       };
 
-      const validateConfirmPw = () => {
-        if (!confirmPw.value || confirmPw.value !== newPw.value) {
-          return setFieldValidity(confirmPw, "Passwords must match.");
+      const validateConfirmPw = (forceShowMismatch = false) => {
+        const hasConfirm = confirmPw.value.length > 0;
+        const mismatch = (hasConfirm || forceShowMismatch) && confirmPw.value !== newPw.value;
+        if (mismatch) {
+          if (mismatchEl) mismatchEl.hidden = false;
+          return setFieldValidity(confirmPw, "New passwords do not match.");
+        }
+        if (mismatchEl) mismatchEl.hidden = true;
+        if (!hasConfirm) {
+          confirmPw.classList.remove("is-invalid", "is-valid");
+          confirmPw.setCustomValidity("Please confirm your new password.");
+          return false;
         }
         return setFieldValidity(confirmPw, "");
       };
 
       currentPw.addEventListener("blur", validateCurrentPw);
       newPw.addEventListener("blur", validateNewPw);
-      confirmPw.addEventListener("blur", validateConfirmPw);
-      confirmPw.addEventListener("input", () => {
-        if (confirmPw.classList.contains("is-invalid") || passwordForm.classList.contains("was-validated")) {
-          validateConfirmPw();
-        }
+      newPw.addEventListener("input", () => {
+        if (confirmPw.value.length > 0) validateConfirmPw(false);
+      });
+      confirmPw.addEventListener("input", () => validateConfirmPw(false));
+      confirmPw.addEventListener("blur", () => {
+        if (confirmPw.value.length > 0) validateConfirmPw(true);
       });
 
       passwordForm.addEventListener("submit", (event) => {
         const ok1 = validateCurrentPw();
         const ok2 = validateNewPw();
-        const ok3 = validateConfirmPw();
+        const ok3 = validateConfirmPw(true);
         if (!ok1 || !ok2 || !ok3) {
           event.preventDefault();
           event.stopPropagation();
@@ -672,6 +845,107 @@
         }
       });
     }
+
+    // 4. Auto-saving preference toggles + Display controls
+    const prefSwitches = Array.from(document.querySelectorAll(".sp-auto-pref-switch"));
+    const statusTimers = new WeakMap();
+    const showGroupStatus = (groupName, message, isError = false) => {
+      const statusEl = document.querySelector(`[data-pref-status="${groupName}"]`);
+      if (!statusEl) return;
+      statusEl.textContent = message;
+      statusEl.className = `sp-pref-status ${isError ? "is-error" : "is-saved"}`;
+      const prevTimer = statusTimers.get(statusEl);
+      if (prevTimer) clearTimeout(prevTimer);
+      statusTimers.set(
+        statusEl,
+        setTimeout(() => {
+          statusEl.textContent = "";
+          statusEl.className = "sp-pref-status";
+        }, 3000),
+      );
+    };
+
+    const syncSavedStatVisibility = (checked) => {
+      const statCell = document.getElementById("profileSavedStatCell");
+      if (statCell) {
+        statCell.hidden = !checked;
+      }
+    };
+
+    prefSwitches.forEach((toggle) => {
+      toggle.addEventListener("change", async () => {
+        const groupName = toggle.getAttribute("data-pref-group") || "notifications";
+        const prevChecked = !toggle.checked;
+        const payload = {};
+        prefSwitches.forEach((sw) => {
+          if (sw.name) payload[sw.name] = sw.checked;
+        });
+
+        toggle.disabled = true;
+        showGroupStatus(groupName, "Saving...");
+        try {
+          const res = await fetch("/profile/settings/preferences", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            throw new Error(data.message || "Unable to save preference.");
+          }
+          if (toggle.name === "showWishlistSummary") {
+            syncSavedStatVisibility(toggle.checked);
+          }
+          showGroupStatus(groupName, "Saved");
+        } catch (err) {
+          toggle.checked = prevChecked;
+          if (toggle.name === "showWishlistSummary") {
+            syncSavedStatVisibility(prevChecked);
+          }
+          showGroupStatus(groupName, err?.message || "Save failed. Reverted.", true);
+        } finally {
+          toggle.disabled = false;
+        }
+      });
+    });
+
+    // Display: Dark mode toggle synced with global header toggle
+    const settingsDarkSwitch = document.getElementById("settingsDisplayDarkMode");
+    const globalThemeToggle = document.getElementById("themeToggle");
+    if (settingsDarkSwitch) {
+      const syncDarkSwitch = () => {
+        settingsDarkSwitch.checked = document.documentElement.classList.contains("dark-mode");
+      };
+      syncDarkSwitch();
+      settingsDarkSwitch.addEventListener("change", () => {
+        if (globalThemeToggle) {
+          const currentlyDark = document.documentElement.classList.contains("dark-mode");
+          if (currentlyDark !== settingsDarkSwitch.checked) {
+            globalThemeToggle.click();
+          }
+        } else {
+          document.documentElement.classList.toggle("dark-mode", settingsDarkSwitch.checked);
+          document.documentElement.dataset.bsTheme = settingsDarkSwitch.checked ? "dark" : "light";
+          localStorage.setItem("staypoint-theme", settingsDarkSwitch.checked ? "dark" : "light");
+        }
+        showGroupStatus("display", "Saved");
+      });
+      globalThemeToggle?.addEventListener("click", () => {
+        setTimeout(syncDarkSwitch, 0);
+      });
+    }
+
+    // 5. Left sidebar navigation active state
+    const navLinks = Array.from(document.querySelectorAll("[data-settings-nav]"));
+    navLinks.forEach((link) => {
+      link.addEventListener("click", () => {
+        navLinks.forEach((l) => l.classList.remove("is-active"));
+        link.classList.add("is-active");
+      });
+    });
 
     document.querySelectorAll("[data-toggle-password]").forEach((btn) => {
       btn.addEventListener("click", () => {

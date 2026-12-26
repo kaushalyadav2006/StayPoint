@@ -14932,6 +14932,207 @@ html.dark-mode .sp-deletion-ready-note {
   color: #6ee7b7;
 }
 
+/* Settings Sidebar & Section Stack */
+.sp-settings-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.sp-settings-sidebar {
+  position: sticky;
+  top: 86px;
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.75rem;
+  border: 1px solid var(--sp-border);
+  border-radius: 16px;
+  background: var(--sp-surface);
+  box-shadow: var(--sp-shadow);
+}
+
+.sp-settings-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 40px;
+  padding: 0.45rem 0.75rem;
+  border-radius: 10px;
+  color: var(--sp-text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.sp-settings-nav-link:hover,
+.sp-settings-nav-link:focus-visible {
+  background: var(--sp-hover);
+  color: var(--sp-text);
+}
+
+.sp-settings-nav-link.is-active {
+  background: var(--sp-accent-soft);
+  color: var(--sp-accent);
+  font-weight: 700;
+}
+
+.sp-settings-nav-link.is-danger {
+  color: #dc2626;
+}
+
+.sp-settings-nav-link.is-danger:hover,
+.sp-settings-nav-link.is-danger.is-active {
+  background: #fff1f2;
+  color: #b91c1c;
+}
+
+.sp-settings-content {
+  display: grid;
+  gap: 1.15rem;
+  min-width: 0;
+}
+
+.sp-settings-content > section[id] {
+  scroll-margin-top: 90px;
+}
+
+.sp-sub-heading {
+  margin: 0 0 0.25rem;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--sp-text);
+}
+
+.sp-readonly-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem 1rem;
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--sp-border);
+  border-radius: 12px;
+  background: var(--sp-surface-subtle);
+}
+
+.sp-readonly-meta dt {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--sp-text-muted);
+}
+
+.sp-readonly-meta dd {
+  margin: 0.12rem 0 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--sp-text);
+  word-break: break-all;
+}
+
+.sp-meta-footnote {
+  margin: 0.5rem 0 0;
+}
+
+.sp-pending-email-box {
+  margin-top: 0.65rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid #f5d0a9;
+  border-radius: 12px;
+  background: #fffaf2;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.sp-pending-email-box small {
+  display: block;
+  color: var(--sp-text-muted);
+  font-size: 0.78rem;
+}
+
+.sp-always-on-pill {
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: #eaf8f1;
+  color: #167a56;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sp-pref-status {
+  font-size: 0.78rem;
+  font-weight: 700;
+  min-height: 1.2em;
+}
+
+.sp-pref-status.is-saved {
+  color: #167a56;
+}
+
+.sp-pref-status.is-error {
+  color: #dc2626;
+}
+
+.sp-danger-card h2 {
+  color: #b91c1c;
+}
+
+@media (max-width: 900px) {
+  .sp-settings-layout {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  .sp-settings-sidebar {
+    position: static;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 0.35rem;
+    padding: 0.5rem;
+  }
+  .sp-settings-nav-link {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .sp-readonly-meta {
+    grid-template-columns: 1fr;
+  }
+}
+
+html.dark-mode .sp-settings-nav-link.is-danger {
+  color: #fda4af;
+}
+
+html.dark-mode .sp-settings-nav-link.is-danger:hover,
+html.dark-mode .sp-settings-nav-link.is-danger.is-active {
+  background: #361d21;
+  color: #fecdd3;
+}
+
+html.dark-mode .sp-pending-email-box {
+  background: #332717;
+  border-color: #5b4524;
+  color: #f5cd79;
+}
+
+html.dark-mode .sp-always-on-pill,
+html.dark-mode .sp-pref-status.is-saved {
+  background: #182e25;
+  color: #6ee7b7;
+}
+
+html.dark-mode .sp-pref-status.is-saved {
+  background: transparent;
+}
+
+html.dark-mode .sp-pref-status.is-error,
+html.dark-mode .sp-danger-card h2 {
+  color: #fda4af;
+}
+
 .sp-booking-card [hidden] {
   display: none !important;
 }
@@ -15143,4 +15344,86 @@ html.dark-mode .sp-booking-form .sp-date-native-input {
   max-height: 150px;
   overflow-y: auto;
   padding-right: 0.15rem;
+}
+
+.sp-edit-photo-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.85rem 0.95rem;
+  margin-bottom: 1rem;
+  border: 1px solid #eadbd8;
+  border-radius: 14px;
+  background: #fdf9f8;
+}
+
+.sp-edit-photo-preview {
+  width: 60px;
+  height: 60px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff1f2;
+  color: #e11d48;
+  font-size: 1.35rem;
+  font-weight: 800;
+  border: 1px solid #fecdd3;
+}
+
+.sp-edit-photo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sp-edit-photo-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.sp-edit-photo-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sp-btn-sm {
+  padding: 0.42rem 0.8rem;
+  font-size: 0.82rem;
+  min-height: 36px;
+}
+
+.sp-edit-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+@media (max-width: 560px) {
+  .sp-edit-profile-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .sp-edit-photo-row {
+    align-items: flex-start;
+  }
+}
+
+html.dark-mode .sp-edit-photo-row {
+  background: #1c1819;
+  border-color: #3a3133;
+}
+
+html.dark-mode .sp-edit-photo-preview {
+  background: #36151e;
+  border-color: #7f1d35;
+  color: #fda4af;
 }

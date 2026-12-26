@@ -1478,8 +1478,89 @@ async function run() {
   assert(blockedProfileHtml.includes('id="deleteAccountDialog"'));
   assert(blockedProfileHtml.includes("/profile/delete-account"));
   assert(blockedProfileHtml.includes("/profile/listings/pause"));
-  assert(blockedProfileHtml.includes("permanently deletes every review you authored"));
-  assert(blockedProfileHtml.includes("Action required before deleting"));
+  assert(blockedProfileHtml.includes("permanently deletes all reviews you wrote"));
+  assert(blockedProfileHtml.includes("Active stays or holds prevent deletion"));
+  assert(blockedProfileHtml.includes("StayPoint account"));
+  assert(!blockedProfileHtml.includes("Save Preferences"));
+  assert(blockedProfileHtml.includes("Always on"));
+  assert(blockedProfileHtml.includes("Show saved count"));
+
+  // Settings sidebar section order & single Become a Host trigger check
+  const sidebarOrder = [
+    'href="#settings-account"',
+    'href="#settings-security"',
+    'href="#settings-notifications"',
+    'href="#settings-privacy"',
+    'href="#settings-display"',
+    'href="#settings-hosting"',
+    'href="#settings-delete"',
+  ];
+  let prevIdx = -1;
+  for (const href of sidebarOrder) {
+    const idx = blockedProfileHtml.indexOf(href);
+    assert(idx > prevIdx, `Expected ${href} in sidebar in order`);
+    prevIdx = idx;
+  }
+  const becomeHostHostMatches = blockedProfileHtml.match(/id="becomeHostBtn"/g) || [];
+  assert.strictEqual(becomeHostHostMatches.length, 0, "Host user should not see Become a Host button");
+
+  const guestProfileHtml = profileTemplate({
+    layout: () => "",
+    currUser: {
+      _id: new mongoose.Types.ObjectId(),
+      username: "guesttester",
+      email: "guest@example.com",
+      role: "guest",
+      notificationPreferences: {},
+      privacySettings: {},
+    },
+    canHost: false,
+    activeAccountMode: "guest",
+    listingCount: 0,
+    profileStats: {
+      upcomingTripsCount: 0,
+      pastTripsCount: 0,
+      totalTrips: 0,
+      totalListings: 0,
+      totalHostBookings: 0,
+      pendingHostRequestsCount: 0,
+      confirmedHostBookingsCount: 0,
+      totalReviews: 0,
+    },
+    upcomingTrips: [],
+    allTrips: [],
+    yourListings: [],
+    hostBookingsList: [],
+    myReviews: [],
+    recentActivities: [],
+    wishlistCatalog: [],
+    deletionEligibility: {
+      eligible: true,
+      canPauseListings: false,
+      blockers: [],
+      counts: {
+        guestUpcomingBookings: 0,
+        guestActiveHolds: 0,
+        hostUpcomingBookings: 0,
+        hostActiveHolds: 0,
+        ownedListingsCount: 0,
+        activeListingsCount: 0,
+        authoredReviewsCount: 0,
+      },
+    },
+  });
+  const becomeHostMatches = guestProfileHtml.match(/id="becomeHostBtn"/g) || [];
+  assert.strictEqual(becomeHostMatches.length, 1, "Expected exactly one Become a Host trigger");
+  assert(guestProfileHtml.indexOf('id="becomeHostBtn"') > guestProfileHtml.indexOf('id="settings-hosting"'));
+  assert(guestProfileHtml.includes('id="becomeHostDialog"'));
+  assert(blockedProfileHtml.indexOf("Show saved count") > blockedProfileHtml.indexOf('id="settings-display"'));
+  assert(blockedProfileHtml.indexOf("Show saved count") < blockedProfileHtml.indexOf('id="settings-hosting"'));
+  assert(guestProfileHtml.includes('id="editProfileFullName"'));
+  assert(guestProfileHtml.includes('id="editProfileGender"'));
+  assert(guestProfileHtml.includes('id="editProfileAge"'));
+  assert(guestProfileHtml.includes('id="editProfilePhotoInput"'));
+  assert(guestProfileHtml.includes('enctype="multipart/form-data"'));
+  assert(/SP-[A-F0-9]{8}/.test(guestProfileHtml), "Expected readable SP-XXXXXXXX User ID");
 
   console.log("ALL SMOKE TESTS PASSED");
 }

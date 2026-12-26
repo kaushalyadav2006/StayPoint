@@ -338,7 +338,7 @@
             <div id="primaryGuestSection" class="sp-primary-guest-fields" hidden>
               <div class="sp-field">
                 <label id="guestNameLabel" for="guestName">Full Name <span class="required-star" aria-hidden="true">*</span></label>
-                <input id="guestName" name="booking[guestName]" type="text" class="sp-control" required minlength="2" maxlength="80" value="<%= currUser.username || '' %>" autocomplete="name" placeholder="Primary guest name">
+                <input id="guestName" name="booking[guestName]" type="text" class="sp-control" required minlength="2" maxlength="80" value="<%= currUser.fullName || currUser.username || '' %>" autocomplete="name" placeholder="Primary guest name">
               </div>
               <div class="sp-date-pair">
                 <div class="sp-field">

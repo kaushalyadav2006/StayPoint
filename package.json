@@ -22,7 +22,8 @@
     "test:extension": "node tests/extension.test.js",
     "test:features": "node tests/features.test.js",
     "test:guests": "node tests/guestManagement.test.js",
-    "test:account": "node tests/accountDeletion.test.js"
+    "test:account": "node tests/accountDeletion.test.js",
+    "test:settings": "node tests/settings.test.js"
   },
   
   "keywords": [],
