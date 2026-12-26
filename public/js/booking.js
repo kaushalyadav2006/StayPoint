@@ -44,6 +44,8 @@ const guestCapacityAlert = document.getElementById("guestCapacityAlert");
 const guestCapacityAlertMsg = document.getElementById("guestCapacityAlertMsg");
 const addAnotherRoomBtn = document.getElementById("addAnotherRoomBtn");
 const guestLimitNote = document.getElementById("guestLimitNote");
+const guestsDropdown = document.getElementById("guestsDropdown");
+const closeGuestsMenuBtn = document.getElementById("closeGuestsMenuBtn");
 const maxGuestsPerRoom = Math.max(
   1,
   Math.min(20, Number(bookingForm?.dataset.maxGuestsPerRoom || 2)),
@@ -697,7 +699,8 @@ function evaluateGuestCapacityClient() {
   const adults = Math.max(1, Number(adultsInput?.value || 1));
   const children = Math.max(0, Number(childrenInput?.value || 0));
   const infants = Math.max(0, Number(infantsInput?.value || 0));
-  const total = adults + children + infants;
+  const countedGuests = adults + children;
+  const total = countedGuests + infants;
   const maxForRooms = rooms * maxGuestsPerRoom;
   if (adults < rooms) {
     return {
@@ -707,12 +710,14 @@ function evaluateGuestCapacityClient() {
       rooms,
       adults,
       children,
+      infants,
+      countedGuests,
       total,
       maxForRooms,
       message: `At least 1 adult is required per room (${rooms} ${rooms === 1 ? "adult" : "adults"} needed for ${rooms} ${rooms === 1 ? "room" : "rooms"}).`,
     };
   }
-  if (total > maxForRooms) {
+  if (countedGuests > maxForRooms) {
     const canAddRoom = rooms < currentMaxAvailableRooms;
     return {
       ok: false,
@@ -721,11 +726,13 @@ function evaluateGuestCapacityClient() {
       rooms,
       adults,
       children,
+      infants,
+      countedGuests,
       total,
       maxForRooms,
       message: canAddRoom
-        ? `${total} guests exceed ${rooms} ${rooms === 1 ? "room" : "rooms"} (max ${maxGuestsPerRoom}/room). Add another room or reduce guests.`
-        : `Maximum ${maxForRooms} ${maxForRooms === 1 ? "guest" : "guests"} allowed for ${rooms} ${rooms === 1 ? "room" : "rooms"} (${maxGuestsPerRoom}/room).`,
+        ? `${countedGuests} guests exceed ${rooms} ${rooms === 1 ? "room" : "rooms"} (max ${maxForRooms}, not including infants). Add another room or reduce guests.`
+        : `This place has a maximum of ${maxForRooms} ${maxForRooms === 1 ? "guest" : "guests"} for ${rooms} ${rooms === 1 ? "room" : "rooms"}, not including infants.`,
     };
   }
   return {
@@ -735,6 +742,8 @@ function evaluateGuestCapacityClient() {
     rooms,
     adults,
     children,
+    infants,
+    countedGuests,
     total,
     maxForRooms,
     message: "",
@@ -744,7 +753,7 @@ function evaluateGuestCapacityClient() {
 function renderGuestCapacityHelp() {
   const check = evaluateGuestCapacityClient();
   if (guestLimitNote) {
-    guestLimitNote.textContent = `Max ${check.maxForRooms} ${check.maxForRooms === 1 ? "guest" : "guests"} for ${check.rooms} ${check.rooms === 1 ? "room" : "rooms"} (${maxGuestsPerRoom}/room, min 1 adult per room)`;
+    guestLimitNote.textContent = `This place has a maximum of ${check.maxForRooms} ${check.maxForRooms === 1 ? "guest" : "guests"} for ${check.rooms} ${check.rooms === 1 ? "room" : "rooms"}, not including infants.`;
   }
   if (guestCapacityAlert && guestCapacityAlertMsg) {
     if (!check.ok) {
@@ -759,7 +768,7 @@ function renderGuestCapacityHelp() {
     }
   }
   if (guestCountInput) {
-    guestCountInput.max = String(check.maxForRooms);
+    guestCountInput.max = String(check.maxForRooms + 20);
   }
   return check;
 }
@@ -1375,14 +1384,19 @@ function syncSmartGuestCounters() {
 
   const capCheck = renderGuestCapacityHelp();
   const maxForCurrentRooms = capCheck.maxForRooms;
-  const overLimit = total > maxForCurrentRooms;
+  const counted = a + c;
+  const overLimit = counted > maxForCurrentRooms;
 
   document.querySelectorAll("[data-guest-step]").forEach((btn) => {
     const role = btn.dataset.guestStep;
     const delta = Number(btn.dataset.delta || 0);
     if (delta > 0) {
-      // Allow stepping 1 past the room limit so the user gets "Add another room" help without silently altering rooms or price.
-      btn.disabled = overLimit;
+      if (role === "infants") {
+        btn.disabled = i >= 10;
+      } else {
+        // Allow stepping 1 past the room limit so the user gets "Add another room" help without silently altering rooms or price.
+        btn.disabled = overLimit;
+      }
     } else if (role === "adults") {
       btn.disabled = a <= 1;
     } else if (role === "children") {
@@ -1403,15 +1417,20 @@ document.querySelectorAll("[data-guest-step]").forEach((btn) => {
     let c = Math.max(0, Number(childrenInput.value || 0));
     let i = Math.max(0, Number(infantsInput?.value || 0));
     const maxForRooms = getSelectedRoomsBooked() * maxGuestsPerRoom;
-    if (delta > 0 && a + c + i > maxForRooms) return;
+    if (delta > 0 && role !== "infants" && a + c > maxForRooms) return;
+    if (delta > 0 && role === "infants" && i >= 10) return;
     if (role === "adults") a = Math.max(1, a + delta);
     if (role === "children") c = Math.max(0, c + delta);
-    if (role === "infants") i = Math.max(0, i + delta);
+    if (role === "infants") i = Math.max(0, Math.min(10, i + delta));
     adultsInput.value = String(a);
     childrenInput.value = String(c);
     if (infantsInput) infantsInput.value = String(i);
     syncSmartGuestCounters();
   });
+});
+
+closeGuestsMenuBtn?.addEventListener("click", () => {
+  if (guestsDropdown) guestsDropdown.open = false;
 });
 
 addAnotherRoomBtn?.addEventListener("click", () => {

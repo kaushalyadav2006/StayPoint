@@ -1202,6 +1202,9 @@ async function run() {
   assert(bookingFormTemplate.includes('id="roomsBooked"'));
   assert(bookingFormTemplate.includes('id="adultsInput"'));
   assert(bookingFormTemplate.includes('id="childrenInput"'));
+  assert(bookingFormTemplate.includes('id="infantsInput"'));
+  assert(bookingFormTemplate.includes('id="closeGuestsMenuBtn"'));
+  assert(bookingFormTemplate.includes('not including infants'));
   assert(bookingFormTemplate.includes('id="guestCapacityAlert"'));
   assert(bookingFormTemplate.includes('id="addAnotherRoomBtn"'));
   assert(bookingFormTemplate.includes('class="smart-guest-counter"'));

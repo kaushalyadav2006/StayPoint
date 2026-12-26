@@ -1085,6 +1085,18 @@ async function run() {
       );
       assert.strictEqual(r1OkQuote.body.available, true);
 
+      // Infants (Under 2) are NOT included in room guest limit: 2 adults + 1 infant allowed in 1 room (max 2)
+      const r1WithInfantQuote = createMockRes();
+      await bookingController.getListingBookingQuote(
+        createMockReq({
+          user: guestTwo,
+          params: { id: String(createdListing._id) },
+          query: { checkIn: limitCheckIn, checkOut: limitCheckOut, roomsBooked: "1", adults: "2", children: "0", infants: "1" },
+        }),
+        r1WithInfantQuote,
+      );
+      assert.strictEqual(r1WithInfantQuote.body.available, true);
+
       const r1OverHold = await bookingController.acquireRoomHold({
         listingId: String(createdListing._id),
         userId: guestTwo._id,

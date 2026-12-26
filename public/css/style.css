@@ -14197,35 +14197,66 @@ html.dark-mode .host-calendar-table caption {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+  padding: 0.72rem 0;
+  border-bottom: 1px solid #f1e8e6;
+}
+.smart-guest-row:first-of-type {
+  padding-top: 0.25rem;
 }
 
 .smart-guest-row > div strong {
   display: block;
-  font-size: 0.8rem;
+  font-size: 0.9rem;
+  font-weight: 700;
   color: #241e1c;
 }
 
 .smart-guest-row > div small {
   display: block;
-  font-size: 0.71rem;
-  color: #776a64;
+  font-size: 0.78rem;
+  color: #6b5d60;
 }
 
 .smart-stepper {
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.7rem;
 }
 
 .smart-step-btn {
-  inline-size: 28px;
-  block-size: 28px;
+  inline-size: 32px;
+  block-size: 32px;
   border-radius: 999px;
-  border: 1px solid #dcd0ca;
-  background: #fff;
+  border: 1px solid #e2dad7;
+  background: #f5f2f1;
   color: #241e1c;
-  font-weight: 800;
+  font-weight: 700;
   cursor: pointer;
+}
+.sp-guests-menu .sp-max-guests-note {
+  display: block;
+  margin-top: 0.65rem;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: #4f433f;
+}
+.sp-guests-menu-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.6rem;
+}
+.sp-guests-close-btn {
+  border: 0;
+  background: transparent;
+  padding: 0.25rem 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #241e1c;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.sp-guests-close-btn:hover {
+  color: #e11d48;
 }
 
 .smart-step-btn:disabled {
@@ -14934,8 +14965,9 @@ html.dark-mode {
   /* Guests */
   .smart-guest-counter { background: var(--surface); border-color: var(--line); color: var(--text); }
   .sp-guests-menu .smart-guest-counter { background: transparent; border: 0; }
-  .smart-guest-row > div strong { color: var(--text); }
-  .smart-guest-row > div small, .guest-roster-item small, .guest-docs-list span,
+  .smart-guest-row { border-bottom-color: #3a3133; }
+  .smart-guest-row > div strong, .sp-guests-close-btn { color: var(--text); }
+  .smart-guest-row > div small, .sp-max-guests-note, .guest-roster-item small, .guest-docs-list span,
   .guest-audit-list small, .guest-transfer-ack { color: var(--muted); }
   .smart-step-btn { background: #2c2627; border-color: #4b4042; color: var(--text); }
   .guest-roster-item, .guest-docs-list li, .guest-audit-list li { background: var(--surface-2); border-color: var(--line); color: var(--text-2); }

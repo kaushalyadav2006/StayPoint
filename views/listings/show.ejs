@@ -292,13 +292,13 @@
               </select>
             </div>
 
-            <!-- Guests dropdown (Adults + Children; max rooms x maxGuestsPerRoom, min 1 adult/room) -->
-            <details class="sp-guests-dropdown">
+            <!-- Guests dropdown (Adults + Children count toward rooms x maxGuestsPerRoom; Infants under 2 free & not included in limit) -->
+            <details id="guestsDropdown" class="sp-guests-dropdown">
               <summary class="sp-guests-trigger">
                 <label for="guests">Guests</label>
                 <div class="sp-guests-summary-right">
                   <span id="guestSummaryText">1 adult</span>
-                  <input id="guests" name="booking[guests]" type="number" class="sp-guest-total-badge" required min="1" max="<%= maxGuestsLimit %>" value="1" readonly tabindex="-1" aria-label="Total guests">
+                  <input id="guests" name="booking[guests]" type="number" class="sp-guest-total-badge" required min="1" max="<%= maxGuestsLimit + 20 %>" value="1" readonly tabindex="-1" aria-label="Total guests">
                   <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
                 </div>
               </summary>
@@ -311,8 +311,9 @@
                 >
                   <input id="adultsInput" name="booking[adults]" type="hidden" value="1">
                   <input id="childrenInput" name="booking[children]" type="hidden" value="0">
+                  <input id="infantsInput" name="booking[infants]" type="hidden" value="0">
                   <div class="smart-guest-row">
-                    <div><strong>Adults</strong><small>Ages 13+ &middot; Min 1 per room</small></div>
+                    <div><strong>Adults</strong><small>Age 13+</small></div>
                     <div class="smart-stepper">
                       <button type="button" class="smart-step-btn" data-guest-step="adults" data-delta="-1" aria-label="Decrease adults">&minus;</button>
                       <span id="adultsCountDisplay">1</span>
@@ -320,16 +321,27 @@
                     </div>
                   </div>
                   <div class="smart-guest-row">
-                    <div><strong>Children</strong><small>Ages 0–12 &middot; Counted in room limit</small></div>
+                    <div><strong>Children</strong><small>Ages 2&ndash;12</small></div>
                     <div class="smart-stepper">
                       <button type="button" class="smart-step-btn" data-guest-step="children" data-delta="-1" aria-label="Decrease children">&minus;</button>
                       <span id="childrenCountDisplay">0</span>
                       <button type="button" class="smart-step-btn" data-guest-step="children" data-delta="1" aria-label="Increase children">+</button>
                     </div>
                   </div>
+                  <div class="smart-guest-row">
+                    <div><strong>Infants</strong><small>Under 2</small></div>
+                    <div class="smart-stepper">
+                      <button type="button" class="smart-step-btn" data-guest-step="infants" data-delta="-1" aria-label="Decrease infants">&minus;</button>
+                      <span id="infantsCountDisplay">0</span>
+                      <button type="button" class="smart-step-btn" data-guest-step="infants" data-delta="1" aria-label="Increase infants">+</button>
+                    </div>
+                  </div>
                   <small id="guestLimitNote" class="sp-max-guests-note">
-                    Max <%= perRoomMaxGuests %> <%= perRoomMaxGuests === 1 ? 'guest' : 'guests' %> per room (up to <%= maxGuestsLimit %> across <%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %>)
+                    This place has a maximum of <%= perRoomMaxGuests %> <%= perRoomMaxGuests === 1 ? 'guest' : 'guests' %> for 1 room, not including infants.
                   </small>
+                  <div class="sp-guests-menu-footer">
+                    <button type="button" id="closeGuestsMenuBtn" class="sp-guests-close-btn">Close</button>
+                  </div>
                 </div>
               </div>
             </details>
@@ -609,4 +621,4 @@
 <script src="/js/listingGallery.js"></script>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script src="/js/visualCalendar.js"></script>
-<script src="/js/booking.js?v=19"></script>
+<script src="/js/booking.js?v=20"></script>

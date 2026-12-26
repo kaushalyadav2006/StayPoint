@@ -39,10 +39,9 @@ function validateListingGuestCounts({
       totalRooms,
     };
   }
-  const totalGuests =
-    Number(counts.adults || 0) +
-    Number(counts.children || 0) +
-    Number(counts.infants || 0);
+  const countedGuests =
+    Number(counts.adults || 0) + Number(counts.children || 0);
+  const totalGuests = countedGuests + Number(counts.infants || 0);
   const maxGuestsForRooms = rooms * perRoom;
 
   if (counts.adults < rooms) {
@@ -51,26 +50,29 @@ function validateListingGuestCounts({
       code: "min-adult-per-room",
       message: `At least 1 adult is required per room (${rooms} ${rooms === 1 ? "adult" : "adults"} needed for ${rooms} ${rooms === 1 ? "room" : "rooms"}).`,
       maxGuestsForRooms,
+      countedGuests,
       perRoom,
       totalRooms,
     };
   }
-  if (totalGuests > maxGuestsForRooms) {
+  if (countedGuests > maxGuestsForRooms) {
     const canAddRoom = rooms < totalRooms;
     return {
       ok: false,
       code: "over-room-limit",
       canAddRoom,
       message: canAddRoom
-        ? `${totalGuests} guests exceed ${rooms} ${rooms === 1 ? "room" : "rooms"} (max ${perRoom} per room). Add another room or reduce guests.`
-        : `Maximum ${maxGuestsForRooms} ${maxGuestsForRooms === 1 ? "guest" : "guests"} allowed (${rooms} ${rooms === 1 ? "room" : "rooms"} × ${perRoom} per room).`,
+        ? `${countedGuests} guests exceed ${rooms} ${rooms === 1 ? "room" : "rooms"} (max ${perRoom} per room, not including infants). Add another room or reduce guests.`
+        : `Maximum ${maxGuestsForRooms} ${maxGuestsForRooms === 1 ? "guest" : "guests"} allowed (${rooms} ${rooms === 1 ? "room" : "rooms"} × ${perRoom} per room, not including infants).`,
       maxGuestsForRooms,
+      countedGuests,
       perRoom,
       totalRooms,
     };
   }
   return {
     ok: true,
+    countedGuests,
     totalGuests,
     maxGuestsForRooms,
     perRoom,
@@ -123,7 +125,8 @@ function normalizeSmartGuestCounts({ guests, adults, children, infants } = {}) {
     !Number.isInteger(childCount) ||
     childCount < 0 ||
     !Number.isInteger(infantCount) ||
-    infantCount < 0
+    infantCount < 0 ||
+    infantCount > 20
   ) {
     return null;
   }
