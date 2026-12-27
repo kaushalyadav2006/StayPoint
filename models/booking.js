@@ -379,10 +379,14 @@ const bookingSchema = new Schema(
   { timestamps: true },
 );
 
-function normalizeToUtcMidnight(value) {
+const IST_OFFSET_MS = 330 * 60 * 1000;
+
+function normalizeToIstMidnight(value) {
   if (!(value instanceof Date) || Number.isNaN(value.getTime())) return null;
+  const ist = new Date(value.getTime() + IST_OFFSET_MS);
   return new Date(
-    Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()),
+    Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) -
+      IST_OFFSET_MS,
   );
 }
 
@@ -392,19 +396,20 @@ function toValidDate(value) {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-function buildDefaultStayTimestamp(dateValue, hourUtc) {
-  const utcDay = normalizeToUtcMidnight(dateValue);
-  if (!utcDay) return null;
+function buildDefaultStayTimestamp(dateValue, hourIst) {
+  const istDay = normalizeToIstMidnight(dateValue);
+  if (!istDay) return null;
+  const shifted = new Date(istDay.getTime() + IST_OFFSET_MS);
   return new Date(
     Date.UTC(
-      utcDay.getUTCFullYear(),
-      utcDay.getUTCMonth(),
-      utcDay.getUTCDate(),
-      hourUtc,
+      shifted.getUTCFullYear(),
+      shifted.getUTCMonth(),
+      shifted.getUTCDate(),
+      hourIst,
       0,
       0,
       0,
-    ),
+    ) - IST_OFFSET_MS,
   );
 }
 
@@ -414,8 +419,8 @@ bookingSchema.pre("validate", function () {
   const rawCheckIn = toValidDate(this.checkIn);
   const rawCheckOut = toValidDate(this.checkOut);
 
-  const normalizedCheckIn = normalizeToUtcMidnight(rawCheckIn || rawStartAt);
-  const normalizedCheckOut = normalizeToUtcMidnight(rawCheckOut || rawEndAt);
+  const normalizedCheckIn = normalizeToIstMidnight(rawCheckIn || rawStartAt);
+  const normalizedCheckOut = normalizeToIstMidnight(rawCheckOut || rawEndAt);
 
   if (normalizedCheckIn) this.checkIn = normalizedCheckIn;
   if (normalizedCheckOut) this.checkOut = normalizedCheckOut;

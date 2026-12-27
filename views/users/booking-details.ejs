@@ -67,38 +67,40 @@
           };
         })();
   const durationLabel = quote.durationLabel;
-  const formatLongUtcDate = (d) =>
+  const formatLongIstDate = (d) =>
     d.toLocaleDateString("en-IN", {
       weekday: "short",
       day: "numeric",
       month: "short",
       year: "numeric",
-      timeZone: "UTC",
+      timeZone: "Asia/Kolkata",
     });
-  const formatUtcDateTime = (d) => {
+  const formatIstDateTime = (d) => {
     const dt = new Date(d);
     if (Number.isNaN(dt.getTime())) return "";
-    const hours = String(dt.getUTCHours()).padStart(2, "0");
-    const mins = String(dt.getUTCMinutes()).padStart(2, "0");
-    return `${formatLongUtcDate(dt)}, ${hours}:${mins} UTC`;
+    const ist = new Date(dt.getTime() + 330 * 60 * 1000);
+    const hours = String(ist.getUTCHours()).padStart(2, "0");
+    const mins = String(ist.getUTCMinutes()).padStart(2, "0");
+    return `${formatLongIstDate(dt)}, ${hours}:${mins} IST`;
   };
-  const formatShortUtcDate = (d) =>
-    d.toLocaleDateString("en-IN", { timeZone: "UTC" });
+  const formatShortIstDate = (d) =>
+    d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
   const formatTimestampDate = (d) =>
     new Date(d).toLocaleDateString("en-IN", {
       day: "numeric",
       month: "short",
       year: "numeric",
+      timeZone: "Asia/Kolkata",
     });
 
   const checkInLong = quote.isCustomDuration
-    ? formatUtcDateTime(quote.startAt || checkInDate)
-    : formatLongUtcDate(checkInDate);
+    ? formatIstDateTime(quote.startAt || checkInDate)
+    : formatLongIstDate(checkInDate);
   const checkOutLong = quote.isCustomDuration
-    ? formatUtcDateTime(quote.endAt || checkOutDate)
-    : formatLongUtcDate(checkOutDate);
-  const checkInShort = formatShortUtcDate(checkInDate);
-  const checkOutShort = formatShortUtcDate(checkOutDate);
+    ? formatIstDateTime(quote.endAt || checkOutDate)
+    : formatLongIstDate(checkOutDate);
+  const checkInShort = formatShortIstDate(checkInDate);
+  const checkOutShort = formatShortIstDate(checkOutDate);
   const bookedOnLabel = formatTimestampDate(booking.createdAt);
   const confirmedSourceDate = booking.confirmedAt || booking.updatedAt || booking.createdAt;
   const confirmedOnLabel = formatTimestampDate(confirmedSourceDate);
@@ -135,7 +137,7 @@
   const guestCheckInAccess = typeof checkInAccess !== "undefined" ? checkInAccess : null;
   const showCancelBtn = typeof canCancelBooking !== "undefined"
     ? canCancelBooking
-    : (!isListingHost && (status === "held" || status === "awaiting_payment" || status === "pending" || status === "requested" || (status === "confirmed" && checkInDate >= new Date(new Date().toISOString().slice(0, 10) + "T00:00:00.000Z"))));
+    : (!isListingHost && (status === "held" || status === "awaiting_payment" || status === "pending" || status === "requested" || (status === "confirmed" && checkInDate >= new Date(Date.parse(new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10) + "T00:00:00.000+05:30")))));
 %>
 
 <main class="booking-page booking-details-page">
@@ -962,67 +964,25 @@
   </div>
 </main>
 <% if (showCancelBtn) { %>
-  <dialog
-    id="cancelBookingPreview"
-    class="booking-review-dialog booking-cancel-dialog"
-    aria-labelledby="cancelBookingPreviewTitle"
-    aria-describedby="cancelBookingPreviewDescription"
-  >
-    <div class="booking-review-header">
-      <div>
-        <span class="section-kicker">Cancellation preview</span>
-        <h2 id="cancelBookingPreviewTitle">Review before cancelling</h2>
-      </div>
-      <button type="button" class="booking-review-close" data-close-cancel-preview aria-label="Close cancellation preview">
-        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-      </button>
-    </div>
-    <div class="booking-review-content">
-      <div class="booking-cancel-listing">
-        <% if (galleryImages[0]?.url) { %>
-          <img src="<%= galleryImages[0].url %>" alt="<%= listing.title %>">
-        <% } %>
-        <p class="booking-review-listing">
-          <strong><%= listing?.title || "StayPoint booking" %></strong>
-          <span><%= [listing?.location, listing?.country].filter(Boolean).join(", ") %></span>
-          <small>Booking #<%= bookingRef %></small>
-        </p>
-      </div>
-
-      <dl class="booking-review-details">
-        <div><dt>Check-in</dt><dd><%= checkInLong %></dd></div>
-        <div><dt>Check-out</dt><dd><%= checkOutLong %></dd></div>
-        <div><dt>Length of stay</dt><dd><%= durationLabel %></dd></div>
-        <div><dt>Guests</dt><dd><%= booking.guests %> <%= booking.guests === 1 ? "guest" : "guests" %></dd></div>
-      </dl>
-
-      <% if (paymentStatus === "paid" && cancellationPreview) { %>
-        <div class="booking-review-fare booking-cancel-summary">
-          <div><span>Total paid</span><strong>&#8377; <%= cancellationPreview.totalPaid.toLocaleString("en-IN") %></strong></div>
-          <div><span>Cancellation charge deducted</span><strong>- &#8377; <%= cancellationPreview.cancellationFee.toLocaleString("en-IN") %></strong></div>
-          <div class="booking-review-total"><span>Estimated refund</span><strong>&#8377; <%= cancellationPreview.refundAmount.toLocaleString("en-IN") %></strong></div>
-        </div>
-        <p id="cancelBookingPreviewDescription" class="booking-review-cancellation-estimate">
-          The cancellation charge and refund are calculated using StayPoint&rsquo;s cancellation policy.
-        </p>
-      <% } else { %>
-        <p id="cancelBookingPreviewDescription" class="booking-review-note">
-          No active payment is available for a refund. Cancelling will close this booking.
-        </p>
-      <% } %>
-    </div>
-    <div class="booking-cancel-actions">
-      <button type="button" class="booking-cancel-keep" data-close-cancel-preview>Keep booking</button>
-      <form method="POST" action="/bookings/<%= booking._id %>/cancel">
-        <input type="hidden" name="redirectTo" value="/bookings/<%= booking._id %>">
-        <button type="submit" class="booking-cancel-confirm">
-          <i class="fa-solid fa-ban" aria-hidden="true"></i>
-          Confirm cancellation
-        </button>
-      </form>
-    </div>
-  </dialog>
-  <script src="/js/bookingCancellationPreview.js"></script>
+  <%
+    const cancelDialogData = {
+      title: listing?.title || "StayPoint booking",
+      location: [listing?.location, listing?.country].filter(Boolean).join(", "),
+      refLabel: `Booking #${bookingRef}`,
+      imageUrl: galleryImages[0]?.url || "",
+      checkInLabel: checkInLong,
+      checkOutLabel: checkOutLong,
+      durationLabel,
+      guestsLabel: `${booking.guests} ${booking.guests === 1 ? "guest" : "guests"}`,
+      isPaid: paymentStatus === "paid",
+      totalAmount: Number(booking.totalAmount || 0),
+      preview: cancellationPreview,
+      cancelAction: `/bookings/${booking._id}/cancel`,
+      redirectTo: `/bookings/${booking._id}`,
+    };
+  %>
+  <%- include("../includes/cancel-booking-preview-dialog.ejs", { cancelDialogData }) %>
+  <script src="/js/bookingCancellationPreview.js?v=2"></script>
 <% } %>
 <% if (showPayBtn || (typeof canExtendBooking !== "undefined" && canExtendBooking)) { %>
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
@@ -1031,5 +991,5 @@
   <script src="/js/razorpayPayment.js"></script>
 <% } %>
 <% if (typeof canExtendBooking !== "undefined" && canExtendBooking) { %>
-  <script src="/js/bookingExtension.js"></script>
+  <script src="/js/bookingExtension.js?v=2"></script>
 <% } %>

@@ -11,11 +11,17 @@
     { maxNightlyRate: 7500, rate: 0.05 },
     { maxNightlyRate: Infinity, rate: 0.18 },
   ];
-  const DEFAULT_CHECKIN_HOUR_UTC = 14;
-  const DEFAULT_CHECKOUT_HOUR_UTC = 11;
+  const IST_TIMEZONE = "Asia/Kolkata";
+  const IST_OFFSET_MS = 330 * 60 * 1000;
+  const DEFAULT_CHECKIN_HOUR_IST = 14;
+  const DEFAULT_CHECKOUT_HOUR_IST = 11;
   const MS_PER_MINUTE = 60 * 1000;
   const MS_PER_HOUR = 60 * MS_PER_MINUTE;
   const MS_PER_DAY = 24 * MS_PER_HOUR;
+
+  function toIstShiftedDate(date) {
+    return new Date(date.getTime() + IST_OFFSET_MS);
+  }
 
   function toValidDate(value) {
     if (value === undefined || value === null || value === "") return null;
@@ -30,13 +36,13 @@
         const y = Number(dateOnlyMatch[1]);
         const m = Number(dateOnlyMatch[2]);
         const d = Number(dateOnlyMatch[3]);
-        const dt = new Date(Date.UTC(y, m - 1, d));
+        const probe = new Date(Date.UTC(y, m - 1, d));
         if (
-          dt.getUTCFullYear() === y &&
-          dt.getUTCMonth() === m - 1 &&
-          dt.getUTCDate() === d
+          probe.getUTCFullYear() === y &&
+          probe.getUTCMonth() === m - 1 &&
+          probe.getUTCDate() === d
         ) {
-          return dt;
+          return new Date(probe.getTime() - IST_OFFSET_MS);
         }
         return null;
       }
@@ -45,10 +51,12 @@
     return Number.isNaN(parsed.getTime()) ? null : parsed;
   }
 
-  function toUtcMidnight(date) {
+  function toIstMidnight(date) {
     if (!date) return null;
+    const ist = toIstShiftedDate(date);
     return new Date(
-      Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
+      Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) -
+        IST_OFFSET_MS,
     );
   }
 
@@ -66,30 +74,52 @@
     return { hour: fallbackHour, minute: fallbackMinute };
   }
 
-  function combineUtcDateAndTime(dateValue, timeStr, fallbackHour) {
-    const utcDay = toUtcMidnight(toValidDate(dateValue));
-    if (!utcDay) return null;
+  function combineIstDateAndTime(dateValue, timeStr, fallbackHour) {
+    const istDay = toIstMidnight(toValidDate(dateValue));
+    if (!istDay) return null;
+    const shifted = toIstShiftedDate(istDay);
     const { hour, minute } = parseTimeParts(timeStr, fallbackHour, 0);
     return new Date(
       Date.UTC(
-        utcDay.getUTCFullYear(),
-        utcDay.getUTCMonth(),
-        utcDay.getUTCDate(),
+        shifted.getUTCFullYear(),
+        shifted.getUTCMonth(),
+        shifted.getUTCDate(),
         hour,
         minute,
         0,
         0,
-      ),
+      ) - IST_OFFSET_MS,
     );
   }
 
-  function isUtcClock(date, hour, minute = 0) {
+  function isIstClock(date, hour, minute = 0) {
+    const ist = toIstShiftedDate(date);
     return (
-      date.getUTCHours() === hour &&
-      date.getUTCMinutes() === minute &&
-      date.getUTCSeconds() === 0 &&
-      date.getUTCMilliseconds() === 0
+      ist.getUTCHours() === hour &&
+      ist.getUTCMinutes() === minute &&
+      ist.getUTCSeconds() === 0 &&
+      ist.getUTCMilliseconds() === 0
     );
+  }
+
+  function isDateOnlyMidnight(date) {
+    return (
+      isIstClock(date, 0, 0) ||
+      (date.getUTCHours() === 0 &&
+        date.getUTCMinutes() === 0 &&
+        date.getUTCSeconds() === 0 &&
+        date.getUTCMilliseconds() === 0)
+    );
+  }
+
+  function formatIstDateString(dateValue = new Date()) {
+    const date = toValidDate(dateValue);
+    if (!date) return "";
+    const ist = toIstShiftedDate(date);
+    const y = ist.getUTCFullYear();
+    const m = String(ist.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(ist.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
   }
 
   function resolveIndianHotelGstRate({
@@ -177,17 +207,17 @@
     return Math.min(80, Math.round(n * 100) / 100);
   }
 
-  function isWeekdayIntervalUtc(startAt, endAt) {
+  function isWeekdayIntervalIst(startAt, endAt) {
     if (!startAt || !endAt || endAt <= startAt) return false;
-    const startDay = toUtcMidnight(startAt);
-    const endDay = toUtcMidnight(endAt);
+    const startDay = toIstMidnight(startAt);
+    const endDay = toIstMidnight(endAt);
     const spanDays = Math.round((endDay.getTime() - startDay.getTime()) / MS_PER_DAY);
     if (spanDays <= 0) {
-      const dow = startDay.getUTCDay();
+      const dow = toIstShiftedDate(startDay).getUTCDay();
       return dow >= 1 && dow <= 4; // Mon-Thu
     }
     for (let i = 0; i < spanDays; i += 1) {
-      const d = new Date(startDay.getTime() + i * MS_PER_DAY);
+      const d = toIstShiftedDate(new Date(startDay.getTime() + i * MS_PER_DAY));
       const dow = d.getUTCDay();
       if (dow < 1 || dow > 4) return false;
     }
@@ -246,9 +276,9 @@
       const parsedCheckIn = toValidDate(input.checkIn);
       if (parsedCheckIn) {
         startAt = input.startTime
-          ? combineUtcDateAndTime(parsedCheckIn, input.startTime, DEFAULT_CHECKIN_HOUR_UTC)
-          : isUtcClock(parsedCheckIn, 0, 0)
-            ? combineUtcDateAndTime(parsedCheckIn, null, DEFAULT_CHECKIN_HOUR_UTC)
+          ? combineIstDateAndTime(parsedCheckIn, input.startTime, DEFAULT_CHECKIN_HOUR_IST)
+          : isDateOnlyMidnight(parsedCheckIn)
+            ? combineIstDateAndTime(parsedCheckIn, null, DEFAULT_CHECKIN_HOUR_IST)
             : parsedCheckIn;
       }
     }
@@ -256,9 +286,9 @@
       const parsedCheckOut = toValidDate(input.checkOut);
       if (parsedCheckOut) {
         endAt = input.endTime
-          ? combineUtcDateAndTime(parsedCheckOut, input.endTime, DEFAULT_CHECKOUT_HOUR_UTC)
-          : isUtcClock(parsedCheckOut, 0, 0)
-            ? combineUtcDateAndTime(parsedCheckOut, null, DEFAULT_CHECKOUT_HOUR_UTC)
+          ? combineIstDateAndTime(parsedCheckOut, input.endTime, DEFAULT_CHECKOUT_HOUR_IST)
+          : isDateOnlyMidnight(parsedCheckOut)
+            ? combineIstDateAndTime(parsedCheckOut, null, DEFAULT_CHECKOUT_HOUR_IST)
             : parsedCheckOut;
       }
     }
@@ -270,17 +300,17 @@
 
     if (startAt && endAt && endAt > startAt) {
       durationMs = endAt.getTime() - startAt.getTime();
-      const startDay = toUtcMidnight(startAt);
-      const endDay = toUtcMidnight(endAt);
+      const startDay = toIstMidnight(startAt);
+      const endDay = toIstMidnight(endAt);
       const dayDiff = Math.round((endDay.getTime() - startDay.getTime()) / MS_PER_DAY);
       const isStandardTurnover =
         dayDiff >= 1 &&
-        isUtcClock(startAt, DEFAULT_CHECKIN_HOUR_UTC, 0) &&
-        isUtcClock(endAt, DEFAULT_CHECKOUT_HOUR_UTC, 0);
+        isIstClock(startAt, DEFAULT_CHECKIN_HOUR_IST, 0) &&
+        isIstClock(endAt, DEFAULT_CHECKOUT_HOUR_IST, 0);
       const isMidnightSpan =
         dayDiff >= 1 &&
-        isUtcClock(startAt, 0, 0) &&
-        isUtcClock(endAt, 0, 0);
+        isDateOnlyMidnight(startAt) &&
+        isDateOnlyMidnight(endAt);
 
       if (isStandardTurnover || isMidnightSpan) {
         nights = dayDiff;
@@ -506,38 +536,58 @@
       throw new Error("Cannot calculate cancellation fee without valid dates.");
     }
 
-    const checkInDay = Date.UTC(
-      checkInDate.getUTCFullYear(),
-      checkInDate.getUTCMonth(),
-      checkInDate.getUTCDate(),
-    );
-    const currentDay = Date.UTC(
-      currentDate.getUTCFullYear(),
-      currentDate.getUTCMonth(),
-      currentDate.getUTCDate(),
-    );
+    const checkInDay = toIstMidnight(checkInDate).getTime();
+    const currentDay = toIstMidnight(currentDate).getTime();
     const daysUntilCheckIn = Math.round(
       (checkInDay - currentDay) / MS_PER_DAY,
     );
-    const { subtotal, totalAmount } = priceQuote(booking);
+    const { subtotal, gstAmount, totalAmount } = priceQuote(booking);
 
     let cancellationFee;
+    let tierCode;
+    let feeRuleLabel;
+    let feeCalculationDetail;
+    const daysLabel =
+      daysUntilCheckIn < 0
+        ? "After check-in date"
+        : daysUntilCheckIn === 0
+          ? "Check-in is today"
+          : `${daysUntilCheckIn} calendar ${daysUntilCheckIn === 1 ? "day" : "days"} before check-in`;
+
     if (daysUntilCheckIn < 0) {
       cancellationFee = totalAmount;
+      tierCode = "past_checkin";
+      feeRuleLabel = "After check-in date (non-refundable)";
+      feeCalculationDetail = `Your check-in date has already passed, so this booking is non-refundable (cancellation charge: ₹${cancellationFee.toLocaleString("en-IN")}).`;
     } else if (daysUntilCheckIn >= 7) {
       cancellationFee = 0;
+      tierCode = "free";
+      feeRuleLabel = "Free cancellation (7+ calendar days before check-in)";
+      feeCalculationDetail = `Your check-in is ${daysUntilCheckIn} calendar days away (7+ days slab), so ₹0 cancellation charge applies and ₹${totalAmount.toLocaleString("en-IN")} will be refunded in full.`;
     } else if (daysUntilCheckIn >= 2) {
-      cancellationFee = Math.min(500, Math.round(subtotal * 0.1));
+      const uncappedTenPercent = Math.round(subtotal * 0.1);
+      cancellationFee = Math.min(500, uncappedTenPercent);
+      tierCode = "moderate_10";
+      feeRuleLabel = "10% of stay subtotal (capped at ₹500) · 2–6 days before check-in";
+      feeCalculationDetail = `Your check-in is ${daysUntilCheckIn} calendar days away (2–6 days slab). Charge = 10% of ₹${subtotal.toLocaleString("en-IN")} stay subtotal${uncappedTenPercent > 500 ? " (capped at ₹500)" : ""} = ₹${cancellationFee.toLocaleString("en-IN")}. GST of ₹${gstAmount.toLocaleString("en-IN")} is refunded in full.`;
     } else {
       cancellationFee = Math.round(subtotal * 0.5);
+      tierCode = "late_50";
+      feeRuleLabel = "50% of stay subtotal · Less than 2 days before check-in";
+      feeCalculationDetail = `Your check-in is ${daysUntilCheckIn === 0 ? "today" : "1 calendar day away"} (under 2 days slab). Charge = 50% of ₹${subtotal.toLocaleString("en-IN")} stay subtotal = ₹${cancellationFee.toLocaleString("en-IN")}. GST of ₹${gstAmount.toLocaleString("en-IN")} is refunded in full.`;
     }
 
     return {
       daysUntilCheckIn,
+      daysLabel,
       subtotal,
+      gstAmount,
       totalPaid: totalAmount,
       cancellationFee,
       refundAmount: Math.max(0, totalAmount - cancellationFee),
+      tierCode,
+      feeRuleLabel,
+      feeCalculationDetail,
     };
   }
 
@@ -560,7 +610,7 @@
     };
   }
 
-  function formatUtcDisplayDate(value) {
+  function formatIstDisplayDate(value) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return "";
     return date.toLocaleDateString("en-IN", {
@@ -568,22 +618,23 @@
       day: "numeric",
       month: "short",
       year: "numeric",
-      timeZone: "UTC",
+      timeZone: IST_TIMEZONE,
     });
   }
 
-  function formatUtcDisplayDateTime(value) {
+  function formatIstDisplayDateTime(value) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return "";
     const dateStr = date.toLocaleDateString("en-IN", {
       day: "numeric",
       month: "short",
       year: "numeric",
-      timeZone: "UTC",
+      timeZone: IST_TIMEZONE,
     });
-    const hours = String(date.getUTCHours()).padStart(2, "0");
-    const mins = String(date.getUTCMinutes()).padStart(2, "0");
-    return `${dateStr}, ${hours}:${mins} UTC`;
+    const ist = toIstShiftedDate(date);
+    const hours = String(ist.getUTCHours()).padStart(2, "0");
+    const mins = String(ist.getUTCMinutes()).padStart(2, "0");
+    return `${dateStr}, ${hours}:${mins} IST`;
   }
 
   function formatBookingRef(bookingId) {
@@ -593,15 +644,22 @@
   return {
     GST_RATE: DEFAULT_GST_RATE,
     GST_TARIFF_SLABS,
-    DEFAULT_CHECKIN_HOUR_UTC,
-    DEFAULT_CHECKOUT_HOUR_UTC,
+    IST_TIMEZONE,
+    IST_OFFSET_MS,
+    DEFAULT_CHECKIN_HOUR_IST,
+    DEFAULT_CHECKOUT_HOUR_IST,
+    DEFAULT_CHECKIN_HOUR_UTC: DEFAULT_CHECKIN_HOUR_IST,
+    DEFAULT_CHECKOUT_HOUR_UTC: DEFAULT_CHECKOUT_HOUR_IST,
     resolveIndianHotelGstRate,
     computeApplicableDiscount,
     priceQuote,
     computeGuestCancellationDetails,
     computeRefundDetails,
-    formatUtcDisplayDate,
-    formatUtcDisplayDateTime,
+    formatIstDateString,
+    formatIstDisplayDate,
+    formatIstDisplayDateTime,
+    formatUtcDisplayDate: formatIstDisplayDate,
+    formatUtcDisplayDateTime: formatIstDisplayDateTime,
     formatBookingRef,
   };
 });

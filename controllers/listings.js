@@ -10,7 +10,7 @@ const {
   getUserUpcomingBookedRanges,
   getUserActiveBookingForListing,
   canGuestCancelBooking,
-  getTodayUtc,
+  getTodayIst,
   resolveStayInterval,
   getListingIdsUnavailableForInterval,
 } = require("./bookings.js");
@@ -39,14 +39,18 @@ function padTwo(value) {
   return String(value).padStart(2, "0");
 }
 
-function toUtcDateString(date) {
+const IST_OFFSET_MS = 330 * 60 * 1000;
+
+function toIstDateString(date) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "";
-  return `${date.getUTCFullYear()}-${padTwo(date.getUTCMonth() + 1)}-${padTwo(date.getUTCDate())}`;
+  const ist = new Date(date.getTime() + IST_OFFSET_MS);
+  return `${ist.getUTCFullYear()}-${padTwo(ist.getUTCMonth() + 1)}-${padTwo(ist.getUTCDate())}`;
 }
 
-function toUtcTimeString(date) {
+function toIstTimeString(date) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "";
-  return `${padTwo(date.getUTCHours())}:${padTwo(date.getUTCMinutes())}`;
+  const ist = new Date(date.getTime() + IST_OFFSET_MS);
+  return `${padTwo(ist.getUTCHours())}:${padTwo(ist.getUTCMinutes())}`;
 }
 
 function resolveSearchIntervalFromQuery(query = {}) {
@@ -96,10 +100,10 @@ function resolveSearchIntervalFromQuery(query = {}) {
     endAt: interval.endAt,
     startAtIso: interval.startAt.toISOString(),
     endAtIso: interval.endAt.toISOString(),
-    checkIn: toUtcDateString(interval.checkInDate || interval.startAt),
-    checkOut: toUtcDateString(interval.checkOutDate || interval.endAt),
-    startTime: toUtcTimeString(interval.startAt),
-    endTime: toUtcTimeString(interval.endAt),
+    checkIn: toIstDateString(interval.checkInDate || interval.startAt),
+    checkOut: toIstDateString(interval.checkOutDate || interval.endAt),
+    startTime: toIstTimeString(interval.startAt),
+    endTime: toIstTimeString(interval.endAt),
   };
 }
 
@@ -873,7 +877,7 @@ module.exports.destroyListing = async (req, res) => {
     listing: listing._id,
     status: { $in: ["pending", "requested", "confirmed"] },
     paymentStatus: "paid",
-    checkOut: { $gt: getTodayUtc() },
+    checkOut: { $gt: getTodayIst() },
   });
   if (activePaidBooking) {
     req.flash(
@@ -976,9 +980,9 @@ module.exports.index = async (req, res) => {
       (listing) => !unavailableIds.has(String(listing._id)),
     );
   } else if (filteredListings.length > 0) {
-    const todayUtc = getTodayUtc();
-    const defaultStartAt = new Date(todayUtc.getTime() + 14 * 60 * 60 * 1000);
-    const defaultEndAt = new Date(todayUtc.getTime() + 35 * 60 * 60 * 1000);
+    const todayIst = getTodayIst();
+    const defaultStartAt = new Date(todayIst.getTime() + 14 * 60 * 60 * 1000);
+    const defaultEndAt = new Date(todayIst.getTime() + 35 * 60 * 60 * 1000);
     const soldOutSet = await getListingIdsUnavailableForInterval(
       filteredListings.map((l) => l._id),
       defaultStartAt,
@@ -1052,22 +1056,22 @@ module.exports.index = async (req, res) => {
         }
       : null;
 
-  // Upcoming weekend (Friday -> Sunday, 2 nights) city showcase using real DB listings & pricing
+  // Upcoming weekend (Friday -> Sunday, 2 nights IST) showcase using real DB listings & pricing
   let mobileWeekendShowcase = null;
   if (filteredListings.length > 0) {
-    const nowDate = new Date();
-    const utcDay = nowDate.getUTCDay();
-    const daysUntilFri = (5 - utcDay + 7) % 7;
+    const nowIst = new Date(Date.now() + IST_OFFSET_MS);
+    const istDay = nowIst.getUTCDay();
+    const daysUntilFri = (5 - istDay + 7) % 7;
     const fridayDate = new Date(
       Date.UTC(
-        nowDate.getUTCFullYear(),
-        nowDate.getUTCMonth(),
-        nowDate.getUTCDate() + daysUntilFri,
-      ),
+        nowIst.getUTCFullYear(),
+        nowIst.getUTCMonth(),
+        nowIst.getUTCDate() + daysUntilFri,
+      ) - IST_OFFSET_MS,
     );
     const sundayDate = new Date(fridayDate.getTime() + 2 * 24 * 60 * 60 * 1000);
-    const checkInIso = fridayDate.toISOString().split("T")[0];
-    const checkOutIso = sundayDate.toISOString().split("T")[0];
+    const checkInIso = toIstDateString(fridayDate);
+    const checkOutIso = toIstDateString(sundayDate);
 
     const cityBuckets = new Map();
     for (const listing of filteredListings) {

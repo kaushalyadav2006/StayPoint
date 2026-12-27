@@ -215,7 +215,7 @@
                           <%= bStatus === 'confirmed' ? 'Confirmed' : bStatus === 'declined' ? 'Declined' : bStatus === 'cancelled' ? 'Cancelled' : booking.paymentStatus === 'paid' ? 'Payment processing' : 'Pending confirmation' %>
                         </span>
                         <span class="booking-created">
-                          <%= new Date(booking.checkIn).toLocaleDateString('en-IN', { timeZone: 'UTC' }) %> &rarr; <%= new Date(booking.checkOut).toLocaleDateString('en-IN', { timeZone: 'UTC' }) %>
+                          <%= new Date(booking.checkIn).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) %> &rarr; <%= new Date(booking.checkOut).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) %>
                           &middot; <%= booking.guests %> <%= booking.guests === 1 ? 'guest' : 'guests' %>
                           &middot; &#8377; <%= Number(booking.totalAmount).toLocaleString('en-IN') %>
                         </span>

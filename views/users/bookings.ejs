@@ -1,5 +1,42 @@
 <% layout("/layouts/boilerplate") %>
 
+<%
+  const buildCancelPayload = (bookingItem) => {
+    const l = bookingItem.listing || null;
+    const isPaid = bookingItem.paymentStatus === "paid";
+    const quoteObj = typeof priceQuote === "function" ? priceQuote(bookingItem) : null;
+    const previewObj = isPaid && typeof computeGuestCancellationDetails === "function"
+      ? computeGuestCancellationDetails(bookingItem)
+      : null;
+    const fmtIstDate = (val) => {
+      if (!val) return "—";
+      const d = new Date(val);
+      if (Number.isNaN(d.getTime())) return "—";
+      return d.toLocaleDateString("en-IN", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "Asia/Kolkata",
+      });
+    };
+    return {
+      title: l?.title || `Reservation #${String(bookingItem._id).slice(-8).toUpperCase()}`,
+      location: l ? [l.location, l.country].filter(Boolean).join(", ") : "",
+      refLabel: `Booking #${String(bookingItem._id).slice(-8).toUpperCase()}`,
+      imageUrl: l?.images?.[0]?.url || l?.image?.url || "",
+      checkInLabel: fmtIstDate(bookingItem.checkIn),
+      checkOutLabel: fmtIstDate(bookingItem.checkOut),
+      durationLabel: quoteObj?.durationLabel || "Stay",
+      guestsLabel: `${bookingItem.guests || 1} ${Number(bookingItem.guests || 1) === 1 ? "guest" : "guests"}`,
+      isPaid,
+      totalAmount: Number(bookingItem.totalAmount || 0),
+      preview: previewObj,
+      cancelAction: `/bookings/${bookingItem._id}/cancel`,
+      redirectTo: "/bookings",
+    };
+  };
+%>
 <main class="bookings-page">
   <header class="bookings-hero">
     <div class="bookings-hero-main">
@@ -26,7 +63,7 @@
           const canCancel = typeof canGuestCancelBooking === 'function'
             ? canGuestCancelBooking(booking)
             : (bookingStatus === 'pending' || bookingStatus === 'requested') ||
-              (bookingStatus === 'confirmed' && new Date(booking.checkIn) >= new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z'));
+              (bookingStatus === 'confirmed' && new Date(booking.checkIn) >= new Date(Date.parse(new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10) + 'T00:00:00.000+05:30')));
           const statusIcon = bookingStatus === 'confirmed'
             ? 'fa-circle-check'
             : bookingStatus === 'declined'
@@ -62,8 +99,8 @@
             </div>
             <div class="booking-history-main">
               <div class="booking-history-details">
-                <div class="booking-detail-item"><small>Check-in</small><strong><%= booking.checkIn.toLocaleDateString('en-IN', { timeZone: 'UTC' }) %></strong></div>
-                <div class="booking-detail-item"><small>Check-out</small><strong><%= booking.checkOut.toLocaleDateString('en-IN', { timeZone: 'UTC' }) %></strong></div>
+                <div class="booking-detail-item"><small>Check-in</small><strong><%= booking.checkIn.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) %></strong></div>
+                <div class="booking-detail-item"><small>Check-out</small><strong><%= booking.checkOut.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) %></strong></div>
                 <div class="booking-detail-item"><small>Guests</small><strong><%= booking.guests %></strong></div>
                 <div class="booking-detail-item"><small>Total</small><strong>&#8377; <%= booking.totalAmount.toLocaleString('en-IN') %></strong></div>
               </div>
@@ -75,9 +112,14 @@
                   <a href="/bookings/<%= booking._id %>" class="booking-card-details-link booking-pay-mini"><i class="fa-solid fa-lock" aria-hidden="true"></i> Pay now</a>
                 <% } %>
                 <% if (canCancel) { %>
-                  <form method="POST" action="/bookings/<%= booking._id %>/cancel" onsubmit="return confirm('<%= booking.paymentStatus === "paid" ? "The cancellation charge depends on the time until check-in and will be calculated using the published policy. Continue?" : "Are you sure you want to cancel this booking?" %>');">
+                  <form method="POST" action="/bookings/<%= booking._id %>/cancel">
                     <input type="hidden" name="redirectTo" value="/bookings">
-                    <button type="submit" class="cancel-booking-btn"><i class="fa-solid fa-ban" aria-hidden="true"></i> Cancel</button>
+                    <button
+                      type="submit"
+                      class="cancel-booking-btn"
+                      data-open-cancel-preview
+                      data-cancel-preview='<%- JSON.stringify(buildCancelPayload(booking)).replace(/'/g, "&#39;") %>'
+                    ><i class="fa-solid fa-ban" aria-hidden="true"></i> Cancel</button>
                   </form>
                 <% } %>
               </div>
@@ -97,9 +139,14 @@
                   <a href="/bookings/<%= booking._id %>" class="booking-card-details-link booking-pay-mini"><i class="fa-solid fa-lock" aria-hidden="true"></i> Pay now</a>
                 <% } %>
                 <% if (canCancel) { %>
-                  <form method="POST" action="/bookings/<%= booking._id %>/cancel" onsubmit="return confirm('<%= booking.paymentStatus === "paid" ? "The cancellation charge depends on the time until check-in and will be calculated using the published policy. Continue?" : "Are you sure you want to cancel this booking?" %>');">
+                  <form method="POST" action="/bookings/<%= booking._id %>/cancel">
                     <input type="hidden" name="redirectTo" value="/bookings">
-                    <button type="submit" class="cancel-booking-btn"><i class="fa-solid fa-ban" aria-hidden="true"></i> Cancel</button>
+                    <button
+                      type="submit"
+                      class="cancel-booking-btn"
+                      data-open-cancel-preview
+                      data-cancel-preview='<%- JSON.stringify(buildCancelPayload(booking)).replace(/'/g, "&#39;") %>'
+                    ><i class="fa-solid fa-ban" aria-hidden="true"></i> Cancel</button>
                   </form>
                 <% } %>
               </div>
@@ -117,3 +164,5 @@
     </section>
   <% } %>
 </main>
+<%- include("../includes/cancel-booking-preview-dialog.ejs", { cancelDialogData: null }) %>
+<script src="/js/bookingCancellationPreview.js?v=2"></script>

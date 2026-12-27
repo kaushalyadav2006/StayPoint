@@ -15,9 +15,15 @@
   </div>
 
   <div class="booking-review-content">
-    <div class="booking-review-listing">
-      <strong><%= listing.title %></strong>
-      <span><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <%= listing.location %>, <%= listing.country %></span>
+    <% const reviewThumbUrl = (typeof galleryImages !== "undefined" && Array.isArray(galleryImages) && galleryImages[0]?.url) ? galleryImages[0].url : (listing?.image?.url || ""); %>
+    <div class="booking-review-listing-banner <%= reviewThumbUrl ? 'has-thumb' : '' %>">
+      <% if (reviewThumbUrl) { %>
+        <img src="<%= reviewThumbUrl %>" alt="<%= listing.title %>">
+      <% } %>
+      <div class="booking-review-listing">
+        <strong><%= listing.title %></strong>
+        <span><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <%= listing.location %>, <%= listing.country %></span>
+      </div>
     </div>
 
     <div class="booking-review-group">
@@ -27,7 +33,7 @@
         <div><dt>Check-out</dt><dd id="reviewCheckOut"></dd></div>
         <div><dt>Stay duration</dt><dd id="reviewNights"></dd></div>
         <div><dt>Rooms</dt><dd id="reviewRoomsCount">1 room</dd></div>
-        <div><dt>Guests</dt><dd id="reviewGuestCount"></dd></div>
+        <div class="booking-review-span-full"><dt>Guests</dt><dd id="reviewGuestCount"></dd></div>
       </dl>
     </div>
 
@@ -68,7 +74,13 @@
       <p id="reviewCancellationEstimate" class="booking-review-cancellation-estimate"></p>
     </div>
 
-    <%- include("_booking-cancellation-policy.ejs") %>
+    <details class="booking-cancellation-policy-toggle">
+      <summary>
+        <span>Cancellation policy details</span>
+        <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+      </summary>
+      <%- include("_booking-cancellation-policy.ejs") %>
+    </details>
   </div>
 
   <div class="booking-review-actions">

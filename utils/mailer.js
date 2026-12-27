@@ -3,8 +3,8 @@ const Booking = require("../models/booking.js");
 const {
   priceQuote,
   computeRefundDetails,
-  formatUtcDisplayDate,
-  formatUtcDisplayDateTime,
+  formatIstDisplayDate,
+  formatIstDisplayDateTime,
   formatBookingRef,
 } = require("./bookingPricing.js");
 const { generatePaymentReceiptPdf } = require("./receiptPdf.js");
@@ -389,11 +389,11 @@ function buildBookingConfirmationEmailContent(booking) {
   const propertyLocation =
     [listing.location, listing.country].filter(Boolean).join(", ") || "StayPoint";
   const checkInLabel = isCustomDuration
-    ? formatUtcDisplayDateTime(startAt || booking.checkIn)
-    : formatUtcDisplayDate(booking.checkIn);
+    ? formatIstDisplayDateTime(startAt || booking.checkIn)
+    : formatIstDisplayDate(booking.checkIn);
   const checkOutLabel = isCustomDuration
-    ? formatUtcDisplayDateTime(endAt || booking.checkOut)
-    : formatUtcDisplayDate(booking.checkOut);
+    ? formatIstDisplayDateTime(endAt || booking.checkOut)
+    : formatIstDisplayDate(booking.checkOut);
   const paymentId = booking.razorpayPaymentId || "N/A";
   const guestName = booking.guestName || booking.guest?.username || "Guest";
   const guestDetails = getBookingGuestDetails(booking);
@@ -512,11 +512,11 @@ function buildHostNewBookingEmailContent(booking) {
   const propertyLocation =
     [listing.location, listing.country].filter(Boolean).join(", ") || "StayPoint";
   const checkInLabel = isCustomDuration
-    ? formatUtcDisplayDateTime(startAt || booking.checkIn)
-    : formatUtcDisplayDate(booking.checkIn);
+    ? formatIstDisplayDateTime(startAt || booking.checkIn)
+    : formatIstDisplayDate(booking.checkIn);
   const checkOutLabel = isCustomDuration
-    ? formatUtcDisplayDateTime(endAt || booking.checkOut)
-    : formatUtcDisplayDate(booking.checkOut);
+    ? formatIstDisplayDateTime(endAt || booking.checkOut)
+    : formatIstDisplayDate(booking.checkOut);
   const hostName = listing.owner?.username || "Host";
   const guestName = booking.guestName || booking.guest?.username || "Guest";
   const guestDetails = getBookingGuestDetails(booking);
@@ -609,11 +609,11 @@ function buildBookingStatusUpdateEmailContent(booking, eventType) {
   const propertyLocation =
     [listing.location, listing.country].filter(Boolean).join(", ") || "StayPoint";
   const checkInLabel = isCustomDuration
-    ? formatUtcDisplayDateTime(startAt || booking.checkIn)
-    : formatUtcDisplayDate(booking.checkIn);
+    ? formatIstDisplayDateTime(startAt || booking.checkIn)
+    : formatIstDisplayDate(booking.checkIn);
   const checkOutLabel = isCustomDuration
-    ? formatUtcDisplayDateTime(endAt || booking.checkOut)
-    : formatUtcDisplayDate(booking.checkOut);
+    ? formatIstDisplayDateTime(endAt || booking.checkOut)
+    : formatIstDisplayDate(booking.checkOut);
   const guestName = booking.guestName || booking.guest?.username || "Guest";
   const guestDetails = getBookingGuestDetails(booking);
   const isRefunded = booking.paymentStatus === "refunded";

@@ -10,7 +10,7 @@
   )
     ? mobileSuggestedDestinations
     : [];
-  const modalToday = new Date().toISOString().split("T")[0];
+  const modalToday = new Date(Date.now() + 330 * 60 * 1000).toISOString().split("T")[0];
 %>
 <div
   id="mobileFullSearchModal"

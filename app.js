@@ -34,7 +34,10 @@ const wrapAsync = require("./utils/wrapAsync.js");
 const { isHostUser } = require("./middleware.js");
 const { resolveActiveAccountMode } = require("./utils/accountMode.js");
 const bookingController = require("./controllers/bookings.js");
-const { priceQuote } = require("./utils/bookingPricing.js");
+const {
+  priceQuote,
+  computeGuestCancellationDetails,
+} = require("./utils/bookingPricing.js");
 const {
   startExtensionHoldCleanupWorker,
   stopExtensionHoldCleanupWorker,
@@ -229,6 +232,7 @@ app.use(async (req, res, next) => {
   }
   res.locals.mapToken = process.env.MAP_TOKEN || "";
   res.locals.priceQuote = priceQuote;
+  res.locals.computeGuestCancellationDetails = computeGuestCancellationDetails;
   res.locals.currentPath = req.path || "/";
   res.locals.mobileSuggestedDestinations = [];
   if (

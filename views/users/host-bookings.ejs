@@ -83,7 +83,7 @@
                   <li>
                     <a href="/bookings/<%= item.bookingId %>">
                       <strong><%= item.guestName %></strong>
-                      <span><%= item.listingTitle %> &middot; <%= new Date(item.startAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) %> UTC</span>
+                      <span><%= item.listingTitle %> &middot; <%= new Date(item.startAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }) %> IST</span>
                     </a>
                   </li>
                 <% }) %>
@@ -101,7 +101,7 @@
                   <li>
                     <a href="/bookings/<%= item.bookingId %>">
                       <strong><%= item.guestName %></strong>
-                      <span><%= item.listingTitle %> &middot; <%= new Date(item.endAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) %> UTC</span>
+                      <span><%= item.listingTitle %> &middot; <%= new Date(item.endAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }) %> IST</span>
                     </a>
                   </li>
                 <% }) %>
@@ -257,8 +257,8 @@
               </div>
 
               <div class="booking-history-details">
-                <div><small>Check-in</small><strong><%= booking.checkIn.toLocaleDateString('en-IN', { timeZone: 'UTC' }) %><% if (booking.arrivalTime) { %> · <%= booking.arrivalTime %><% } %></strong></div>
-                <div><small>Check-out</small><strong><%= booking.checkOut.toLocaleDateString('en-IN', { timeZone: 'UTC' }) %></strong></div>
+                <div><small>Check-in</small><strong><%= booking.checkIn.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) %><% if (booking.arrivalTime) { %> · <%= booking.arrivalTime %><% } %></strong></div>
+                <div><small>Check-out</small><strong><%= booking.checkOut.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) %></strong></div>
                 <div><small>Rooms &amp; Guests</small><strong><%= Math.max(1, Number(booking.roomsBooked) || 1) %> <%= (Math.max(1, Number(booking.roomsBooked) || 1)) === 1 ? 'room' : 'rooms' %> · <%= booking.guests %> <%= booking.guests === 1 ? 'guest' : 'guests' %></strong></div>
                 <div><small>Total</small><strong>&#8377; <%= booking.totalAmount.toLocaleString('en-IN') %></strong></div>
               </div>

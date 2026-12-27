@@ -55,12 +55,16 @@ function computeHostAnalytics({
   bookings = [],
   now = new Date(),
 } = {}) {
+  const IST_OFFSET_MS = 330 * 60 * 1000;
   const nowMs = now.getTime();
+  const nowIst = new Date(nowMs + IST_OFFSET_MS);
   const monthStart = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0),
+    Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), 1, 0, 0, 0, 0) -
+      IST_OFFSET_MS,
   );
   const monthEnd = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 0, 0, 0, 0),
+    Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth() + 1, 1, 0, 0, 0, 0) -
+      IST_OFFSET_MS,
   );
   const monthStartMs = monthStart.getTime();
   const monthEndMs = monthEnd.getTime();
@@ -150,7 +154,7 @@ function computeHostAnalytics({
     monthLabel: monthStart.toLocaleDateString("en-IN", {
       month: "long",
       year: "numeric",
-      timeZone: "UTC",
+      timeZone: "Asia/Kolkata",
     }),
     monthlyRevenue: Math.round(monthlyRevenue),
     grossRevenue: Math.round(grossRevenue),

@@ -4,8 +4,9 @@ const {
   priceQuote,
   resolveIndianHotelGstRate,
   computeApplicableDiscount,
-  DEFAULT_CHECKOUT_HOUR_UTC,
-  formatUtcDisplayDateTime,
+  IST_OFFSET_MS,
+  DEFAULT_CHECKOUT_HOUR_IST,
+  formatIstDisplayDateTime,
 } = require("./bookingPricing.js");
 
 const EXTENSION_HOLD_DURATION_MS = 15 * 60 * 1000;
@@ -25,10 +26,12 @@ function logExtensionEvent(event, details = {}) {
   console.info(JSON.stringify(payload));
 }
 
-function toUtcMidnight(date) {
+function toIstMidnight(date) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return null;
+  const ist = new Date(date.getTime() + IST_OFFSET_MS);
   return new Date(
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
+    Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) -
+      IST_OFFSET_MS,
   );
 }
 
@@ -39,18 +42,19 @@ function resolveBookingEffectiveEndAt(booking) {
     if (!Number.isNaN(parsed.getTime())) return parsed;
   }
   if (booking.checkOut) {
-    const day = toUtcMidnight(new Date(booking.checkOut));
+    const day = toIstMidnight(new Date(booking.checkOut));
     if (!day) return null;
+    const shifted = new Date(day.getTime() + IST_OFFSET_MS);
     return new Date(
       Date.UTC(
-        day.getUTCFullYear(),
-        day.getUTCMonth(),
-        day.getUTCDate(),
-        DEFAULT_CHECKOUT_HOUR_UTC,
+        shifted.getUTCFullYear(),
+        shifted.getUTCMonth(),
+        shifted.getUTCDate(),
+        DEFAULT_CHECKOUT_HOUR_IST,
         0,
         0,
         0,
-      ),
+      ) - IST_OFFSET_MS,
     );
   }
   return null;
@@ -153,8 +157,8 @@ function resolveExtensionTarget({ booking, type = "hours_6", endAt, now = new Da
     extensionType: normalizedType,
     oldEndAt,
     newEndAt,
-    oldCheckOut: toUtcMidnight(oldEndAt),
-    newCheckOut: toUtcMidnight(newEndAt),
+    oldCheckOut: toIstMidnight(oldEndAt),
+    newCheckOut: toIstMidnight(newEndAt),
   };
 }
 
@@ -305,13 +309,14 @@ function computeExtensionQuote({ listing, booking, oldEndAt, newEndAt, extension
   };
 }
 
-function formatUtcClock12h(date) {
+function formatIstClock12h(date) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "";
-  const hours24 = date.getUTCHours();
-  const mins = String(date.getUTCMinutes()).padStart(2, "0");
+  const ist = new Date(date.getTime() + IST_OFFSET_MS);
+  const hours24 = ist.getUTCHours();
+  const mins = String(ist.getUTCMinutes()).padStart(2, "0");
   const period = hours24 >= 12 ? "PM" : "AM";
   const hours12 = hours24 % 12 || 12;
-  return `${hours12}:${mins} ${period} UTC`;
+  return `${hours12}:${mins} ${period} IST`;
 }
 
 /**
@@ -411,14 +416,16 @@ function buildPartialExtensionSuggestion({
   });
   if (!quote || quote.totalAmount < 1) return null;
 
-  const endTimeLabel = formatUtcClock12h(partialEndAt);
+  const endTimeLabel = formatIstClock12h(partialEndAt);
+  const partialIst = new Date(partialEndAt.getTime() + IST_OFFSET_MS);
+  const oldIst = new Date(oldEndAt.getTime() + IST_OFFSET_MS);
   const fullSameDay =
-    partialEndAt.getUTCFullYear() === oldEndAt.getUTCFullYear() &&
-    partialEndAt.getUTCMonth() === oldEndAt.getUTCMonth() &&
-    partialEndAt.getUTCDate() === oldEndAt.getUTCDate();
+    partialIst.getUTCFullYear() === oldIst.getUTCFullYear() &&
+    partialIst.getUTCMonth() === oldIst.getUTCMonth() &&
+    partialIst.getUTCDate() === oldIst.getUTCDate();
   const untilLabel = fullSameDay
     ? endTimeLabel
-    : formatUtcDisplayDateTime(partialEndAt);
+    : formatIstDisplayDateTime(partialEndAt);
 
   return {
     available: true,
@@ -456,7 +463,7 @@ function buildNearbyStaysFallback({ listing, oldEndAt, newEndAt }) {
     available: true,
     startAt: oldEndAt.toISOString(),
     endAt: newEndAt.toISOString(),
-    ctaLabel: `View available nearby stays from ${formatUtcDisplayDateTime(oldEndAt)}`,
+    ctaLabel: `View available nearby stays from ${formatIstDisplayDateTime(oldEndAt)}`,
     redirectUrl: `/listings?${params.toString()}`,
   };
 }

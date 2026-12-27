@@ -92,22 +92,25 @@ function parseBookedRangesAttr(attrValue) {
   }
 }
 
-function parseIsoUtcMs(value) {
+const IST_OFFSET_MS = 330 * 60 * 1000;
+const IST_TIMEZONE = "Asia/Kolkata";
+
+function parseIsoIstMs(value) {
   if (typeof value !== "string") return NaN;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
   if (!match) return NaN;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  const date = new Date(Date.UTC(year, month - 1, day));
+  const probe = new Date(Date.UTC(year, month - 1, day));
   if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() !== month - 1 ||
+    probe.getUTCDate() !== day
   ) {
     return NaN;
   }
-  return date.getTime();
+  return probe.getTime() - IST_OFFSET_MS;
 }
 
 function parseTimeClock(value, fallbackHour, fallbackMinute = 0) {
@@ -124,19 +127,21 @@ function parseTimeClock(value, fallbackHour, fallbackMinute = 0) {
   return { hour: fallbackHour, minute: fallbackMinute };
 }
 
-function buildUtcTimestampMs(dateStr, timeStr, fallbackHour) {
-  const dayMs = parseIsoUtcMs(dateStr);
+function buildIstTimestampMs(dateStr, timeStr, fallbackHour) {
+  const dayMs = parseIsoIstMs(dateStr);
   if (Number.isNaN(dayMs)) return NaN;
-  const d = new Date(dayMs);
+  const ist = new Date(dayMs + IST_OFFSET_MS);
   const { hour, minute } = parseTimeClock(timeStr, fallbackHour, 0);
-  return Date.UTC(
-    d.getUTCFullYear(),
-    d.getUTCMonth(),
-    d.getUTCDate(),
-    hour,
-    minute,
-    0,
-    0,
+  return (
+    Date.UTC(
+      ist.getUTCFullYear(),
+      ist.getUTCMonth(),
+      ist.getUTCDate(),
+      hour,
+      minute,
+      0,
+      0,
+    ) - IST_OFFSET_MS
   );
 }
 
@@ -146,12 +151,18 @@ function parseRangeBoundaryMs(range, isEnd) {
     const parsed = Date.parse(isoStr);
     if (!Number.isNaN(parsed)) return parsed;
   }
-  return parseIsoUtcMs(isEnd ? range?.end : range?.start);
+  return parseIsoIstMs(isEnd ? range?.end : range?.start);
 }
 
-function getTodayUtcMs() {
-  const now = new Date();
-  return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+function getTodayIstMs() {
+  const istNow = new Date(Date.now() + IST_OFFSET_MS);
+  return (
+    Date.UTC(
+      istNow.getUTCFullYear(),
+      istNow.getUTCMonth(),
+      istNow.getUTCDate(),
+    ) - IST_OFFSET_MS
+  );
 }
 
 const listingBookedRanges = parseBookedRangesAttr(
@@ -586,14 +597,14 @@ function validateBookingDates() {
     return false;
   }
 
-  const todayMs = getTodayUtcMs();
-  const startDayMs = hasCheckIn ? parseIsoUtcMs(checkInInput.value) : NaN;
-  const endDayMs = hasCheckOut ? parseIsoUtcMs(checkOutInput.value) : NaN;
+  const todayMs = getTodayIstMs();
+  const startDayMs = hasCheckIn ? parseIsoIstMs(checkInInput.value) : NaN;
+  const endDayMs = hasCheckOut ? parseIsoIstMs(checkOutInput.value) : NaN;
   const startAtMs = hasCheckIn
-    ? buildUtcTimestampMs(checkInInput.value, startTimeInput?.value, 14)
+    ? buildIstTimestampMs(checkInInput.value, startTimeInput?.value, 14)
     : NaN;
   const endAtMs = hasCheckOut
-    ? buildUtcTimestampMs(checkOutInput.value, endTimeInput?.value, 11)
+    ? buildIstTimestampMs(checkOutInput.value, endTimeInput?.value, 11)
     : NaN;
 
   if (hasCheckIn) {
@@ -718,7 +729,7 @@ function evaluateGuestCapacityClient() {
     };
   }
   if (countedGuests > maxForRooms) {
-    const canAddRoom = rooms < currentMaxAvailableRooms;
+    const canAddRoom = Boolean(roomsBookedSelect) && rooms < currentMaxAvailableRooms;
     return {
       ok: false,
       code: "over-room-limit",
@@ -864,12 +875,12 @@ function computeCheckoutQuote() {
   const infantsCount = Math.max(0, Number(infantsInput?.value || 0));
   const roomsCount = getSelectedRoomsBooked();
 
-  const startAtMs = buildUtcTimestampMs(
+  const startAtMs = buildIstTimestampMs(
     checkInInput.value,
     startTimeInput?.value,
     14,
   );
-  const endAtMs = buildUtcTimestampMs(
+  const endAtMs = buildIstTimestampMs(
     checkOutInput.value,
     endTimeInput?.value,
     11,
@@ -921,14 +932,14 @@ function computeCheckoutQuote() {
 function syncDateHalfDisplay(inputEl, displayEl) {
   if (!inputEl || !displayEl) return;
   const iso = inputEl.value;
-  const ms = parseIsoUtcMs(iso);
+  const ms = parseIsoIstMs(iso);
   if (!Number.isNaN(ms)) {
     displayEl.textContent = new Date(ms).toLocaleDateString("en-GB", {
       weekday: "short",
       day: "numeric",
       month: "short",
       year: "numeric",
-      timeZone: "UTC",
+      timeZone: IST_TIMEZONE,
     });
     displayEl.classList.remove("is-placeholder");
   } else {
@@ -1165,13 +1176,13 @@ function updateBookingEstimate() {
 }
 
 function formatBookingReviewDate(value) {
-  const dateMs = parseIsoUtcMs(value);
+  const dateMs = parseIsoIstMs(value);
   if (Number.isNaN(dateMs)) return "—";
   return new Date(dateMs).toLocaleDateString("en-IN", {
     day: "numeric",
     month: "short",
     year: "numeric",
-    timeZone: "UTC",
+    timeZone: IST_TIMEZONE,
   });
 }
 
@@ -1233,7 +1244,7 @@ function renderBookingReviewGuestDetails(guestCount) {
 function populateBookingReview() {
   const checkInValue = checkInInput?.value || "";
   const checkOutValue = checkOutInput?.value || "";
-  const checkInMs = parseIsoUtcMs(checkInValue);
+  const checkInMs = parseIsoIstMs(checkInValue);
   const quote = computeCheckoutQuote();
 
   if (Number.isNaN(checkInMs) || !quote) {
@@ -1244,7 +1255,7 @@ function populateBookingReview() {
   const formatInr = (amount) => `₹ ${amount.toLocaleString("en-IN")}`;
   const guestCount = Number(guestCountInput?.value || 1);
   const daysUntilCheckIn = Math.round(
-    (checkInMs - getTodayUtcMs()) / (24 * 60 * 60 * 1000),
+    (checkInMs - getTodayIstMs()) / (24 * 60 * 60 * 1000),
   );
   const cancellationFee =
     daysUntilCheckIn >= 7
@@ -1307,12 +1318,12 @@ function populateBookingReview() {
     reviewRequestsGroup.hidden = !arrVal && !timingLabels.length && !specVal;
   }
   const checkInLabel =
-    isCustomDuration && window.StayPointPricing?.formatUtcDisplayDateTime
-      ? window.StayPointPricing.formatUtcDisplayDateTime(startAt)
+    isCustomDuration && window.StayPointPricing?.formatIstDisplayDateTime
+      ? window.StayPointPricing.formatIstDisplayDateTime(startAt)
       : formatBookingReviewDate(checkInValue);
   const checkOutLabel =
-    isCustomDuration && window.StayPointPricing?.formatUtcDisplayDateTime
-      ? window.StayPointPricing.formatUtcDisplayDateTime(endAt)
+    isCustomDuration && window.StayPointPricing?.formatIstDisplayDateTime
+      ? window.StayPointPricing.formatIstDisplayDateTime(endAt)
       : formatBookingReviewDate(checkOutValue);
   setBookingReviewValue("reviewCheckIn", checkInLabel);
   setBookingReviewValue("reviewCheckOut", checkOutLabel);
@@ -1486,10 +1497,12 @@ if (checkInInput && checkOutInput) {
   });
 
   const presetButtons = document.querySelectorAll("[data-stay-preset]");
-  const addUtcDaysIso = (isoStr, days) => {
-    const ms = parseIsoUtcMs(isoStr);
+  const addIstDaysIso = (isoStr, days) => {
+    const ms = parseIsoIstMs(isoStr);
     if (Number.isNaN(ms)) return "";
-    return new Date(ms + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    return new Date(ms + days * 24 * 60 * 60 * 1000 + IST_OFFSET_MS)
+      .toISOString()
+      .slice(0, 10);
   };
   const PRESET_DEFS = {
     day_use_3: { days: 0, startTime: "11:00", endTime: "14:00" },
@@ -1519,11 +1532,11 @@ if (checkInInput && checkOutInput) {
     }
     const cfg = PRESET_DEFS[presetKey];
     if (!cfg) return;
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = new Date(Date.now() + IST_OFFSET_MS).toISOString().slice(0, 10);
     const hasValidExistingStart = checkInInput.value && checkInInput.value >= todayStr;
     if (hasValidExistingStart) {
       checkOutInput.min = checkInInput.value;
-      checkOutInput.value = addUtcDaysIso(checkInInput.value, cfg.days);
+      checkOutInput.value = addIstDaysIso(checkInInput.value, cfg.days);
     }
     if (startTimeInput) startTimeInput.value = cfg.startTime;
     if (endTimeInput) endTimeInput.value = cfg.endTime;
@@ -1651,7 +1664,28 @@ if (bookingForm) {
         if (firstInvalidField) {
           firstInvalidField.focus();
         }
+        if (!datesValid) {
+          showBookingPaymentAlert(
+            checkOutInput?.validationMessage ||
+              checkInInput?.validationMessage ||
+              "Choose valid check-in and check-out dates.",
+          );
+        } else if (!guestNamesValid) {
+          showBookingPaymentAlert(
+            guestNameInput?.validationMessage ||
+              guestCountInput?.validationMessage ||
+              "Enter the primary guest full name (2–80 characters).",
+          );
+        } else if (!phoneValid) {
+          showBookingPaymentAlert("Enter a valid 10-digit mobile number.");
+        } else if (!emailValid) {
+          showBookingPaymentAlert("Enter a valid email address.");
+        } else if (firstInvalidField?.validationMessage) {
+          showBookingPaymentAlert(firstInvalidField.validationMessage);
+        }
+        return;
       }
+      if (bookingPaymentAlert) bookingPaymentAlert.hidden = true;
     },
     true,
   );
@@ -1666,7 +1700,17 @@ if (bookingForm) {
   });
 
   bookingForm.addEventListener("submit", async (event) => {
-    if (!bookingForm.checkValidity()) return;
+    if (!bookingForm.checkValidity()) {
+      event.preventDefault();
+      const firstInvalid = bookingForm.querySelector("input:invalid, select:invalid");
+      if (firstInvalid) {
+        firstInvalid.focus();
+        showBookingPaymentAlert(
+          firstInvalid.validationMessage || "Please check your booking details before continuing.",
+        );
+      }
+      return;
+    }
 
     const listingId = bookingForm.dataset.listingId;
     if (!listingId) return;

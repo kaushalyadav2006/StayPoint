@@ -45,17 +45,25 @@
     return `₹ ${Number(amount || 0).toLocaleString("en-IN")}`;
   }
 
-  function formatUtcDateTime(isoStr) {
+  function formatIstDateTime(isoStr) {
     if (!isoStr) return "";
     if (
       window.StayPointPricing &&
-      typeof window.StayPointPricing.formatUtcDisplayDateTime === "function"
+      typeof window.StayPointPricing.formatIstDisplayDateTime === "function"
     ) {
-      return window.StayPointPricing.formatUtcDisplayDateTime(isoStr);
+      return window.StayPointPricing.formatIstDisplayDateTime(isoStr);
     }
     const dt = new Date(isoStr);
     if (Number.isNaN(dt.getTime())) return isoStr;
-    return dt.toUTCString();
+    return `${dt.toLocaleString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: "Asia/Kolkata",
+    })} IST`;
   }
 
   function clearCountdown() {
@@ -126,7 +134,7 @@
 
     if (quoteTitle) quoteTitle.textContent = `Extend by ${data.durationLabel}`;
     if (quoteNewEnd && (data.newEndAt || data.endAt)) {
-      quoteNewEnd.textContent = `New check-out: ${formatUtcDateTime(data.newEndAt || data.endAt)}`;
+      quoteNewEnd.textContent = `New check-out: ${formatIstDateTime(data.newEndAt || data.endAt)}`;
     }
     if (quoteRoomRate) {
       const nRate = Number(data.nightlyRate || 0);

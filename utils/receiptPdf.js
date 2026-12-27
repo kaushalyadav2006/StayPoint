@@ -2,8 +2,8 @@ const PDFDocument = require("pdfkit");
 const {
   priceQuote,
   computeRefundDetails,
-  formatUtcDisplayDate,
-  formatUtcDisplayDateTime,
+  formatIstDisplayDate,
+  formatIstDisplayDateTime,
   formatBookingRef,
 } = require("./bookingPricing.js");
 const { resolveBookingCheckInAccess } = require("./checkInAccess.js");
@@ -79,7 +79,7 @@ function generatePaymentReceiptPdf(booking) {
       .font("Helvetica")
       .fontSize(9.5)
       .text(
-        `Date: ${formatUtcDisplayDate((isRefunded ? booking.refundedAt : booking.paidAt) || booking.updatedAt || booking.createdAt)}`,
+        `Date: ${formatIstDisplayDate((isRefunded ? booking.refundedAt : booking.paidAt) || booking.updatedAt || booking.createdAt)}`,
         340,
         69,
         { align: "right", width: 207 },
@@ -146,8 +146,8 @@ function generatePaymentReceiptPdf(booking) {
     const rows = [
       ["Property", listing.title || "StayPoint Property"],
       ["Location", locationText],
-      ["Check-in", booking.startAt ? formatUtcDisplayDateTime(booking.startAt) : formatUtcDisplayDate(booking.checkIn)],
-      ["Check-out", booking.endAt ? formatUtcDisplayDateTime(booking.endAt) : formatUtcDisplayDate(booking.checkOut)],
+      ["Check-in", booking.startAt ? formatIstDisplayDateTime(booking.startAt) : formatIstDisplayDate(booking.checkIn)],
+      ["Check-out", booking.endAt ? formatIstDisplayDateTime(booking.endAt) : formatIstDisplayDate(booking.checkOut)],
       ["Duration & Guests", `${durationLabel} · ${booking.guests} ${booking.guests === 1 ? "guest" : "guests"}`],
       ["Guest Name", booking.guestName || booking.guest?.username || "Guest"],
       ["Registered Email", booking.guest?.email || booking.guestEmail || "-"],
@@ -301,7 +301,7 @@ function generatePaymentReceiptPdf(booking) {
     if (booking.refundId) {
       doc.text(`Refund ID: ${booking.refundId}`, 64, y + 56);
       doc.text(
-        `Refunded On: ${formatUtcDisplayDate(booking.refundedAt || booking.updatedAt || new Date())}`,
+        `Refunded On: ${formatIstDisplayDate(booking.refundedAt || booking.updatedAt || new Date())}`,
         64,
         y + 70,
       );

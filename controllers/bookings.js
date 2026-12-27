@@ -56,8 +56,10 @@ const INACTIVE_BOOKING_STATUSES = [
   "declined",
   "rejected",
 ];
-const DEFAULT_CHECKIN_HOUR_UTC = 14;
-const DEFAULT_CHECKOUT_HOUR_UTC = 11;
+const DEFAULT_CHECKIN_HOUR_IST = 14;
+const DEFAULT_CHECKOUT_HOUR_IST = 11;
+const IST_TIMEZONE = "Asia/Kolkata";
+const IST_OFFSET_MS = 330 * 60 * 1000;
 const HOLD_DURATION_MS = 15 * 60 * 1000;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE_10_DIGIT_REGEX = /^\d{10}$/;
@@ -158,11 +160,19 @@ function normalizeBookingGuestDetails(
   return details;
 }
 
-function parseUtcDateOnly(value) {
+function toIstShiftedDate(date) {
+  return new Date(date.getTime() + IST_OFFSET_MS);
+}
+
+function parseIstDateOnly(value) {
   if (typeof value !== "string" && !(value instanceof Date)) return null;
   if (value instanceof Date) {
     if (Number.isNaN(value.getTime())) return null;
-    return new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
+    const ist = toIstShiftedDate(value);
+    return new Date(
+      Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) -
+        IST_OFFSET_MS,
+    );
   }
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
   if (match) {
@@ -177,14 +187,18 @@ function parseUtcDateOnly(value) {
     ) {
       return null;
     }
-    return date;
+    return new Date(date.getTime() - IST_OFFSET_MS);
   }
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return null;
-  return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
+  const ist = toIstShiftedDate(parsed);
+  return new Date(
+    Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) -
+      IST_OFFSET_MS,
+  );
 }
 
-function parseUtcTimestamp(value) {
+function parseIstTimestamp(value) {
   if (typeof value !== "string" && !(value instanceof Date)) return null;
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? null : new Date(value.getTime());
@@ -193,13 +207,13 @@ function parseUtcTimestamp(value) {
   if (!trimmed) return null;
   const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
   if (dateOnly) {
-    return parseUtcDateOnly(trimmed);
+    return parseIstDateOnly(trimmed);
   }
   const parsed = new Date(trimmed);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-function parseUtcTimeParts(timeStr, fallbackHour, fallbackMinute = 0) {
+function parseIstTimeParts(timeStr, fallbackHour, fallbackMinute = 0) {
   if (typeof timeStr === "string") {
     const match = /^(\d{2}):(\d{2})$/.exec(timeStr.trim());
     if (match) {
@@ -213,19 +227,20 @@ function parseUtcTimeParts(timeStr, fallbackHour, fallbackMinute = 0) {
   return { hour: fallbackHour, minute: fallbackMinute };
 }
 
-function buildTimestampAtUtcClock(utcDay, timeStr, fallbackHour) {
-  if (!(utcDay instanceof Date) || Number.isNaN(utcDay.getTime())) return null;
-  const { hour, minute } = parseUtcTimeParts(timeStr, fallbackHour, 0);
+function buildTimestampAtIstClock(istDay, timeStr, fallbackHour) {
+  if (!(istDay instanceof Date) || Number.isNaN(istDay.getTime())) return null;
+  const ist = toIstShiftedDate(istDay);
+  const { hour, minute } = parseIstTimeParts(timeStr, fallbackHour, 0);
   return new Date(
     Date.UTC(
-      utcDay.getUTCFullYear(),
-      utcDay.getUTCMonth(),
-      utcDay.getUTCDate(),
+      ist.getUTCFullYear(),
+      ist.getUTCMonth(),
+      ist.getUTCDate(),
       hour,
       minute,
       0,
       0,
-    ),
+    ) - IST_OFFSET_MS,
   );
 }
 
@@ -237,19 +252,19 @@ function resolveStayInterval({
   startTime,
   endTime,
 } = {}) {
-  const parsedStartAt = parseUtcTimestamp(startAt);
-  const parsedEndAt = parseUtcTimestamp(endAt);
+  const parsedStartAt = parseIstTimestamp(startAt);
+  const parsedEndAt = parseIstTimestamp(endAt);
   const checkInDate =
-    parseUtcDateOnly(checkIn) || (parsedStartAt ? parseUtcDateOnly(parsedStartAt) : null);
+    parseIstDateOnly(checkIn) || (parsedStartAt ? parseIstDateOnly(parsedStartAt) : null);
   const checkOutDate =
-    parseUtcDateOnly(checkOut) || (parsedEndAt ? parseUtcDateOnly(parsedEndAt) : null);
+    parseIstDateOnly(checkOut) || (parsedEndAt ? parseIstDateOnly(parsedEndAt) : null);
 
   const resolvedStartAt =
     parsedStartAt ||
-    buildTimestampAtUtcClock(checkInDate, startTime, DEFAULT_CHECKIN_HOUR_UTC);
+    buildTimestampAtIstClock(checkInDate, startTime, DEFAULT_CHECKIN_HOUR_IST);
   const resolvedEndAt =
     parsedEndAt ||
-    buildTimestampAtUtcClock(checkOutDate, endTime, DEFAULT_CHECKOUT_HOUR_UTC);
+    buildTimestampAtIstClock(checkOutDate, endTime, DEFAULT_CHECKOUT_HOUR_IST);
 
   return {
     checkInDate,
@@ -261,12 +276,12 @@ function resolveStayInterval({
 
 function resolveBookingStartAt(booking) {
   if (!booking) return null;
-  return parseUtcTimestamp(booking.startAt) || parseUtcTimestamp(booking.checkIn);
+  return parseIstTimestamp(booking.startAt) || parseIstTimestamp(booking.checkIn);
 }
 
 function resolveBookingEndAt(booking) {
   if (!booking) return null;
-  return parseUtcTimestamp(booking.endAt) || parseUtcTimestamp(booking.checkOut);
+  return parseIstTimestamp(booking.endAt) || parseIstTimestamp(booking.checkOut);
 }
 
 function buildActiveInventoryFilter(
@@ -319,42 +334,46 @@ async function expireStaleListingHolds(listingId, now = new Date()) {
   );
 }
 
-function getTodayUtc() {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+function getTodayIst() {
+  const ist = toIstShiftedDate(new Date());
+  return new Date(
+    Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) -
+      IST_OFFSET_MS,
+  );
 }
 
-function formatIsoUtcDate(date) {
-  const year = date.getUTCFullYear();
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(date.getUTCDate()).padStart(2, "0");
+function formatIsoIstDate(date) {
+  const ist = toIstShiftedDate(date);
+  const year = ist.getUTCFullYear();
+  const month = String(ist.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(ist.getUTCDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 }
 
-function formatDisplayUtcDate(date) {
+function formatDisplayIstDate(date) {
   return date.toLocaleDateString("en-IN", {
     day: "numeric",
     month: "short",
     year: "numeric",
-    timeZone: "UTC",
+    timeZone: IST_TIMEZONE,
   });
 }
 
 function serializeBookedRanges(bookings) {
   return bookings
     .map((booking) => {
-      const start = parseUtcDateOnly(booking.checkIn || booking.startAt);
-      const end = parseUtcDateOnly(booking.checkOut || booking.endAt);
+      const start = parseIstDateOnly(booking.checkIn || booking.startAt);
+      const end = parseIstDateOnly(booking.checkOut || booking.endAt);
       const startAt = resolveBookingStartAt(booking);
       const endAt = resolveBookingEndAt(booking);
       if (!start || !end || !startAt || !endAt || endAt <= startAt) return null;
       return {
-        start: formatIsoUtcDate(start),
-        end: formatIsoUtcDate(end),
+        start: formatIsoIstDate(start),
+        end: formatIsoIstDate(end),
         startAt: startAt.toISOString(),
         endAt: endAt.toISOString(),
-        startLabel: formatDisplayUtcDate(start),
-        endLabel: formatDisplayUtcDate(end),
+        startLabel: formatDisplayIstDate(start),
+        endLabel: formatDisplayIstDate(end),
         status:
           booking.status === "confirmed"
             ? "confirmed"
@@ -371,8 +390,8 @@ function getListingCapacity(listing) {
 }
 
 function getPeakConcurrentBookings(overlappingBookings, rangeStart, rangeEnd) {
-  const startBoundary = parseUtcTimestamp(rangeStart);
-  const endBoundary = parseUtcTimestamp(rangeEnd);
+  const startBoundary = parseIstTimestamp(rangeStart);
+  const endBoundary = parseIstTimestamp(rangeEnd);
   if (!startBoundary || !endBoundary || endBoundary <= startBoundary) return 0;
 
   const rangeStartMs = startBoundary.getTime();
@@ -506,12 +525,12 @@ function buildCapacitySegments(bookings, totalRooms) {
     const startDate = new Date(seg.startMs);
     const endDate = new Date(seg.endMs);
     return {
-      start: formatIsoUtcDate(startDate),
-      end: formatIsoUtcDate(endDate),
+      start: formatIsoIstDate(startDate),
+      end: formatIsoIstDate(endDate),
       startAt: startDate.toISOString(),
       endAt: endDate.toISOString(),
-      startLabel: formatDisplayUtcDate(startDate),
-      endLabel: formatDisplayUtcDate(endDate),
+      startLabel: formatDisplayIstDate(startDate),
+      endLabel: formatDisplayIstDate(endDate),
       occupiedCount: seg.occupiedCount,
       totalRooms: rooms,
       remainingRooms: Math.max(0, rooms - seg.occupiedCount),
@@ -533,8 +552,8 @@ function canGuestCancelBooking(booking) {
     return true;
   }
   if (status === "confirmed") {
-    const checkInDate = parseUtcDateOnly(booking.checkIn);
-    return Boolean(checkInDate && getTodayUtc() <= checkInDate);
+    const checkInDate = parseIstDateOnly(booking.checkIn);
+    return Boolean(checkInDate && getTodayIst() <= checkInDate);
   }
   return false;
 }
@@ -774,8 +793,8 @@ async function getListingAvailability(listingId, totalRooms = 1) {
     _id: String(b._id),
     startAt: b.startAt.toISOString(),
     endAt: b.endAt.toISOString(),
-    start: formatIsoUtcDate(b.startAt),
-    end: formatIsoUtcDate(b.endAt),
+    start: formatIsoIstDate(b.startAt),
+    end: formatIsoIstDate(b.endAt),
     roomsBlocked: b.roomsBlocked || 1,
     reason: b.reason || "Offline Booking",
     scope: b.scope || "custom",
@@ -832,11 +851,14 @@ module.exports.INACTIVE_BOOKING_STATUSES = INACTIVE_BOOKING_STATUSES;
 module.exports.HOLD_DURATION_MS = HOLD_DURATION_MS;
 module.exports.normalizeBookingGuestNames = normalizeBookingGuestNames;
 module.exports.normalizeBookingGuestDetails = normalizeBookingGuestDetails;
-module.exports.parseUtcDateOnly = parseUtcDateOnly;
-module.exports.parseUtcTimestamp = parseUtcTimestamp;
+module.exports.parseIstDateOnly = parseIstDateOnly;
+module.exports.parseIstTimestamp = parseIstTimestamp;
+module.exports.parseUtcDateOnly = parseIstDateOnly;
+module.exports.parseUtcTimestamp = parseIstTimestamp;
 module.exports.resolveStayInterval = resolveStayInterval;
 module.exports.buildActiveInventoryFilter = buildActiveInventoryFilter;
-module.exports.getTodayUtc = getTodayUtc;
+module.exports.getTodayIst = getTodayIst;
+module.exports.getTodayUtc = getTodayIst;
 module.exports.getListingCapacity = getListingCapacity;
 module.exports.getPeakConcurrentBookings = getPeakConcurrentBookings;
 module.exports.hasAvailableRoomCapacity = hasAvailableRoomCapacity;
@@ -1616,13 +1638,13 @@ async function validateBookingCreationInput({
   });
   const startDate = interval.checkInDate;
   const endDate = interval.checkOutDate;
-  const todayUtc = getTodayUtc();
+  const todayIst = getTodayIst();
   if (
     !startDate ||
     !endDate ||
     !interval.startAt ||
     !interval.endAt ||
-    startDate < todayUtc ||
+    startDate < todayIst ||
     interval.endAt <= interval.startAt
   ) {
     return {
@@ -1915,8 +1937,8 @@ module.exports.createPreBookingPaymentOrder = async (req, res) => {
         bookingId: String(heldBooking._id),
         listingId: String(listing._id),
         guestId: String(req.user._id),
-        checkIn: formatIsoUtcDate(data.checkIn),
-        checkOut: formatIsoUtcDate(data.checkOut),
+        checkIn: formatIsoIstDate(data.checkIn),
+        checkOut: formatIsoIstDate(data.checkOut),
         startAt: data.startAt.toISOString(),
         endAt: data.endAt.toISOString(),
         guests: String(data.guests),
@@ -1957,8 +1979,8 @@ module.exports.createPreBookingPaymentOrder = async (req, res) => {
     guestGenders: data.guestDetails.map(({ gender }) => gender),
     guestEmail: data.guestEmail,
     guestPhone: data.guestPhone,
-    checkIn: formatIsoUtcDate(data.checkIn),
-    checkOut: formatIsoUtcDate(data.checkOut),
+    checkIn: formatIsoIstDate(data.checkIn),
+    checkOut: formatIsoIstDate(data.checkOut),
     startAt: data.startAt.toISOString(),
     endAt: data.endAt.toISOString(),
     guests: data.guests,
@@ -5485,13 +5507,13 @@ module.exports.getListingBookingQuote = async (req, res) => {
     startTime: rawSource.startTime,
     endTime: rawSource.endTime,
   });
-  const todayUtc = getTodayUtc();
+  const todayIst = getTodayIst();
   if (
     !interval.checkInDate ||
     !interval.checkOutDate ||
     !interval.startAt ||
     !interval.endAt ||
-    interval.checkInDate < todayUtc ||
+    interval.checkInDate < todayIst ||
     interval.endAt <= interval.startAt
   ) {
     return res.status(400).json({

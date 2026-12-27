@@ -18,6 +18,7 @@ const {
   priceQuote,
   computeGuestCancellationDetails,
   computeRefundDetails,
+  formatIstDisplayDateTime,
 } = require("../utils/bookingPricing.js");
 const getListingMapUrl = require("../utils/listingMapUrl.js");
 const razorpayService = require("../utils/razorpay.js");
@@ -201,12 +202,24 @@ async function run() {
 
   const overnightFloorQuote = priceQuote({
     listing: { price: 4000 },
-    startAt: "2027-06-10T22:00:00.000Z",
-    endAt: "2027-06-11T08:00:00.000Z",
+    startAt: "2027-06-10T22:00:00.000+05:30",
+    endAt: "2027-06-11T08:00:00.000+05:30",
   });
   assert.strictEqual(overnightFloorQuote.durationLabel, "10 hours");
   assert.strictEqual(overnightFloorQuote.billableUnits, 1);
   assert.strictEqual(overnightFloorQuote.subtotal, 4000);
+
+  // IST display formatting & 2:00 PM / 11:00 AM IST turnover sanity check
+  const istTurnoverQuote = priceQuote({
+    listing: { price: 4000 },
+    checkIn: "2027-06-10",
+    checkOut: "2027-06-12",
+  });
+  assert.strictEqual(istTurnoverQuote.isCustomDuration, false);
+  assert.strictEqual(istTurnoverQuote.nights, 2);
+  assert.strictEqual(istTurnoverQuote.startAt.toISOString(), "2027-06-10T08:30:00.000Z");
+  assert.strictEqual(istTurnoverQuote.endAt.toISOString(), "2027-06-12T05:30:00.000Z");
+  assert(formatIstDisplayDateTime("2027-06-10T08:30:00.000Z").includes("14:00 IST"));
 
   const sameDaySchemaValidation = bookingSchema.validate({
     booking: {
@@ -296,6 +309,37 @@ async function run() {
   );
   assert.strictEqual(noShowCancellation.cancellationFee, 1180);
   assert.strictEqual(noShowCancellation.refundAmount, 0);
+  assert.strictEqual(standardCancellation.tierCode, "moderate_10");
+  assert(standardCancellation.feeRuleLabel.includes("10%"));
+  assert(standardCancellation.feeCalculationDetail.includes("100"));
+  assert.strictEqual(lateCancellation.tierCode, "late_50");
+  assert(lateCancellation.feeCalculationDetail.includes("50%"));
+
+  const cancelPreviewDialogHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/includes/cancel-booking-preview-dialog.ejs"),
+    {
+      cancelDialogData: {
+        title: "Seafront Villa",
+        location: "Goa, India",
+        refLabel: "Booking #TEST1234",
+        imageUrl: "",
+        checkInLabel: "3 Jun 2027",
+        checkOutLabel: "4 Jun 2027",
+        durationLabel: "1 night",
+        guestsLabel: "2 guests",
+        isPaid: true,
+        totalAmount: 1180,
+        preview: standardCancellation,
+        cancelAction: "/bookings/test/cancel",
+        redirectTo: "/bookings",
+      },
+    },
+  );
+  assert(cancelPreviewDialogHtml.includes("Stay subtotal (before GST)"));
+  assert(cancelPreviewDialogHtml.includes("GST paid (100% refunded)"));
+  assert(cancelPreviewDialogHtml.includes("Cancellation charge deducted"));
+  assert(cancelPreviewDialogHtml.includes(standardCancellation.feeRuleLabel));
+  assert(cancelPreviewDialogHtml.includes("Estimated refund"));
 
   // 2. Booking schema defaults
   const sampleBooking = new Booking({
@@ -340,11 +384,11 @@ async function run() {
   assert.strictEqual(sampleBooking.hostNotificationSent, false);
   assert.strictEqual(
     sampleBooking.startAt.toISOString(),
-    "2027-06-10T14:00:00.000Z",
+    "2027-06-10T08:30:00.000Z",
   );
   assert.strictEqual(
     sampleBooking.endAt.toISOString(),
-    "2027-06-13T11:00:00.000Z",
+    "2027-06-13T05:30:00.000Z",
   );
   const customIntervalBooking = new Booking({
     listing: new mongoose.Types.ObjectId(),
@@ -1576,6 +1620,10 @@ async function run() {
     navHtml.includes("Become a host") &&
       navHtml.includes("/profile#settings-hosting"),
   );
+  assert(
+    navHtml.includes('href="/profile#tab-settings"') &&
+      navHtml.includes("Settings"),
+  );
   assert(!navHtml.includes("List your property"));
   assert(
     navHtml.indexOf(
@@ -1792,11 +1840,10 @@ async function run() {
   assert(signupHtml.includes("<strong>GUEST</strong>"));
   assert(signupHtml.includes("<strong>HOST</strong>"));
 
+  const profileViewPath = path.join(__dirname, "..", "views/users/profile.ejs");
   const profileTemplate = ejs.compile(
-    fs.readFileSync(
-      path.join(__dirname, "..", "views/users/profile.ejs"),
-      "utf8",
-    ),
+    fs.readFileSync(profileViewPath, "utf8"),
+    { filename: profileViewPath },
   );
   const blockedProfileHtml = profileTemplate({
     layout: () => "",

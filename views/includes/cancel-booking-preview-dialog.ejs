@@ -1,0 +1,113 @@
+<%
+  const d = typeof cancelDialogData !== "undefined" && cancelDialogData ? cancelDialogData : null;
+  const isPaidInitial = Boolean(d && d.isPaid);
+  const feeInitial = d?.preview?.cancellationFee ?? 0;
+  const refundInitial = d?.preview?.refundAmount ?? 0;
+  const totalInitial = d?.preview?.totalPaid ?? d?.totalAmount ?? 0;
+  const subtotalInitial = d?.preview?.subtotal ?? d?.subtotal ?? 0;
+  const gstInitial = d?.preview?.gstAmount ?? d?.gstAmount ?? 0;
+%>
+<dialog
+  id="cancelBookingPreview"
+  class="booking-review-dialog booking-cancel-dialog"
+  aria-labelledby="cancelBookingPreviewTitle"
+  aria-describedby="cancelBookingPreviewDescription"
+>
+  <div class="booking-review-header">
+    <div>
+      <span class="section-kicker">Cancellation preview</span>
+      <h2 id="cancelBookingPreviewTitle">Review before cancelling</h2>
+    </div>
+    <button type="button" class="booking-review-close" data-close-cancel-preview aria-label="Close cancellation preview">
+      <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+    </button>
+  </div>
+  <div class="booking-review-content">
+    <div class="booking-cancel-listing">
+      <img
+        src="<%= d?.imageUrl || '' %>"
+        alt="<%= d?.title || 'StayPoint booking' %>"
+        data-cancel-field="image"
+        <% if (!d?.imageUrl) { %>hidden<% } %>
+      >
+      <p class="booking-review-listing">
+        <strong data-cancel-field="title"><%= d?.title || "StayPoint booking" %></strong>
+        <span data-cancel-field="location" <% if (!d?.location) { %>hidden<% } %>><%= d?.location || "" %></span>
+        <small data-cancel-field="ref"><%= d?.refLabel || "" %></small>
+      </p>
+    </div>
+
+    <dl class="booking-review-details">
+      <div><dt>Check-in</dt><dd data-cancel-field="checkIn"><%= d?.checkInLabel || "—" %></dd></div>
+      <div><dt>Check-out</dt><dd data-cancel-field="checkOut"><%= d?.checkOutLabel || "—" %></dd></div>
+      <div><dt>Length of stay</dt><dd data-cancel-field="duration"><%= d?.durationLabel || "—" %></dd></div>
+      <div><dt>Guests</dt><dd data-cancel-field="guests"><%= d?.guestsLabel || "—" %></dd></div>
+    </dl>
+
+    <div class="booking-review-fare booking-cancel-summary" data-cancel-paid-box <% if (!isPaidInitial || !d?.preview) { %>hidden<% } %>>
+      <div>
+        <span>Stay subtotal (before GST)</span>
+        <strong data-cancel-field="subtotal">&#8377; <%= Number(subtotalInitial).toLocaleString("en-IN") %></strong>
+      </div>
+      <div>
+        <span>GST paid (100% refunded)</span>
+        <strong data-cancel-field="gst">&#8377; <%= Number(gstInitial).toLocaleString("en-IN") %></strong>
+      </div>
+      <div>
+        <span>Total paid</span>
+        <strong data-cancel-field="totalPaid">&#8377; <%= Number(totalInitial).toLocaleString("en-IN") %></strong>
+      </div>
+      <div>
+        <span>Timing</span>
+        <strong data-cancel-field="daysLabel"><%= d?.preview?.daysLabel || "—" %></strong>
+      </div>
+      <div>
+        <span>Applied rule</span>
+        <strong data-cancel-field="feeRuleLabel"><%= d?.preview?.feeRuleLabel || "—" %></strong>
+      </div>
+      <div class="booking-cancel-fee-row">
+        <span>Cancellation charge deducted</span>
+        <strong data-cancel-field="cancellationFee">- &#8377; <%= Number(feeInitial).toLocaleString("en-IN") %></strong>
+      </div>
+      <div class="booking-review-total">
+        <span>Estimated refund</span>
+        <strong data-cancel-field="refundAmount">&#8377; <%= Number(refundInitial).toLocaleString("en-IN") %></strong>
+      </div>
+    </div>
+
+    <div class="booking-review-fare booking-cancel-summary" data-cancel-unpaid-box <% if (isPaidInitial) { %>hidden<% } %>>
+      <div>
+        <span>Booking amount (unpaid)</span>
+        <strong data-cancel-field="unpaidTotal">&#8377; <%= Number(totalInitial).toLocaleString("en-IN") %></strong>
+      </div>
+      <div>
+        <span>Cancellation charge deducted</span>
+        <strong>&#8377; 0</strong>
+      </div>
+      <div class="booking-review-total">
+        <span>Refund due</span>
+        <strong>&#8377; 0 (not paid yet)</strong>
+      </div>
+    </div>
+
+    <p
+      id="cancelBookingPreviewDescription"
+      class="<%= isPaidInitial ? 'booking-review-cancellation-estimate' : 'booking-review-note' %>"
+      data-cancel-field="description"
+    >
+      <%= isPaidInitial && d?.preview ? d.preview.feeCalculationDetail : "₹0 cancellation fee — no payment has been made for this booking yet, so nothing will be charged or deducted." %>
+    </p>
+
+    <%- include("../listings/_booking-cancellation-policy.ejs") %>
+  </div>
+  <div class="booking-cancel-actions">
+    <button type="button" class="booking-cancel-keep" data-close-cancel-preview>Keep booking</button>
+    <form method="POST" action="<%= d?.cancelAction || '/bookings' %>" data-cancel-form>
+      <input type="hidden" name="redirectTo" value="<%= d?.redirectTo || '/bookings' %>" data-cancel-redirect>
+      <button type="submit" class="booking-cancel-confirm">
+        <i class="fa-solid fa-ban" aria-hidden="true"></i>
+        Confirm cancellation
+      </button>
+    </form>
+  </div>
+</dialog>

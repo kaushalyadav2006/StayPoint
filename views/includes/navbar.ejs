@@ -7,7 +7,7 @@
     <% const navSearchQ = typeof q !== "undefined" && q ? String(q) : ""; %>
     <% const navInterval = typeof searchInterval !== "undefined" && searchInterval ? searchInterval : { checkIn: "", checkOut: "", startTime: "14:00", endTime: "11:00" }; %>
     <% const navGuests = typeof guests !== "undefined" ? Math.max(0, Number(guests) || 0) : 0; %>
-    <% const navToday = new Date().toISOString().split("T")[0]; %>
+    <% const navToday = new Date(Date.now() + 330 * 60 * 1000).toISOString().split("T")[0]; %>
     <div class="search-region mx-auto" role="search" aria-label="Destination search">
       <button
         type="button"
@@ -238,6 +238,12 @@
               </li>
             <% } %>
             <li><hr class="dropdown-divider"></li>
+            <li>
+              <a class="dropdown-item" href="/profile#tab-settings">
+                <i class="fa-solid fa-gear" aria-hidden="true"></i>
+                <span><strong>Settings</strong><small>Account, security &amp; preferences</small></span>
+              </a>
+            </li>
             <li>
               <button class="dropdown-item theme-menu-item" id="themeToggle" type="button" aria-label="Switch to dark mode" aria-pressed="false">
                 <i class="fa-solid fa-moon" aria-hidden="true"></i>

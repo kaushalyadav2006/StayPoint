@@ -11,7 +11,7 @@
 <% const activeMobileOffer = typeof mobileOffer !== "undefined" ? mobileOffer : null; %>
 <% const activeWeekendShowcase = typeof mobileWeekendShowcase !== "undefined" ? mobileWeekendShowcase : null; %>
 <% const suggestedDestinations = Array.isArray(typeof mobileSuggestedDestinations !== "undefined" ? mobileSuggestedDestinations : null) ? mobileSuggestedDestinations : []; %>
-<% const mobileToday = new Date().toISOString().split("T")[0]; %>
+<% const mobileToday = new Date(Date.now() + 330 * 60 * 1000).toISOString().split("T")[0]; %>
 <% const soldOutSet = new Set(Array.isArray(typeof soldOutListingIds !== "undefined" ? soldOutListingIds : null) ? soldOutListingIds.map(String) : []); %>
 <% const resolveQuote = typeof priceQuote === "function" ? priceQuote : null; %>
 <% const headingTitle = activeCategory && activeCountry
@@ -39,7 +39,7 @@
   { icon: "fa-sailboat", label: "Boats" }
 ]; %>
 
-<% const heroToday = new Date().toISOString().split("T")[0]; %>
+<% const heroToday = new Date(Date.now() + 330 * 60 * 1000).toISOString().split("T")[0]; %>
 <% const formatMobileDateRange = (checkInStr, checkOutStr) => {
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const parseParts = (str) => {

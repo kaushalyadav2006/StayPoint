@@ -6,7 +6,7 @@
   const availabilitySegments = Array.isArray(availability?.availabilityRanges)
     ? availability.availabilityRanges
     : [];
-  const todayIso = new Date().toISOString().split("T")[0];
+  const todayIso = new Date(Date.now() + 330 * 60 * 1000).toISOString().split("T")[0];
 %>
 
 <main class="bookings-page host-calendar-page">
@@ -65,7 +65,7 @@
           <thead>
             <tr>
               <th scope="col">Reason</th>
-              <th scope="col">Window (UTC)</th>
+              <th scope="col">Window (IST)</th>
               <th scope="col">Rooms</th>
               <th scope="col">Action</th>
             </tr>
@@ -83,9 +83,9 @@
                     <% if (blk.notes) { %><br><small><%= blk.notes %></small><% } %>
                   </td>
                   <td>
-                    <%= new Date(blk.startAt).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) %>
+                    <%= new Date(blk.startAt).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }) %>
                     &rarr;
-                    <%= new Date(blk.endAt).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) %> UTC
+                    <%= new Date(blk.endAt).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }) %> IST
                   </td>
                   <td><%= blk.roomsBlocked || 1 %> / <%= totalRoomsCount %></td>
                   <td>
@@ -107,7 +107,7 @@
             <thead>
               <tr>
                 <th scope="col">Guest</th>
-                <th scope="col">Stay window (UTC)</th>
+                <th scope="col">Stay window (IST)</th>
                 <th scope="col">Status</th>
               </tr>
             </thead>
@@ -116,9 +116,9 @@
                 <tr>
                   <td><a href="/bookings/<%= b._id %>"><%= b.guestName || b.guest?.username || "Guest" %></a></td>
                   <td>
-                    <%= new Date(b.startAt || b.checkIn).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) %>
+                    <%= new Date(b.startAt || b.checkIn).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }) %>
                     &rarr;
-                    <%= new Date(b.endAt || b.checkOut).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) %>
+                    <%= new Date(b.endAt || b.checkOut).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }) %>
                   </td>
                   <td><span class="booking-status booking-status-<%= b.status %>"><%= b.status %></span></td>
                 </tr>
@@ -162,11 +162,11 @@
           </div>
           <div class="host-cal-row-2">
             <div class="new-field">
-              <label for="blockStartTime">Start time (UTC)</label>
+              <label for="blockStartTime">Start time (IST)</label>
               <input id="blockStartTime" type="time" name="startTime" class="form-control" value="14:00" />
             </div>
             <div class="new-field">
-              <label for="blockEndTime">End time (UTC)</label>
+              <label for="blockEndTime">End time (IST)</label>
               <input id="blockEndTime" type="time" name="endTime" class="form-control" value="11:00" />
             </div>
           </div>
@@ -242,4 +242,4 @@
     </aside>
   </div>
 </main>
-<script src="/js/visualCalendar.js"></script>
+<script src="/js/visualCalendar.js?v=2"></script>

@@ -25,18 +25,20 @@
     }
   }
 
+  const IST_OFFSET_MS = 330 * 60 * 1000;
+
   function toIsoDate(year, month, day) {
     return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
   }
 
   function resolveDayState(isoDate, ranges, totalRooms) {
-    const dayStart = Date.parse(`${isoDate}T00:00:00.000Z`);
-    const dayEnd = Date.parse(`${isoDate}T23:59:59.999Z`);
-    const todayDate = new Date();
+    const dayStart = Date.parse(`${isoDate}T00:00:00.000+05:30`);
+    const dayEnd = Date.parse(`${isoDate}T23:59:59.999+05:30`);
+    const todayIst = new Date(Date.now() + IST_OFFSET_MS);
     const todayIso = toIsoDate(
-      todayDate.getUTCFullYear(),
-      todayDate.getUTCMonth(),
-      todayDate.getUTCDate(),
+      todayIst.getUTCFullYear(),
+      todayIst.getUTCMonth(),
+      todayIst.getUTCDate(),
     );
     if (isoDate < todayIso) {
       return { state: "past", label: "Past date", remainingRooms: totalRooms };
@@ -49,8 +51,8 @@
     let hasBlockedAny = false;
 
     for (const seg of ranges) {
-      const s = Date.parse(seg.startAt || `${seg.start}T00:00:00.000Z`);
-      const e = Date.parse(seg.endAt || `${seg.end}T23:59:59.999Z`);
+      const s = Date.parse(seg.startAt || `${seg.start}T00:00:00.000+05:30`);
+      const e = Date.parse(seg.endAt || `${seg.end}T23:59:59.999+05:30`);
       if (Number.isNaN(s) || Number.isNaN(e)) continue;
       if (s < dayEnd && e > dayStart) {
         const occ = Number(seg.occupiedCount || 1);
@@ -100,9 +102,9 @@
     const checkInEl = document.getElementById(checkInId) || document.getElementById("blockCheckIn");
     const checkOutEl = document.getElementById(checkOutId) || document.getElementById("blockCheckOut");
 
-    const now = new Date();
-    let viewYear = now.getUTCFullYear();
-    let viewMonth = now.getUTCMonth();
+    const nowIst = new Date(Date.now() + IST_OFFSET_MS);
+    let viewYear = nowIst.getUTCFullYear();
+    let viewMonth = nowIst.getUTCMonth();
 
     function render() {
       const firstDay = new Date(Date.UTC(viewYear, viewMonth, 1));

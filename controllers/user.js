@@ -24,10 +24,13 @@ function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function getTodayUtc() {
-  const now = new Date();
+const IST_OFFSET_MS = 330 * 60 * 1000;
+
+function getTodayIst() {
+  const istNow = new Date(Date.now() + IST_OFFSET_MS);
   return new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+    Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate()) -
+      IST_OFFSET_MS,
   );
 }
 
@@ -414,7 +417,7 @@ module.exports.resetPasswordWithToken = async (req, res) => {
 
 module.exports.renderProfile = async (req, res) => {
   const hostEnabled = isHostUser(req.user);
-  const todayUtc = getTodayUtc();
+  const todayIst = getTodayIst();
 
   const [userBookings, authoredReviewsRaw, wishlistCatalog, hostListingsRaw, deletionEligibility] =
     await Promise.all([
@@ -536,7 +539,7 @@ module.exports.renderProfile = async (req, res) => {
       const isActive =
         st === "confirmed" || st === "pending" || st === "requested";
       if (!isActive || !b.checkOut) return false;
-      return new Date(b.checkOut) >= todayUtc;
+      return new Date(b.checkOut) >= todayIst;
     })
     .map((b) => ({
       ...b,
