@@ -1439,8 +1439,9 @@ async function run() {
     searchHtml.indexOf('id="filters"') < searchHtml.indexOf('id="explore"'),
   );
 
-  // Mobile-only home UI checks: Start your search, sideways category chips, hidden Recently viewed, conditional offer banner
+  // Mobile-only home UI checks: Start your search, two-line search summary, sideways category chips, hidden Recently viewed, conditional offer banner
   assert(searchHtml.includes('id="mobileSearchTrigger"') && searchHtml.includes("2027-06-10"));
+  assert(searchHtml.includes("Homes in") && searchHtml.includes("10\u201311 Jun 2027"));
   assert(searchHtml.includes('id="mobileFullSearchModal"'));
   assert(searchHtml.includes('id="mobileCategoryChips"'));
   assert(searchHtml.includes('id="mobileRecentlyViewedSection"') && searchHtml.includes("Recently viewed"));
@@ -1472,6 +1473,29 @@ async function run() {
   assert(offerHtml.includes("Start your search"));
   assert(offerHtml.includes("m-offer-banner") && offerHtml.includes("Browse stays"));
   assert(offerHtml.includes("Stays in Jaipur this weekend"));
+  assert(offerHtml.includes("Suggested destinations") && offerHtml.includes("Nearby") && offerHtml.includes("Clear all"));
+  assert(offerHtml.includes('id="mobileNextStepBtn"') && offerHtml.includes('id="mobileSearchSubmitBtn"'));
+  assert(!offerHtml.includes(">Experiences<") && !offerHtml.includes(">Services<"));
+  assert(!offerHtml.includes("Check-in time") && !offerHtml.includes("Check-out time"));
+
+  const emptySearchHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/listings/index.ejs"),
+    {
+      layout: () => "",
+      allListings: [parityListing],
+      searchQuery: "",
+      category: "",
+      country: "",
+      countries: ["India"],
+      sort: "featured",
+      hasSearched: true,
+      searchInterval: { hasInterval: false },
+      listingQuotes: { [String(parityListing._id)]: parityQuote },
+      priceQuote,
+    },
+  );
+  assert(emptySearchHtml.includes("Homes nearby"));
+  assert(emptySearchHtml.includes("Any week") && emptySearchHtml.includes("Add guests"));
 
   const layoutHtml = await ejs.renderFile(
     path.join(__dirname, "..", "views/layouts/boilerplate.ejs"),
@@ -1488,6 +1512,41 @@ async function run() {
   assert(layoutHtml.includes('class="m-bottom-nav"'));
   assert(layoutHtml.includes("Explore") && layoutHtml.includes("Wishlist") && layoutHtml.includes("Trips") && layoutHtml.includes("Profile"));
   assert(!layoutHtml.includes(">Messages<"));
+
+  const bookingsLayoutHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/layouts/boilerplate.ejs"),
+    {
+      body: "<div>bookings</div>",
+      currUser: null,
+      activeAccountMode: "guest",
+      canHostAccount: false,
+      currentPath: "/bookings",
+      success: [],
+      error: [],
+    },
+  );
+  assert(
+    bookingsLayoutHtml.includes('id="mobileSearchTrigger"') &&
+      bookingsLayoutHtml.includes("Start your search") &&
+      bookingsLayoutHtml.includes('id="mobileFullSearchModal"'),
+  );
+
+  const profileLayoutHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/layouts/boilerplate.ejs"),
+    {
+      body: "<div>profile</div>",
+      currUser: null,
+      activeAccountMode: "guest",
+      canHostAccount: false,
+      currentPath: "/profile",
+      success: [],
+      error: [],
+    },
+  );
+  assert(
+    !profileLayoutHtml.includes('id="mobileSearchTrigger"') &&
+      !profileLayoutHtml.includes('id="mobileFullSearchModal"'),
+  );
 
   const navHtml = await ejs.renderFile(
     path.join(__dirname, "..", "views/includes/navbar.ejs"),
@@ -1511,6 +1570,7 @@ async function run() {
       navHtml.includes("Children") &&
       navHtml.includes("Infants"),
   );
+  assert(!navHtml.includes("Check-in time") && !navHtml.includes("Check-out time"));
   assert(navHtml.includes('href="/bookings"') && navHtml.includes("My trips"));
   assert(
     navHtml.includes("Become a host") &&

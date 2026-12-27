@@ -24,7 +24,7 @@
       href="https://api.mapbox.com/mapbox-gl-js/v3.21.0/mapbox-gl.css"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/css/style.css?v=40" />
+    <link rel="stylesheet" href="/css/style.css?v=44" />
     <link rel="stylesheet" href="/css/navbar.css?v=12" />
     <link rel="stylesheet" href="/css/filter.css?v=3" />
     <link
@@ -42,20 +42,57 @@
     <script src="https://api.mapbox.com/mapbox-gl-js/v3.21.0/mapbox-gl.js"></script>
   </head>
   <body>
+    <%
+      const activePath = typeof currentPath === "string" ? currentPath : "/";
+      const isProfilePage = activePath.startsWith("/profile");
+      const isListingsIndexPage = activePath === "/" || activePath === "/listings";
+      const showGlobalMobileSearch = !isProfilePage && !isListingsIndexPage;
+      const isExploreActive = activePath === "/" || (activePath.startsWith("/listings") && !activePath.startsWith("/listings/wishlist") && !activePath.startsWith("/listings/new"));
+      const isWishlistActive = activePath.startsWith("/listings/wishlist");
+      const isTripsActive = activePath.startsWith("/bookings") || activePath.startsWith("/host/bookings");
+      const isProfileActive = activePath.startsWith("/profile") || activePath.startsWith("/login") || activePath.startsWith("/signup");
+    %>
     <%- include("../includes/navbar.ejs")%>
+    <% if (showGlobalMobileSearch) { %>
+      <div class="m-global-top-wrap">
+        <div class="m-home-top">
+          <div class="m-top-brand-row">
+            <a class="m-top-brand" href="/listings">
+              <img src="/staypoint-logo.svg" alt="StayPoint logo" width="28" height="28" />
+              <span>StayPoint</span>
+            </a>
+            <button
+              type="button"
+              class="m-top-theme-btn"
+              data-mobile-theme-trigger
+              aria-label="Toggle dark mode"
+            >
+              <i class="fa-solid fa-moon" aria-hidden="true"></i>
+            </button>
+          </div>
+          <button
+            type="button"
+            id="mobileSearchTrigger"
+            class="m-search-pill-btn"
+            aria-haspopup="dialog"
+            aria-controls="mobileFullSearchModal"
+            aria-expanded="false"
+          >
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <span class="m-search-pill-label">Start your search</span>
+          </button>
+        </div>
+      </div>
+    <% } %>
     <div id="stickySearchBackdrop" class="sticky-search-backdrop" hidden></div>
     <div class="container">
       <%- include("../includes/flash.ejs")%> <%-body %>
     </div>
 
     <%- include("../includes/footer.ejs")%>
-    <%
-      const activePath = typeof currentPath === "string" ? currentPath : "/";
-      const isExploreActive = activePath === "/" || (activePath.startsWith("/listings") && !activePath.startsWith("/listings/wishlist") && !activePath.startsWith("/listings/new"));
-      const isWishlistActive = activePath.startsWith("/listings/wishlist");
-      const isTripsActive = activePath.startsWith("/bookings") || activePath.startsWith("/host/bookings");
-      const isProfileActive = activePath.startsWith("/profile") || activePath.startsWith("/login") || activePath.startsWith("/signup");
-    %>
+    <% if (showGlobalMobileSearch) { %>
+      <%- include("../includes/mobile-search-modal.ejs") %>
+    <% } %>
     <nav class="m-bottom-nav" aria-label="Mobile navigation">
       <a href="/listings" class="m-bottom-tab <%= isExploreActive ? 'is-active' : '' %>">
         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
@@ -84,7 +121,10 @@
     <script src="/js/taxInfo.js"></script>
     <script src="/js/filterScroll.js"></script>
     <script src="/js/theme.js"></script>
-    <script src="/js/heroSearch.js?v=12"></script>
+    <% if (!isProfilePage) { %>
+      <script src="/js/mobileSearch.js?v=1"></script>
+    <% } %>
+    <script src="/js/heroSearch.js?v=15"></script>
     <script src="/js/flash.js"></script>
   </body>
 </html>

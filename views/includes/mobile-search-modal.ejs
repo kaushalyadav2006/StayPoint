@@ -1,0 +1,183 @@
+<%
+  const modalQuery = typeof q !== "undefined" && q ? String(q) : "";
+  const modalInterval =
+    typeof searchInterval !== "undefined" && searchInterval
+      ? searchInterval
+      : { checkIn: "", checkOut: "" };
+  const modalGuests = typeof guests !== "undefined" ? Math.max(0, Number(guests) || 0) : 0;
+  const modalDestinations = Array.isArray(
+    typeof mobileSuggestedDestinations !== "undefined" ? mobileSuggestedDestinations : null,
+  )
+    ? mobileSuggestedDestinations
+    : [];
+  const modalToday = new Date().toISOString().split("T")[0];
+%>
+<div
+  id="mobileFullSearchModal"
+  class="m-search-modal"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Search stays"
+  data-map-token="<%= typeof mapToken !== 'undefined' ? mapToken : '' %>"
+  hidden
+>
+  <form id="mobileSearchForm" class="m-search-modal-inner" action="/listings" method="GET" data-trip-search="mobile">
+    <div class="m-search-modal-head">
+      <a class="m-top-brand" href="/listings" aria-label="StayPoint home">
+        <img src="/staypoint-logo.svg" alt="StayPoint logo" width="28" height="28" />
+        <span>StayPoint</span>
+      </a>
+      <button type="button" id="mobileSearchCloseBtn" class="m-modal-icon-btn" aria-label="Close search">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="m-search-modal-body">
+      <!-- 1. Where? (Open by default) -->
+      <section class="m-modal-card m-acc-card is-open" data-mobile-acc="where">
+        <button
+          type="button"
+          class="m-acc-summary"
+          data-mobile-acc-trigger="where"
+          aria-expanded="true"
+        >
+          <span>Where</span>
+          <strong data-mobile-where-summary><%= modalQuery || "I'm flexible" %></strong>
+        </button>
+
+        <div class="m-acc-body">
+          <h2 class="m-modal-card-title">Where?</h2>
+          <label class="m-modal-input-wrap" for="mobileWhereInput">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <input
+              id="mobileWhereInput"
+              data-role="where"
+              type="search"
+              name="q"
+              value="<%= modalQuery %>"
+              placeholder="Search destinations"
+              autocomplete="off"
+              aria-label="Where to?"
+            />
+          </label>
+
+          <p class="m-dest-heading">Suggested destinations</p>
+          <div class="m-dest-list" id="mobileDestList">
+            <button type="button" id="mobileNearbyBtn" class="m-dest-row is-nearby">
+              <span class="m-dest-icon"><i class="fa-solid fa-location-arrow" aria-hidden="true"></i></span>
+              <span class="m-dest-copy">
+                <strong>Nearby</strong>
+                <small>Find what's around you</small>
+              </span>
+            </button>
+            <p id="mobileNearbyStatus" class="m-nearby-status" role="status" hidden></p>
+
+            <% modalDestinations.forEach((dest) => { %>
+              <button
+                type="button"
+                class="m-dest-row"
+                data-mobile-dest="<%= dest.cityQuery %>"
+                data-dest-search="<%= `${dest.cityQuery} ${dest.title}`.toLowerCase() %>"
+                <%= dest.lat !== null && dest.lng !== null ? `data-lat="${dest.lat}" data-lng="${dest.lng}"` : "" %>
+              >
+                <span class="m-dest-icon"><i class="fa-solid <%= dest.icon %>" aria-hidden="true"></i></span>
+                <span class="m-dest-copy">
+                  <strong><%= dest.title %></strong>
+                  <small><%= dest.subtitle %></small>
+                </span>
+              </button>
+            <% }) %>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. When (Collapsed by default) -->
+      <section class="m-modal-card m-acc-card" data-mobile-acc="when">
+        <button
+          type="button"
+          class="m-acc-summary"
+          data-mobile-acc-trigger="when"
+          aria-expanded="false"
+        >
+          <span>When</span>
+          <strong data-role="when-summary">Add dates</strong>
+        </button>
+
+        <div class="m-acc-body">
+          <h2 class="m-modal-card-title">When's your trip?</h2>
+          <div class="m-modal-dates-grid">
+            <label class="m-modal-field" for="mobileCheckIn">
+              <span>Check-in</span>
+              <input id="mobileCheckIn" data-role="check-in" name="checkIn" type="date" min="<%= modalToday %>" value="<%= modalInterval.checkIn || '' %>" />
+            </label>
+            <label class="m-modal-field" for="mobileCheckOut">
+              <span>Check-out</span>
+              <input id="mobileCheckOut" data-role="check-out" name="checkOut" type="date" min="<%= modalInterval.checkIn || modalToday %>" value="<%= modalInterval.checkOut || '' %>" />
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Who (Collapsed by default) -->
+      <section class="m-modal-card m-acc-card" data-mobile-acc="who">
+        <button
+          type="button"
+          class="m-acc-summary"
+          data-mobile-acc-trigger="who"
+          aria-expanded="false"
+        >
+          <span>Who</span>
+          <strong data-role="who-summary">Add guests</strong>
+        </button>
+
+        <div class="m-acc-body">
+          <h2 class="m-modal-card-title">Who's coming?</h2>
+          <input type="hidden" name="guests" data-role="guests-input" value="<%= modalGuests > 0 ? modalGuests : '' %>" data-initial-guests="<%= modalGuests %>" />
+          <input type="hidden" name="adults" data-role="adults-input" value="" />
+          <input type="hidden" name="children" data-role="children-input" value="" />
+          <input type="hidden" name="infants" data-role="infants-input" value="" />
+          <div class="hero-guest-rows">
+            <div class="hero-guest-row">
+              <div><strong>Adults</strong><small>Age 13+</small></div>
+              <div class="hero-stepper">
+                <button type="button" data-role="adults-minus" aria-label="Decrease adults" disabled><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+                <span data-role="adults-count" aria-live="polite">0</span>
+                <button type="button" data-role="adults-plus" aria-label="Increase adults"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+              </div>
+            </div>
+            <div class="hero-guest-row">
+              <div><strong>Children</strong><small>Ages 2–12</small></div>
+              <div class="hero-stepper">
+                <button type="button" data-role="children-minus" aria-label="Decrease children" disabled><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+                <span data-role="children-count" aria-live="polite">0</span>
+                <button type="button" data-role="children-plus" aria-label="Increase children"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+              </div>
+            </div>
+            <div class="hero-guest-row">
+              <div><strong>Infants</strong><small>Under 2</small></div>
+              <div class="hero-stepper">
+                <button type="button" data-role="infants-minus" aria-label="Decrease infants" disabled><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+                <span data-role="infants-count" aria-live="polite">0</span>
+                <button type="button" data-role="infants-plus" aria-label="Increase infants"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="m-search-modal-foot">
+      <button type="button" id="mobileClearAllBtn" class="m-modal-clear-btn">Clear all</button>
+      <div class="m-modal-foot-actions">
+        <button type="button" id="mobileNextStepBtn" class="m-modal-next-btn">
+          <span>Next</span>
+          <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+        </button>
+        <button type="submit" id="mobileSearchSubmitBtn" class="m-modal-submit-btn" hidden>
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <span>Search</span>
+        </button>
+      </div>
+    </div>
+  </form>
+</div>

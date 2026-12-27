@@ -28,6 +28,8 @@ const path = require("path");
 const methodOverride = require("method-override");
 const ejsMate = require("ejs-mate");
 const ExpressError = require("./utils/ExpressError.js");
+const Listing = require("./models/listing.js");
+const { getCachedSuggestedDestinations } = require("./utils/mobileDestinations.js");
 const wrapAsync = require("./utils/wrapAsync.js");
 const { isHostUser } = require("./middleware.js");
 const { resolveActiveAccountMode } = require("./utils/accountMode.js");
@@ -188,7 +190,7 @@ passport.use(new LocalStrategy(User.authenticate()));
 passport.serializeUser(User.serializeUser());
 passport.deserializeUser(User.deserializeUser());
 
-app.use((req, res, next) => {
+app.use(async (req, res, next) => {
   if (req.user?.isDeleted) {
     req.logout(() => {});
     if (req.session?.destroy) {
@@ -228,6 +230,21 @@ app.use((req, res, next) => {
   res.locals.mapToken = process.env.MAP_TOKEN || "";
   res.locals.priceQuote = priceQuote;
   res.locals.currentPath = req.path || "/";
+  res.locals.mobileSuggestedDestinations = [];
+  if (
+    req.method === "GET" &&
+    mongoose.connection.readyState === 1 &&
+    !res.locals.currentPath.startsWith("/profile") &&
+    res.locals.currentPath !== "/listings" &&
+    res.locals.currentPath !== "/"
+  ) {
+    try {
+      res.locals.mobileSuggestedDestinations =
+        await getCachedSuggestedDestinations(Listing);
+    } catch {
+      res.locals.mobileSuggestedDestinations = [];
+    }
+  }
   next();
 });
 

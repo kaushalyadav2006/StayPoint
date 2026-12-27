@@ -17,6 +17,7 @@ const {
 const { priceQuote } = require("../utils/bookingPricing.js");
 const { getListingMaxTotalGuests } = require("../utils/guestManagement.js");
 const { sanitizeReviewsForPublic } = require("../utils/privacy.js");
+const { buildSuggestedDestinations } = require("../utils/mobileDestinations.js");
 const mapToken = process.env.MAP_TOKEN;
 const geocodingClient = mbxGeocoding({ accessToken: mapToken });
 
@@ -1112,6 +1113,18 @@ module.exports.index = async (req, res) => {
     }
   }
 
+  // Suggested destinations from real DB cities that have active listings
+  const destinationSource =
+    !q && !category && !country && !offer
+      ? allListings
+      : await Listing.find(
+          { isArchived: { $ne: true } },
+          { location: 1, country: 1, category: 1, geometry: 1 },
+        ).lean();
+  const mobileSuggestedDestinations = buildSuggestedDestinations(destinationSource);
+
+  const hasSearched = Object.prototype.hasOwnProperty.call(req.query, "q");
+
   res.render("listings/index.ejs", {
     allListings: filteredListings,
     q,
@@ -1121,10 +1134,12 @@ module.exports.index = async (req, res) => {
     sort,
     guests,
     offer,
+    hasSearched,
     searchInterval,
     listingQuotes,
     soldOutListingIds,
     mobileOffer,
     mobileWeekendShowcase,
+    mobileSuggestedDestinations,
   });
 };

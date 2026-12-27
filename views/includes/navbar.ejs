@@ -61,7 +61,7 @@
             </span>
           </button>
 
-          <div id="navWhenPanel" class="hero-popover hero-popover-dates" data-role="when-panel" role="region" aria-label="Select check-in and check-out dates and times" hidden>
+          <div id="navWhenPanel" class="hero-popover hero-popover-dates" data-role="when-panel" role="region" aria-label="Select check-in and check-out dates" hidden>
             <div class="hero-popover-grid">
               <label class="hero-popover-field" for="navCheckIn">
                 <span>Check-in date</span>
@@ -70,14 +70,6 @@
               <label class="hero-popover-field" for="navCheckOut">
                 <span>Check-out date</span>
                 <input id="navCheckOut" data-role="check-out" name="checkOut" type="date" min="<%= navInterval.checkIn || navToday %>" value="<%= navInterval.checkOut || '' %>" />
-              </label>
-              <label class="hero-popover-field" for="navStartTime">
-                <span>Check-in time</span>
-                <input id="navStartTime" data-role="start-time" name="startTime" type="time" value="<%= navInterval.startTime || '14:00' %>" />
-              </label>
-              <label class="hero-popover-field" for="navEndTime">
-                <span>Check-out time</span>
-                <input id="navEndTime" data-role="end-time" name="endTime" type="time" value="<%= navInterval.endTime || '11:00' %>" />
               </label>
             </div>
             <div class="hero-popover-foot">

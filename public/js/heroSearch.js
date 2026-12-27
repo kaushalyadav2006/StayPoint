@@ -75,13 +75,7 @@
     }
     if (navPillWhen) {
       if (state.checkIn && state.checkOut) {
-        const hasCustom =
-          state.startTime !== "14:00" ||
-          state.endTime !== "11:00" ||
-          state.checkIn === state.checkOut;
-        navPillWhen.textContent = hasCustom
-          ? `${formatShortDate(state.checkIn)} ${state.startTime} – ${formatShortDate(state.checkOut)} ${state.endTime}`
-          : `${formatShortDate(state.checkIn)} – ${formatShortDate(state.checkOut)}`;
+        navPillWhen.textContent = `${formatShortDate(state.checkIn)} – ${formatShortDate(state.checkOut)}`;
       } else if (state.checkIn) {
         navPillWhen.textContent = `From ${formatShortDate(state.checkIn)}`;
       } else {
@@ -236,10 +230,12 @@
       if (!whenSummary || !checkInInput || !checkOutInput) return;
       const start = checkInInput.value;
       const end = checkOutInput.value;
+      const hasTimeInputs = Boolean(startTimeInput || endTimeInput);
       const st = startTimeInput?.value || "14:00";
       const et = endTimeInput?.value || "11:00";
       const hasCustomClock =
-        st !== "14:00" || et !== "11:00" || (start && start === end);
+        hasTimeInputs &&
+        (st !== "14:00" || et !== "11:00" || (start && start === end));
       if (start && end) {
         whenSummary.textContent = hasCustomClock
           ? `${formatShortDate(start)} ${st} – ${formatShortDate(end)} ${et}`
@@ -296,13 +292,29 @@
     }
 
     function restoreInitialPrefs() {
-      const saved = readTripPrefs();
-      const minDate = checkInInput?.min || "";
+      const hasUrlDates = Boolean(urlState.checkIn || urlState.checkOut);
+      const hasUrlGuests = Boolean(
+        urlState.guests > 0 ||
+          urlState.adults > 0 ||
+          urlState.children > 0 ||
+          urlState.infants > 0 ||
+          initialServerGuests > 0,
+      );
+      if (!hasUrlDates && !hasUrlGuests) {
+        try {
+          sessionStorage.removeItem(STORAGE_KEY);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
+      const saved = hasUrlGuests ? readTripPrefs() : {};
       if (whereInput && !whereInput.value && urlState.q) {
         whereInput.value = urlState.q;
       }
       if (checkInInput && !checkInInput.value && urlState.checkIn) {
         checkInInput.value = urlState.checkIn;
+        if (checkOutInput) checkOutInput.min = urlState.checkIn;
       }
       if (checkOutInput && !checkOutInput.value && urlState.checkOut) {
         checkOutInput.value = urlState.checkOut;
@@ -311,29 +323,6 @@
         startTimeInput.value = urlState.startTime;
       if (endTimeInput && urlState.endTime)
         endTimeInput.value = urlState.endTime;
-
-      const hasDates = Boolean(checkInInput?.value || checkOutInput?.value);
-      if (!hasDates) {
-        if (
-          saved.checkIn &&
-          (!minDate || saved.checkIn >= minDate) &&
-          checkInInput
-        ) {
-          checkInInput.value = saved.checkIn;
-          if (checkOutInput) checkOutInput.min = saved.checkIn;
-        }
-        if (
-          saved.checkOut &&
-          checkInInput?.value &&
-          saved.checkOut >= checkInInput.value &&
-          checkOutInput
-        ) {
-          checkOutInput.value = saved.checkOut;
-        }
-        if (saved.startTime && startTimeInput)
-          startTimeInput.value = saved.startTime;
-        if (saved.endTime && endTimeInput) endTimeInput.value = saved.endTime;
-      }
 
       if (
         urlState.adults > 0 ||
@@ -358,17 +347,9 @@
       } else if (urlState.guests > 0) {
         adults = urlState.guests;
       } else {
-        const savedAdults = clampCount(saved.adults);
-        const savedChildren = clampCount(saved.children);
-        const savedInfants = clampCount(saved.infants, 10);
-        const savedGuests = clampCount(saved.guests);
-        if (savedAdults > 0 || savedChildren > 0 || savedInfants > 0) {
-          adults = savedAdults;
-          children = savedChildren;
-          infants = savedInfants;
-        } else if (savedGuests > 0) {
-          adults = savedGuests;
-        }
+        adults = 0;
+        children = 0;
+        infants = 0;
       }
     }
 
@@ -557,6 +538,24 @@
         closePanels();
         collapseHeaderTripForm();
       }
+    });
+
+    form.addEventListener("staypoint:clear-all", () => {
+      if (whereInput) whereInput.value = "";
+      if (checkInInput) checkInInput.value = "";
+      if (checkOutInput) {
+        checkOutInput.value = "";
+        checkOutInput.min = defaultCheckOutMin;
+      }
+      if (startTimeInput) startTimeInput.value = "14:00";
+      if (endTimeInput) endTimeInput.value = "11:00";
+      adults = 0;
+      children = 0;
+      infants = 0;
+      syncDatesSummary(false);
+      syncGuestsSummary(false);
+      syncHeaderCompactFormat();
+      broadcastState(form, getState());
     });
 
     restoreInitialPrefs();

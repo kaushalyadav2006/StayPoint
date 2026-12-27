@@ -10,6 +10,7 @@
 <% const activeOffer = typeof offer !== "undefined" ? offer : ""; %>
 <% const activeMobileOffer = typeof mobileOffer !== "undefined" ? mobileOffer : null; %>
 <% const activeWeekendShowcase = typeof mobileWeekendShowcase !== "undefined" ? mobileWeekendShowcase : null; %>
+<% const suggestedDestinations = Array.isArray(typeof mobileSuggestedDestinations !== "undefined" ? mobileSuggestedDestinations : null) ? mobileSuggestedDestinations : []; %>
 <% const mobileToday = new Date().toISOString().split("T")[0]; %>
 <% const soldOutSet = new Set(Array.isArray(typeof soldOutListingIds !== "undefined" ? soldOutListingIds : null) ? soldOutListingIds.map(String) : []); %>
 <% const resolveQuote = typeof priceQuote === "function" ? priceQuote : null; %>
@@ -39,11 +40,32 @@
 ]; %>
 
 <% const heroToday = new Date().toISOString().split("T")[0]; %>
-<% const mobileSearchSummaryParts = []; %>
-<% if (activeQuery) mobileSearchSummaryParts.push(activeQuery); %>
-<% if (activeSearchInterval.checkIn && activeSearchInterval.checkOut) { mobileSearchSummaryParts.push(`${activeSearchInterval.checkIn} – ${activeSearchInterval.checkOut}`); } %>
-<% if (activeGuests > 0) { mobileSearchSummaryParts.push(`${activeGuests} ${activeGuests === 1 ? 'guest' : 'guests'}`); } %>
-<% const mobileSearchLabel = mobileSearchSummaryParts.length ? mobileSearchSummaryParts.join(" · ") : "Start your search"; %>
+<% const formatMobileDateRange = (checkInStr, checkOutStr) => {
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const parseParts = (str) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(str || "").trim());
+    return m ? { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) } : null;
+  };
+  const a = parseParts(checkInStr);
+  const b = parseParts(checkOutStr);
+  if (a && b) {
+    if (a.y === b.y && a.m === b.m) {
+      return `${a.d}\u2013${b.d} ${MONTHS[a.m - 1]} ${a.y}`;
+    }
+    if (a.y === b.y) {
+      return `${a.d} ${MONTHS[a.m - 1]} \u2013 ${b.d} ${MONTHS[b.m - 1]} ${a.y}`;
+    }
+    return `${a.d} ${MONTHS[a.m - 1]} ${a.y} \u2013 ${b.d} ${MONTHS[b.m - 1]} ${b.y}`;
+  }
+  if (a) return `${a.d} ${MONTHS[a.m - 1]} ${a.y}`;
+  return "";
+}; %>
+<% const didSubmitSearch = typeof hasSearched !== "undefined" && Boolean(hasSearched); %>
+<% const hasMobileSearchSummary = Boolean(didSubmitSearch || activeQuery || activeCountry || (activeSearchInterval.checkIn && activeSearchInterval.checkOut) || activeGuests > 0); %>
+<% const mobileSummaryTitle = activeQuery ? `Homes in ${activeQuery}` : activeCountry ? `Homes in ${activeCountry}` : "Homes nearby"; %>
+<% const mobileSummaryDatePart = formatMobileDateRange(activeSearchInterval.checkIn, activeSearchInterval.checkOut) || "Any week"; %>
+<% const mobileSummaryGuestPart = activeGuests > 0 ? `${activeGuests} ${activeGuests === 1 ? "guest" : "guests"}` : "Add guests"; %>
+<% const mobileSummarySub = `${mobileSummaryDatePart} \u00b7 ${mobileSummaryGuestPart}`; %>
 
 <!-- MOBILE HOME TOP & SECTIONS (< 768px ONLY) -->
 <div class="m-home-shell" data-mobile-home>
@@ -66,13 +88,20 @@
     <button
       type="button"
       id="mobileSearchTrigger"
-      class="m-search-pill-btn"
+      class="m-search-pill-btn <%= hasMobileSearchSummary ? 'has-summary' : '' %>"
       aria-haspopup="dialog"
       aria-controls="mobileFullSearchModal"
       aria-expanded="false"
     >
-      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-      <span class="m-search-pill-label"><%= mobileSearchLabel %></span>
+      <% if (hasMobileSearchSummary) { %>
+        <span class="m-search-pill-summary">
+          <strong class="m-search-pill-title"><%= mobileSummaryTitle %></strong>
+          <span class="m-search-pill-sub"><%= mobileSummarySub %></span>
+        </span>
+      <% } else { %>
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <span class="m-search-pill-label">Start your search</span>
+      <% } %>
     </button>
 
     <div id="mobileCategoryChips" class="m-category-chips" role="region" aria-label="Categories">
@@ -174,99 +203,8 @@
   </div>
 </div>
 
-<!-- Mobile full-screen search modal (< 768px) -->
-<div id="mobileFullSearchModal" class="m-search-modal" role="dialog" aria-modal="true" aria-labelledby="mobileSearchModalTitle" hidden>
-  <form id="mobileSearchForm" class="m-search-modal-inner" action="/listings" method="GET" data-trip-search="mobile">
-    <div class="m-search-modal-head">
-      <button type="button" id="mobileSearchCloseBtn" class="m-modal-icon-btn" aria-label="Close search">
-        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-      </button>
-      <h2 id="mobileSearchModalTitle">Search stays</h2>
-      <a href="/listings" class="m-modal-clear-link">Clear</a>
-    </div>
-
-    <div class="m-search-modal-body">
-      <section class="m-modal-card">
-        <label class="m-modal-card-title" for="mobileWhereInput">Where</label>
-        <div class="m-modal-input-wrap">
-          <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
-          <input
-            id="mobileWhereInput"
-            data-role="where"
-            type="search"
-            name="q"
-            value="<%= activeQuery %>"
-            placeholder="Search destinations, city or stay"
-            autocomplete="off"
-          />
-        </div>
-      </section>
-
-      <section class="m-modal-card">
-        <h3 class="m-modal-card-title">Dates</h3>
-        <div class="m-modal-dates-grid">
-          <label class="m-modal-field" for="mobileCheckIn">
-            <span>Check-in</span>
-            <input id="mobileCheckIn" data-role="check-in" name="checkIn" type="date" min="<%= mobileToday %>" value="<%= activeSearchInterval.checkIn %>" />
-          </label>
-          <label class="m-modal-field" for="mobileCheckOut">
-            <span>Check-out</span>
-            <input id="mobileCheckOut" data-role="check-out" name="checkOut" type="date" min="<%= activeSearchInterval.checkIn || mobileToday %>" value="<%= activeSearchInterval.checkOut %>" />
-          </label>
-          <label class="m-modal-field" for="mobileStartTime">
-            <span>Check-in time</span>
-            <input id="mobileStartTime" data-role="start-time" name="startTime" type="time" value="<%= activeSearchInterval.startTime || '14:00' %>" />
-          </label>
-          <label class="m-modal-field" for="mobileEndTime">
-            <span>Check-out time</span>
-            <input id="mobileEndTime" data-role="end-time" name="endTime" type="time" value="<%= activeSearchInterval.endTime || '11:00' %>" />
-          </label>
-        </div>
-      </section>
-
-      <section class="m-modal-card">
-        <h3 class="m-modal-card-title">Guests</h3>
-        <input type="hidden" name="guests" data-role="guests-input" value="<%= activeGuests > 0 ? activeGuests : '' %>" data-initial-guests="<%= activeGuests %>" />
-        <input type="hidden" name="adults" data-role="adults-input" value="" />
-        <input type="hidden" name="children" data-role="children-input" value="" />
-        <input type="hidden" name="infants" data-role="infants-input" value="" />
-        <div class="hero-guest-rows">
-          <div class="hero-guest-row">
-            <div><strong>Adults</strong><small>Age 13+</small></div>
-            <div class="hero-stepper">
-              <button type="button" data-role="adults-minus" aria-label="Decrease adults" disabled><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
-              <span data-role="adults-count" aria-live="polite">0</span>
-              <button type="button" data-role="adults-plus" aria-label="Increase adults"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
-            </div>
-          </div>
-          <div class="hero-guest-row">
-            <div><strong>Children</strong><small>Ages 2–12</small></div>
-            <div class="hero-stepper">
-              <button type="button" data-role="children-minus" aria-label="Decrease children" disabled><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
-              <span data-role="children-count" aria-live="polite">0</span>
-              <button type="button" data-role="children-plus" aria-label="Increase children"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
-            </div>
-          </div>
-          <div class="hero-guest-row">
-            <div><strong>Infants</strong><small>Under 2</small></div>
-            <div class="hero-stepper">
-              <button type="button" data-role="infants-minus" aria-label="Decrease infants" disabled><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
-              <span data-role="infants-count" aria-live="polite">0</span>
-              <button type="button" data-role="infants-plus" aria-label="Increase infants"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
-
-    <div class="m-search-modal-foot">
-      <button type="submit" class="m-modal-submit-btn">
-        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-        <span>Search</span>
-      </button>
-    </div>
-  </form>
-</div>
+<!-- Mobile full-screen search overlay (< 768px) -->
+<%- include("../includes/mobile-search-modal.ejs") %>
 
 <script id="mobileListingsCatalogJson" type="application/json"><%- JSON.stringify(
   allListings.map((l) => {
@@ -322,7 +260,7 @@
         </span>
       </button>
 
-      <div id="heroWhenPanel" data-role="when-panel" class="hero-popover hero-popover-dates" role="region" aria-label="Select check-in and check-out dates and times" hidden>
+      <div id="heroWhenPanel" data-role="when-panel" class="hero-popover hero-popover-dates" role="region" aria-label="Select check-in and check-out dates" hidden>
         <div class="hero-popover-grid">
           <label class="hero-popover-field" for="heroCheckIn">
             <span>Check-in date</span>
@@ -331,14 +269,6 @@
           <label class="hero-popover-field" for="heroCheckOut">
             <span>Check-out date</span>
             <input id="heroCheckOut" data-role="check-out" name="checkOut" type="date" min="<%= activeSearchInterval.checkIn || heroToday %>" value="<%= activeSearchInterval.checkOut %>" />
-          </label>
-          <label class="hero-popover-field" for="heroStartTime">
-            <span>Check-in time</span>
-            <input id="heroStartTime" data-role="start-time" name="startTime" type="time" value="<%= activeSearchInterval.startTime || '14:00' %>" />
-          </label>
-          <label class="hero-popover-field" for="heroEndTime">
-            <span>Check-out time</span>
-            <input id="heroEndTime" data-role="end-time" name="endTime" type="time" value="<%= activeSearchInterval.endTime || '11:00' %>" />
           </label>
         </div>
         <div class="hero-popover-foot">
@@ -662,4 +592,4 @@
   <section class="host-banner"><div class="host-banner-icon"><i class="fa-solid fa-house-chimney-window" aria-hidden="true"></i></div><div><span class="section-kicker">Have a beautiful space?</span><h2>Turn your place into a StayPoint story.</h2><p>Welcome curious travelers and earn while you’re at it.</p></div><a href="/listings/new" class="btn host-btn">Start hosting <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></section>
 <% } %>
 
-<script src="/js/listings.js"></script>
+<script src="/js/listings.js?v=3"></script>

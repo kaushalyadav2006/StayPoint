@@ -163,33 +163,6 @@ window.initMobileHome = () => {
     }
   }
 
-  // Mobile full-screen search modal (< 768px)
-  const triggerBtn = document.getElementById("mobileSearchTrigger");
-  const modal = document.getElementById("mobileFullSearchModal");
-  const closeBtn = document.getElementById("mobileSearchCloseBtn");
-  const mobileWhere = document.getElementById("mobileWhereInput");
-
-  if (triggerBtn && modal) {
-    const setModalOpen = (open) => {
-      modal.hidden = !open;
-      triggerBtn.setAttribute("aria-expanded", String(open));
-      document.documentElement.classList.toggle("m-modal-open", open);
-      if (open) {
-        mobileWhere?.focus();
-      } else {
-        triggerBtn.focus();
-      }
-    };
-
-    triggerBtn.addEventListener("click", () => setModalOpen(true));
-    closeBtn?.addEventListener("click", () => setModalOpen(false));
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && !modal.hidden) {
-        setModalOpen(false);
-      }
-    });
-  }
-
   // Sync mobile sideways category chips with existing category filters
   document.getElementById("mobileCategoryChips")?.addEventListener("click", (event) => {
     const chip = event.target.closest("[data-mobile-category]");
@@ -219,29 +192,6 @@ window.initMobileHome = () => {
       window.location.href = `/listings?category=${encodeURIComponent(cat)}`;
     }
   });
-
-  // Sync mobile header theme button with global #themeToggle
-  const mobileThemeBtn = document.querySelector("[data-mobile-theme-trigger]");
-  const globalThemeBtn = document.getElementById("themeToggle");
-  if (mobileThemeBtn && globalThemeBtn) {
-    const syncMobileThemeIcon = () => {
-      const isDark = document.documentElement.classList.contains("dark-mode");
-      const icon = mobileThemeBtn.querySelector("i");
-      if (icon) icon.className = isDark ? "fa-solid fa-sun" : "fa-solid fa-moon";
-      mobileThemeBtn.setAttribute(
-        "aria-label",
-        isDark ? "Switch to light mode" : "Switch to dark mode",
-      );
-    };
-    syncMobileThemeIcon();
-    mobileThemeBtn.addEventListener("click", () => {
-      globalThemeBtn.click();
-      setTimeout(syncMobileThemeIcon, 0);
-    });
-    globalThemeBtn.addEventListener("click", () => {
-      setTimeout(syncMobileThemeIcon, 0);
-    });
-  }
 };
 
 window.clearDeletedAccountFavorites();
