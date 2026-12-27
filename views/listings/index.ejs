@@ -22,6 +22,7 @@
 <% const filters = [
   { icon: "fa-fire", label: "Trending" },
   { icon: "fa-bed", label: "Rooms" },
+  { icon: "fa-umbrella-beach", label: "Beach" },
   { icon: "fa-mountain-city", label: "Iconic Cities" },
   { icon: "fa-mountain", label: "Mountains" },
   { icon: "fa-fort-awesome", label: "Castles", brand: true },
@@ -36,18 +37,18 @@
 <% const heroToday = new Date().toISOString().split("T")[0]; %>
 <section class="listings-hero">
   <div class="hero-copy">
-    <span class="eyebrow">DISCOVER YOUR NEXT GETAWAY</span>
     <h1>Find a stay that <em>feels like your own.</em></h1>
     <p>Discover handpicked homes, beautiful villas and unique escapes.</p>
   </div>
 
-  <form class="hero-search-bar" action="/listings" method="GET" role="search" aria-label="Search stays">
+  <form class="hero-search-bar" data-trip-search="hero" action="/listings" method="GET" role="search" aria-label="Search stays">
     <div class="hero-search-segment hero-search-where">
-      <label class="hero-search-label" for="heroWhereInput">WHERE</label>
+      <label class="hero-search-label" for="heroWhereInput">Where</label>
       <div class="hero-search-field">
         <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
         <input
           id="heroWhereInput"
+          data-role="where"
           type="search"
           name="q"
           value="<%= activeQuery %>"
@@ -63,38 +64,39 @@
       <button
         type="button"
         id="heroWhenTrigger"
+        data-role="when-trigger"
         class="hero-segment-trigger"
         aria-expanded="false"
         aria-controls="heroWhenPanel"
       >
-        <span class="hero-search-label">WHEN</span>
+        <span class="hero-search-label">When</span>
         <span class="hero-segment-value">
           <i class="fa-regular fa-calendar" aria-hidden="true"></i>
-          <span id="heroWhenSummary" class="hero-segment-text">Add dates</span>
+          <span id="heroWhenSummary" data-role="when-summary" class="hero-segment-text">Add dates</span>
         </span>
       </button>
 
-      <div id="heroWhenPanel" class="hero-popover hero-popover-dates" role="region" aria-label="Select check-in and check-out dates and times" hidden>
+      <div id="heroWhenPanel" data-role="when-panel" class="hero-popover hero-popover-dates" role="region" aria-label="Select check-in and check-out dates and times" hidden>
         <div class="hero-popover-grid">
           <label class="hero-popover-field" for="heroCheckIn">
             <span>Check-in date</span>
-            <input id="heroCheckIn" name="checkIn" type="date" min="<%= heroToday %>" value="<%= activeSearchInterval.checkIn %>" />
+            <input id="heroCheckIn" data-role="check-in" name="checkIn" type="date" min="<%= heroToday %>" value="<%= activeSearchInterval.checkIn %>" />
           </label>
           <label class="hero-popover-field" for="heroCheckOut">
             <span>Check-out date</span>
-            <input id="heroCheckOut" name="checkOut" type="date" min="<%= activeSearchInterval.checkIn || heroToday %>" value="<%= activeSearchInterval.checkOut %>" />
+            <input id="heroCheckOut" data-role="check-out" name="checkOut" type="date" min="<%= activeSearchInterval.checkIn || heroToday %>" value="<%= activeSearchInterval.checkOut %>" />
           </label>
           <label class="hero-popover-field" for="heroStartTime">
             <span>Check-in time</span>
-            <input id="heroStartTime" name="startTime" type="time" value="<%= activeSearchInterval.startTime || '14:00' %>" />
+            <input id="heroStartTime" data-role="start-time" name="startTime" type="time" value="<%= activeSearchInterval.startTime || '14:00' %>" />
           </label>
           <label class="hero-popover-field" for="heroEndTime">
             <span>Check-out time</span>
-            <input id="heroEndTime" name="endTime" type="time" value="<%= activeSearchInterval.endTime || '11:00' %>" />
+            <input id="heroEndTime" data-role="end-time" name="endTime" type="time" value="<%= activeSearchInterval.endTime || '11:00' %>" />
           </label>
         </div>
         <div class="hero-popover-foot">
-          <button type="button" id="heroClearDates" class="hero-popover-clear">Clear dates</button>
+          <button type="button" id="heroClearDates" data-role="clear-dates" class="hero-popover-clear">Clear dates</button>
         </div>
       </div>
     </div>
@@ -105,42 +107,79 @@
       <button
         type="button"
         id="heroWhoTrigger"
+        data-role="who-trigger"
         class="hero-segment-trigger"
         aria-expanded="false"
         aria-controls="heroWhoPanel"
       >
-        <span class="hero-search-label">WHO</span>
+        <span class="hero-search-label">Who</span>
         <span class="hero-segment-value">
           <i class="fa-solid fa-user-group" aria-hidden="true"></i>
-          <span id="heroWhoSummary" class="hero-segment-text">Add guests</span>
+          <span id="heroWhoSummary" data-role="who-summary" class="hero-segment-text">Add guests</span>
         </span>
       </button>
 
-      <div id="heroWhoPanel" class="hero-popover hero-popover-guests" role="region" aria-label="Select guests" hidden>
+      <div id="heroWhoPanel" data-role="who-panel" class="hero-popover hero-popover-guests" role="region" aria-label="Select guests" hidden>
         <input
           type="hidden"
           id="heroGuestsInput"
+          data-role="guests-input"
           name="guests"
           value="<%= activeGuests > 0 ? activeGuests : '' %>"
           data-initial-guests="<%= activeGuests %>"
         />
-        <div class="hero-guest-row">
-          <div>
-            <strong>Guests</strong>
-            <small>Ages 2+ · Up to 50 guests</small>
+        <input type="hidden" name="adults" data-role="adults-input" value="" />
+        <input type="hidden" name="children" data-role="children-input" value="" />
+        <input type="hidden" name="infants" data-role="infants-input" value="" />
+        <div class="hero-guest-rows">
+          <div class="hero-guest-row">
+            <div>
+              <strong>Adults</strong>
+              <small>Age 13+</small>
+            </div>
+            <div class="hero-stepper">
+              <button type="button" id="heroGuestMinus" data-role="adults-minus" aria-label="Decrease adults" disabled>
+                <i class="fa-solid fa-minus" aria-hidden="true"></i>
+              </button>
+              <span id="heroGuestCount" data-role="adults-count" aria-live="polite">0</span>
+              <button type="button" id="heroGuestPlus" data-role="adults-plus" aria-label="Increase adults">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>
+              </button>
+            </div>
           </div>
-          <div class="hero-stepper">
-            <button type="button" id="heroGuestMinus" aria-label="Decrease guests" disabled>
-              <i class="fa-solid fa-minus" aria-hidden="true"></i>
-            </button>
-            <span id="heroGuestCount" aria-live="polite">0</span>
-            <button type="button" id="heroGuestPlus" aria-label="Increase guests">
-              <i class="fa-solid fa-plus" aria-hidden="true"></i>
-            </button>
+          <div class="hero-guest-row">
+            <div>
+              <strong>Children</strong>
+              <small>Ages 2–12</small>
+            </div>
+            <div class="hero-stepper">
+              <button type="button" data-role="children-minus" aria-label="Decrease children" disabled>
+                <i class="fa-solid fa-minus" aria-hidden="true"></i>
+              </button>
+              <span data-role="children-count" aria-live="polite">0</span>
+              <button type="button" data-role="children-plus" aria-label="Increase children">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+          <div class="hero-guest-row">
+            <div>
+              <strong>Infants</strong>
+              <small>Under 2</small>
+            </div>
+            <div class="hero-stepper">
+              <button type="button" data-role="infants-minus" aria-label="Decrease infants" disabled>
+                <i class="fa-solid fa-minus" aria-hidden="true"></i>
+              </button>
+              <span data-role="infants-count" aria-live="polite">0</span>
+              <button type="button" data-role="infants-plus" aria-label="Increase infants">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>
+              </button>
+            </div>
           </div>
         </div>
         <div class="hero-popover-foot">
-          <button type="button" id="heroClearGuests" class="hero-popover-clear">Reset</button>
+          <button type="button" id="heroClearGuests" data-role="clear-guests" class="hero-popover-clear">Reset</button>
         </div>
       </div>
     </div>
@@ -151,18 +190,64 @@
     </button>
   </form>
 </section>
-<script src="/js/heroSearch.js"></script>
 
-<div class="row align-items-center">
+<section class="listings-discovery-header">
+  <!-- CATEGORIES BAR (FULL WIDTH ABOVE HEADING) -->
+  <div class="listings-controls-row">
+    <div class="filters-toolbar">
+      <% if (activeCategory || activeQuery || activeCountry) { %>
+        <a href="/listings" class="list-all-filter" id="clearFilter"><i class="fa-solid fa-grip" aria-hidden="true"></i><span>List All</span></a>
+      <% } %>
+      <div class="filters-scroll-wrap">
+        <button
+          type="button"
+          class="scroll-btn"
+          id="scrollLeft"
+          aria-label="Scroll filters left"
+        >
+          <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+        </button>
+
+        <div id="filters" class="horizontal-filters" role="region" aria-label="Stay categories">
+          <% filters.forEach(f => { %>
+            <% const isSelected = activeCategory === f.label; %>
+            <button
+              type="button"
+              class="filter <%= isSelected ? 'active' : '' %>"
+              title="Show <%= f.label %> listings"
+              data-category="<%= f.label %>"
+              aria-pressed="<%= isSelected ? 'true' : 'false' %>"
+            >
+              <span class="filter-icon" aria-hidden="true">
+                <i class="fa<%= f.brand ? '-brands' : f.regular ? '-regular' : '-solid' %> <%= f.icon %>"></i>
+              </span>
+              <p><%= f.label %></p>
+            </button>
+          <% }) %>
+        </div>
+
+        <button
+          type="button"
+          class="scroll-btn"
+          id="scrollRight"
+          aria-label="Scroll filters right"
+        >
+          <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </div>
 
   <div class="listing-heading" id="explore">
-    <div class="listing-heading-copy">
-      <span class="section-kicker">Handpicked for you</span>
-      <h2><%= headingTitle %></h2>
+    <div class="listing-heading-left">
+      <div class="listing-heading-copy">
+        <h2><%= headingTitle %></h2>
+      </div>
+      <div class="result-count" aria-live="polite"><span><%= allListings.length %></span> <%= allListings.length === 1 ? 'place' : 'places' %></div>
     </div>
-    <div class="listing-heading-actions">
-      <div class="result-count" aria-live="polite"><span><%= allListings.length %></span> <%= allListings.length === 1 ? 'place' : 'places' %> to explore</div>
-      <label class="country-control" for="countryFilter">
+    <div class="listing-heading-right">
+      <div class="listing-heading-actions">
+        <label class="country-control" for="countryFilter">
         <i class="fa-solid fa-earth-americas" aria-hidden="true"></i>
         <select id="countryFilter" class="country-select" aria-label="Filter stays by country">
           <option value="">All countries</option>
@@ -181,8 +266,7 @@
           aria-controls="featuredMenuPanel"
         >
           <i class="fa-solid fa-sliders" aria-hidden="true"></i>
-          <span id="featuredMenuLabel"><%= activeSort === 'price-asc' ? 'Price: Low to High' : activeSort === 'price-desc' ? 'Price: High to Low' : 'Featured' %></span>
-          <span id="featuredGstBadge" class="featured-gst-badge">+GST</span>
+          <span id="featuredMenuLabel">Sort: <%= activeSort === 'price-asc' ? 'Price: Low to High' : activeSort === 'price-desc' ? 'Price: High to Low' : 'Featured' %></span>
           <i class="fa-solid fa-chevron-down sort-menu-caret" aria-hidden="true"></i>
         </button>
 
@@ -231,63 +315,10 @@
           </div>
         </div>
       </div>
+      <span id="featuredGstBadge" class="featured-gst-note">Prices include GST</span>
     </div>
   </div>
-
-  <!-- FEATURE SECTION (CATEGORIES + GST TOGGLE) -->
-  <div class="col-12">
-    <div class="listings-controls-row">
-      <div class="filters-toolbar">
-        <% if (activeCategory || activeQuery || activeCountry) { %>
-          <a href="/listings" class="list-all-filter" id="clearFilter"><i class="fa-solid fa-grip" aria-hidden="true"></i><span>List All</span></a>
-        <% } %>
-        <div class="filters-scroll-wrap">
-
-          <!-- LEFT BUTTON -->
-          <button
-            type="button"
-            class="scroll-btn"
-            id="scrollLeft"
-            aria-label="Scroll filters left"
-          >
-            <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
-          </button>
-
-          <!-- FILTER LIST -->
-          <div id="filters" class="horizontal-filters" role="region" aria-label="Stay categories">
-            <% filters.forEach(f => { %>
-              <% const isSelected = activeCategory === f.label; %>
-              <button
-                type="button"
-                class="filter <%= isSelected ? 'active' : '' %>"
-                title="Show <%= f.label %> listings"
-                data-category="<%= f.label %>"
-                aria-pressed="<%= isSelected ? 'true' : 'false' %>"
-              >
-                <span class="filter-icon" aria-hidden="true">
-                  <i class="fa<%= f.brand ? '-brands' : f.regular ? '-regular' : '-solid' %> <%= f.icon %>"></i>
-                </span>
-                <p><%= f.label %></p>
-              </button>
-            <% }) %>
-          </div>
-
-          <!-- RIGHT BUTTON -->
-          <button
-            type="button"
-            class="scroll-btn"
-            id="scrollRight"
-            aria-label="Scroll filters right"
-          >
-            <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
-          </button>
-
-        </div>
-      </div>
-    </div>
-  </div>
-
-</div>
+</section>
 
 <!-- LISTINGS -->
 <% const showHostActions = typeof currUser === "undefined" || !currUser || (typeof canHost !== "undefined" && canHost); %>
@@ -368,10 +399,12 @@
             <strong class="price-before-tax">&#8377; <%= cardQuote.subtotal.toLocaleString("en-IN") %></strong>
             <strong class="price-after-tax">&#8377; <%= cardQuote.totalAmount.toLocaleString("en-IN") %></strong>
             <span><%= activeSearchInterval.hasInterval ? ` total · ${cardQuote.durationLabel}` : ' / night' %></span>
-            <% if (cardQuote.discountPercent > 0) { %>
-              <span class="listing-discount-pill">-<%= cardQuote.discountPercent %>% <%= cardQuote.discountLabel || 'offer' %></span>
+            <% if (cardQuote.gstRate > 0) { %>
+              <small class="tax-info">incl. GST</small>
             <% } %>
-            <small class="tax-info"><%= activeSearchInterval.hasInterval ? `incl. ₹ ${cardQuote.gstAmount.toLocaleString("en-IN")} ${cardQuote.gstLabel}` : (cardQuote.gstRate > 0 ? `incl. ${cardQuote.gstSummaryLabel} (base ₹ ${cardQuote.subtotal.toLocaleString("en-IN")})` : `GST exempt (base ₹ ${cardQuote.subtotal.toLocaleString("en-IN")})`) %></small>
+            <% if (cardQuote.discountPercent > 0) { %>
+              <span class="listing-discount-pill">-<%= cardQuote.discountPercent %>%</span>
+            <% } %>
           </p>
         </div>
       </article>

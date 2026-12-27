@@ -253,10 +253,23 @@
     const syncTabFromUrl = () => {
       const rawHash = (window.location?.hash || "").replace(/^#/, "");
       const searchTab = new URLSearchParams(window.location?.search || "").get("tab");
-      const normalizedHashTab = rawHash.startsWith("tab-") ? rawHash.slice(4) : "";
+      const hashTarget = rawHash ? document.getElementById(rawHash) : null;
+      const hashOwnerPanel = hashTarget?.closest?.("[data-profile-panel]");
+      const hashPanelTab = hashOwnerPanel?.getAttribute("data-profile-panel") || "";
+      const normalizedHashTab = rawHash.startsWith("tab-") ? rawHash.slice(4) : hashPanelTab;
       const targetTab = normalizedHashTab || searchTab;
       if (targetTab) {
         activateTab(targetTab);
+      }
+      if (hashTarget && hashOwnerPanel) {
+        const matchingNav = document.querySelector(`[data-settings-nav="${rawHash}"]`);
+        if (matchingNav) {
+          document.querySelectorAll("[data-settings-nav]").forEach((l) => l.classList.remove("is-active"));
+          matchingNav.classList.add("is-active");
+        }
+        requestAnimationFrame(() => {
+          hashTarget.scrollIntoView?.({ behavior: "smooth", block: "start" });
+        });
       }
     };
 

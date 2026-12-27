@@ -1,85 +1,274 @@
-<nav class="navbar navbar-expand-lg sticky-top site-navbar">
+<nav class="navbar sticky-top site-navbar">
   <div class="container-fluid position-relative navbar-inner">
-    <!-- LEFT: LOGO + EXPLORE -->
+    <!-- LEFT: LOGO -->
     <a class="navbar-brand brand-lockup" href="/listings"><img class="brand-logo" src="/staypoint-logo.svg" alt="StayPoint logo"><span>StayPoint</span></a>
 
-    <!-- CENTER: SEARCH BAR -->
-    <search class="search-region mx-auto" aria-label="Destination search">
-      <form class="d-flex search-box" action="/listings" method="GET">
-        <span class="search-label" aria-hidden="true"><i class="fa-solid fa-location-dot"></i></span>
-        <input class="form-control search-inp" type="search" name="q" value="<%= typeof q !== 'undefined' ? q : '' %>" placeholder="Search destinations, cities..." aria-label="Search destinations" autocomplete="off" />
-        <button class="search-clear" type="button" aria-label="Clear search" hidden>
-          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-        </button>
-        <button class="btn search-btn" type="submit" aria-label="Search destinations">
+    <!-- CENTER: HEADER TRIP SEARCH (WHERE / WHEN / WHO) + MOBILE COMPACT PILL -->
+    <% const navSearchQ = typeof q !== "undefined" && q ? String(q) : ""; %>
+    <% const navInterval = typeof searchInterval !== "undefined" && searchInterval ? searchInterval : { checkIn: "", checkOut: "", startTime: "14:00", endTime: "11:00" }; %>
+    <% const navGuests = typeof guests !== "undefined" ? Math.max(0, Number(guests) || 0) : 0; %>
+    <% const navToday = new Date().toISOString().split("T")[0]; %>
+    <div class="search-region mx-auto" role="search" aria-label="Destination search">
+      <button
+        type="button"
+        id="stickyNavSearchPill"
+        class="nav-compact-search-pill"
+        aria-label="Open full search"
+        aria-expanded="false"
+        hidden
+      >
+        <span class="nav-pill-part is-where" id="navPillWhere">Anywhere</span>
+        <span class="nav-pill-sep" aria-hidden="true"></span>
+        <span class="nav-pill-part is-when" id="navPillWhen">Any dates</span>
+        <span class="nav-pill-sep" aria-hidden="true"></span>
+        <span class="nav-pill-part is-who" id="navPillWho">Add guests</span>
+        <span class="nav-pill-icon" aria-hidden="true">
+          <i class="fa-solid fa-magnifying-glass"></i>
+        </span>
+      </button>
+
+      <form class="hero-search-bar header-trip-search" data-trip-search="header" action="/listings" method="GET" role="search" aria-label="Search stays">
+        <div class="hero-search-segment hero-search-where">
+          <label class="hero-search-label" for="navWhereInput">Where</label>
+          <div class="hero-search-field">
+            <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+            <input
+              id="navWhereInput"
+              data-role="where"
+              type="search"
+              name="q"
+              value="<%= navSearchQ %>"
+              placeholder="Search destinations"
+              autocomplete="off"
+            />
+          </div>
+        </div>
+
+        <div class="hero-search-divider" aria-hidden="true"></div>
+
+        <div class="hero-search-segment hero-search-when">
+          <button
+            type="button"
+            class="hero-segment-trigger"
+            data-role="when-trigger"
+            aria-expanded="false"
+            aria-controls="navWhenPanel"
+          >
+            <span class="hero-search-label">When</span>
+            <span class="hero-segment-value">
+              <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+              <span class="hero-segment-text" data-role="when-summary">Add dates</span>
+            </span>
+          </button>
+
+          <div id="navWhenPanel" class="hero-popover hero-popover-dates" data-role="when-panel" role="region" aria-label="Select check-in and check-out dates and times" hidden>
+            <div class="hero-popover-grid">
+              <label class="hero-popover-field" for="navCheckIn">
+                <span>Check-in date</span>
+                <input id="navCheckIn" data-role="check-in" name="checkIn" type="date" min="<%= navToday %>" value="<%= navInterval.checkIn || '' %>" />
+              </label>
+              <label class="hero-popover-field" for="navCheckOut">
+                <span>Check-out date</span>
+                <input id="navCheckOut" data-role="check-out" name="checkOut" type="date" min="<%= navInterval.checkIn || navToday %>" value="<%= navInterval.checkOut || '' %>" />
+              </label>
+              <label class="hero-popover-field" for="navStartTime">
+                <span>Check-in time</span>
+                <input id="navStartTime" data-role="start-time" name="startTime" type="time" value="<%= navInterval.startTime || '14:00' %>" />
+              </label>
+              <label class="hero-popover-field" for="navEndTime">
+                <span>Check-out time</span>
+                <input id="navEndTime" data-role="end-time" name="endTime" type="time" value="<%= navInterval.endTime || '11:00' %>" />
+              </label>
+            </div>
+            <div class="hero-popover-foot">
+              <button type="button" class="hero-popover-clear" data-role="clear-dates">Clear dates</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-search-divider" aria-hidden="true"></div>
+
+        <div class="hero-search-segment hero-search-who">
+          <button
+            type="button"
+            class="hero-segment-trigger"
+            data-role="who-trigger"
+            aria-expanded="false"
+            aria-controls="navWhoPanel"
+          >
+            <span class="hero-search-label">Who</span>
+            <span class="hero-segment-value">
+              <i class="fa-solid fa-user-group" aria-hidden="true"></i>
+              <span class="hero-segment-text" data-role="who-summary">Add guests</span>
+            </span>
+          </button>
+
+          <div id="navWhoPanel" class="hero-popover hero-popover-guests" data-role="who-panel" role="region" aria-label="Select guests" hidden>
+            <input
+              type="hidden"
+              name="guests"
+              data-role="guests-input"
+              value="<%= navGuests > 0 ? navGuests : '' %>"
+              data-initial-guests="<%= navGuests %>"
+            />
+            <input type="hidden" name="adults" data-role="adults-input" value="" />
+            <input type="hidden" name="children" data-role="children-input" value="" />
+            <input type="hidden" name="infants" data-role="infants-input" value="" />
+            <div class="hero-guest-rows">
+              <div class="hero-guest-row">
+                <div>
+                  <strong>Adults</strong>
+                  <small>Age 13+</small>
+                </div>
+                <div class="hero-stepper">
+                  <button type="button" data-role="adults-minus" aria-label="Decrease adults" disabled>
+                    <i class="fa-solid fa-minus" aria-hidden="true"></i>
+                  </button>
+                  <span data-role="adults-count" aria-live="polite">0</span>
+                  <button type="button" data-role="adults-plus" aria-label="Increase adults">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="hero-guest-row">
+                <div>
+                  <strong>Children</strong>
+                  <small>Ages 2–12</small>
+                </div>
+                <div class="hero-stepper">
+                  <button type="button" data-role="children-minus" aria-label="Decrease children" disabled>
+                    <i class="fa-solid fa-minus" aria-hidden="true"></i>
+                  </button>
+                  <span data-role="children-count" aria-live="polite">0</span>
+                  <button type="button" data-role="children-plus" aria-label="Increase children">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="hero-guest-row">
+                <div>
+                  <strong>Infants</strong>
+                  <small>Under 2</small>
+                </div>
+                <div class="hero-stepper">
+                  <button type="button" data-role="infants-minus" aria-label="Decrease infants" disabled>
+                    <i class="fa-solid fa-minus" aria-hidden="true"></i>
+                  </button>
+                  <span data-role="infants-count" aria-live="polite">0</span>
+                  <button type="button" data-role="infants-plus" aria-label="Increase infants">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="hero-popover-foot">
+              <button type="button" class="hero-popover-clear" data-role="clear-guests">Reset</button>
+            </div>
+          </div>
+        </div>
+
+        <button class="btn header-trip-submit" type="submit" aria-label="Search stays">
           <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <span class="header-trip-submit-label">Search</span>
         </button>
       </form>
-    </search>
+    </div>
 
-    <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark mode" aria-pressed="false">
-      <i class="fa-solid fa-moon"></i><span class="theme-toggle-label">Dark mode</span>
-    </button>
- 
-    <!-- RIGHT: TOGGLER & COLLAPSIBLE MENU -->
-    <button
-      class="navbar-toggler ms-2"
-      type="button"
-      data-bs-toggle="collapse"
-      data-bs-target="#rightMenu"
-      aria-controls="rightMenu"
-      aria-expanded="false"
-      aria-label="Toggle navigation"
-    >
-      <span class="navbar-toggler-icon"></span>
-    </button>
-
-<div class="collapse navbar-collapse justify-content-end" id="rightMenu">
-  <ul class="navbar-nav align-items-lg-center gap-lg-2 ms-auto">
+    <!-- RIGHT: ROLE-AWARE NAV LINKS + PROFILE MENU -->
+    <div class="navbar-right-actions ms-auto">
+      <div class="navbar-quick-links d-none d-lg-flex">
         <% if (!currUser) { %>
-          <li class="nav-item">
-            <a class="nav-link signup-link" href="/signup">Sign up</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link login-link" href="/login">Log in</a>
-          </li>
+          <a class="nav-action-link" href="/listings/new">List your property</a>
+        <% } else if (canHostAccount && activeAccountMode === "host") { %>
+          <a class="nav-action-link" href="/host/bookings">Guest bookings</a>
+          <a class="nav-action-link" href="/listings/new">List your property</a>
+        <% } else if (canHostAccount) { %>
+          <a class="nav-action-link" href="/bookings">My trips</a>
+          <form action="/profile/switch-mode" method="POST" class="d-inline m-0">
+            <input type="hidden" name="mode" value="host">
+            <input type="hidden" name="returnTo" value="/listings">
+            <button type="submit" class="nav-action-link">Switch to Host mode</button>
+          </form>
+        <% } else { %>
+          <a class="nav-action-link" href="/bookings">My trips</a>
+          <a class="nav-action-link" href="/profile#settings-hosting">Become a host</a>
         <% } %>
+      </div>
 
-        <% if (currUser) { %>
-          <li class="nav-item dropdown profile-menu">
-            <a class="nav-link profile-trigger" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-              <span class="profile-avatar"><% if (currUser.profilePicture?.url) { %><img src="<%= currUser.profilePicture.url %>" alt="<%= currUser.username %> profile picture"><% } else { %><%= (currUser.username || "S").slice(0, 1).toUpperCase() %><% } %></span>
-              <i class="fa-solid fa-chevron-down profile-chevron"></i>
-            </a>
-            <ul class="dropdown-menu dropdown-menu-end profile-dropdown">
-              <li class="profile-dropdown-header"><span class="profile-avatar profile-avatar-large"><% if (currUser.profilePicture?.url) { %><img src="<%= currUser.profilePicture.url %>" alt="<%= currUser.username %> profile picture"><% } else { %><%= (currUser.username || "S").slice(0, 1).toUpperCase() %><% } %></span><span><strong><%= currUser.username %></strong><small><%= currUser.email %></small></span></li>
-              <li><hr class="dropdown-divider"></li>
-              <li><a class="dropdown-item" href="/profile"><i class="fa-regular fa-id-card"></i><span><strong>My profile</strong><small>View your account details</small></span></a></li>
-              <% if (currUser && activeAccountMode === "guest") { %><li><a class="dropdown-item" href="/listings/wishlist"><i class="fa-regular fa-heart"></i><span><strong>Wishlist</strong><small>Places you want to visit</small></span></a></li><% } %>
-              <% if (currUser && activeAccountMode === "guest") { %><li><a class="dropdown-item" href="/bookings"><i class="fa-solid fa-calendar-check"></i><span><strong>My bookings</strong><small>Stays you booked earlier</small></span></a></li><% } %>
-              <% if (currUser && canHostAccount && activeAccountMode === "host") { %><li><a class="dropdown-item" href="/profile/listings"><i class="fa-solid fa-building-user"></i><span><strong>My listings</strong><small>Manage your properties</small></span></a></li><li><a class="dropdown-item" href="/listings/new"><i class="fa-solid fa-house-chimney-window"></i><span><strong>Share your home</strong><small>Create a new listing</small></span></a></li><li><a class="dropdown-item" href="/host/bookings"><i class="fa-solid fa-house-user"></i><span><strong>Guest bookings</strong><small>Bookings for my stays</small></span></a></li><% } %>
-              <% if (currUser && canHostAccount) { %>
-                <li><hr class="dropdown-divider"></li>
-                <li>
-                  <form action="/profile/switch-mode" method="POST" class="account-mode-switch-form">
-                    <input type="hidden" name="mode" value="<%= activeAccountMode === 'host' ? 'guest' : 'host' %>">
-                    <input type="hidden" name="returnTo" value="/listings">
-                    <button class="dropdown-item" type="submit">
-                      <i class="fa-solid <%= activeAccountMode === 'host' ? 'fa-suitcase-rolling' : 'fa-house-chimney-window' %>" aria-hidden="true"></i>
-                      <span>
-                        <strong>Switch to <%= activeAccountMode === 'host' ? 'Guest' : 'Host' %> mode</strong>
-                        <small><%= activeAccountMode === 'host' ? 'Explore and book stays' : 'Manage your properties' %></small>
-                      </span>
-                    </button>
-                  </form>
-                </li>
+      <div class="dropdown profile-menu">
+        <button
+          class="nav-link profile-trigger"
+          id="profileMenuBtn"
+          type="button"
+          data-bs-toggle="dropdown"
+          data-bs-auto-close="outside"
+          aria-expanded="false"
+          aria-label="Account and appearance menu"
+        >
+          <% if (currUser) { %>
+            <span class="profile-avatar"><% if (currUser.profilePicture?.url) { %><img src="<%= currUser.profilePicture.url %>" alt="<%= currUser.username %> profile picture"><% } else { %><%= (currUser.username || "S").slice(0, 1).toUpperCase() %><% } %></span>
+          <% } else { %>
+            <span class="profile-avatar profile-avatar-guest"><i class="fa-regular fa-user" aria-hidden="true"></i></span>
+          <% } %>
+          <i class="fa-solid fa-bars profile-menu-bars" aria-hidden="true"></i>
+        </button>
+
+        <ul class="dropdown-menu dropdown-menu-end profile-dropdown" aria-labelledby="profileMenuBtn">
+          <% if (currUser) { %>
+            <li class="profile-dropdown-header"><span class="profile-avatar profile-avatar-large"><% if (currUser.profilePicture?.url) { %><img src="<%= currUser.profilePicture.url %>" alt="<%= currUser.username %> profile picture"><% } else { %><%= (currUser.username || "S").slice(0, 1).toUpperCase() %><% } %></span><span><strong><%= currUser.username %></strong><small><%= currUser.email %></small></span></li>
+            <li><hr class="dropdown-divider"></li>
+            <li><a class="dropdown-item" href="/profile"><i class="fa-regular fa-id-card" aria-hidden="true"></i><span><strong>My profile</strong><small>View your account details</small></span></a></li>
+            <% if (activeAccountMode === "guest") { %>
+              <li><a class="dropdown-item" href="/bookings"><i class="fa-solid fa-suitcase-rolling" aria-hidden="true"></i><span><strong>My trips</strong><small>View upcoming and past stays</small></span></a></li>
+              <li><a class="dropdown-item" href="/listings/wishlist"><i class="fa-regular fa-heart" aria-hidden="true"></i><span><strong>Wishlist</strong><small>Places you want to visit</small></span></a></li>
+              <% if (!canHostAccount) { %>
+                <li><a class="dropdown-item" href="/profile#settings-hosting"><i class="fa-solid fa-house-chimney-window" aria-hidden="true"></i><span><strong>Become a host</strong><small>Start hosting on StayPoint</small></span></a></li>
               <% } %>
+            <% } else if (canHostAccount) { %>
+              <li><a class="dropdown-item" href="/profile/listings"><i class="fa-solid fa-building-user" aria-hidden="true"></i><span><strong>My listings</strong><small>Manage your properties</small></span></a></li>
+              <li><a class="dropdown-item" href="/listings/new"><i class="fa-solid fa-house-chimney-window" aria-hidden="true"></i><span><strong>List your property</strong><small>Create a new listing</small></span></a></li>
+              <li><a class="dropdown-item" href="/host/bookings"><i class="fa-solid fa-house-user" aria-hidden="true"></i><span><strong>Guest bookings</strong><small>Bookings for my stays</small></span></a></li>
+            <% } %>
+            <% if (canHostAccount) { %>
               <li><hr class="dropdown-divider"></li>
-              <li><a class="dropdown-item profile-logout" href="/logout"><i class="fa-solid fa-arrow-right-from-bracket"></i><span><strong>Log out</strong><small>See you next time</small></span></a></li>
-            </ul>
-          </li>
-        <% } %>
-  </ul>
+              <li>
+                <form action="/profile/switch-mode" method="POST" class="account-mode-switch-form">
+                  <input type="hidden" name="mode" value="<%= activeAccountMode === 'host' ? 'guest' : 'host' %>">
+                  <input type="hidden" name="returnTo" value="/listings">
+                  <button class="dropdown-item" type="submit">
+                    <i class="fa-solid <%= activeAccountMode === 'host' ? 'fa-suitcase-rolling' : 'fa-house-chimney-window' %>" aria-hidden="true"></i>
+                    <span>
+                      <strong>Switch to <%= activeAccountMode === 'host' ? 'Guest' : 'Host' %> mode</strong>
+                      <small><%= activeAccountMode === 'host' ? 'Explore and book stays' : 'Manage your properties' %></small>
+                    </span>
+                  </button>
+                </form>
+              </li>
+            <% } %>
+            <li><hr class="dropdown-divider"></li>
+            <li>
+              <button class="dropdown-item theme-menu-item" id="themeToggle" type="button" aria-label="Switch to dark mode" aria-pressed="false">
+                <i class="fa-solid fa-moon" aria-hidden="true"></i>
+                <span><strong class="theme-toggle-label">Dark mode</strong><small class="theme-toggle-sub">Switch appearance</small></span>
+              </button>
+            </li>
+            <li><hr class="dropdown-divider"></li>
+            <li><a class="dropdown-item profile-logout" href="/logout"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i><span><strong>Log out</strong><small>See you next time</small></span></a></li>
+          <% } else { %>
+            <li><a class="dropdown-item" href="/login"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i><span><strong>Log in</strong><small>Access your trips and account</small></span></a></li>
+            <li><a class="dropdown-item" href="/signup"><i class="fa-regular fa-user" aria-hidden="true"></i><span><strong>Sign up</strong><small>Create your StayPoint account</small></span></a></li>
+            <li><hr class="dropdown-divider"></li>
+            <li><a class="dropdown-item" href="/listings/new"><i class="fa-solid fa-house-chimney-window" aria-hidden="true"></i><span><strong>List your property</strong><small>Host travelers on StayPoint</small></span></a></li>
+            <li><hr class="dropdown-divider"></li>
+            <li>
+              <button class="dropdown-item theme-menu-item" id="themeToggle" type="button" aria-label="Switch to dark mode" aria-pressed="false">
+                <i class="fa-solid fa-moon" aria-hidden="true"></i>
+                <span><strong class="theme-toggle-label">Dark mode</strong><small class="theme-toggle-sub">Switch appearance</small></span>
+              </button>
+            </li>
+          <% } %>
+        </ul>
+      </div>
     </div>
   </div>
 </nav>

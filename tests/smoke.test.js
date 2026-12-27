@@ -37,14 +37,22 @@ function decodeMimeTextPart(rawMime) {
     /Content-Type: text\/plain; charset="UTF-8"\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--/,
   );
   assert(textPart, "Expected a base64-encoded plain-text MIME part.");
-  return Buffer.from(textPart[1].replace(/\r\n/g, ""), "base64").toString("utf8");
+  return Buffer.from(textPart[1].replace(/\r\n/g, ""), "base64").toString(
+    "utf8",
+  );
 }
 
 async function run() {
   // 0. Host/Guest mode switching is UI state, not a role change
   assert.strictEqual(resolveActiveAccountMode({ role: "host" }), "host");
-  assert.strictEqual(resolveActiveAccountMode({ role: "host" }, "guest"), "guest");
-  assert.strictEqual(resolveActiveAccountMode({ role: "guest" }, "host"), "guest");
+  assert.strictEqual(
+    resolveActiveAccountMode({ role: "host" }, "guest"),
+    "guest",
+  );
+  assert.strictEqual(
+    resolveActiveAccountMode({ role: "guest" }, "host"),
+    "guest",
+  );
   assert.strictEqual(canSwitchAccountMode({ role: "host" }, "guest"), true);
   assert.strictEqual(canSwitchAccountMode({ role: "guest" }, "host"), false);
   assert.strictEqual(canSwitchAccountMode({ role: "host" }, "admin"), false);
@@ -316,7 +324,10 @@ async function run() {
   await sampleListing.validate();
   assert.match(sampleListing.slug, /^cozy-house-in-goa-[a-f0-9]{8}$/);
   assert(sampleListing.slug.length <= 33);
-  assert.deepStrictEqual(sampleBooking.guestNames, ["Smoke Test", "Second Guest"]);
+  assert.deepStrictEqual(sampleBooking.guestNames, [
+    "Smoke Test",
+    "Second Guest",
+  ]);
   assert.deepStrictEqual(
     sampleBooking.guestDetails.map(({ age, gender }) => ({ age, gender })),
     [
@@ -383,8 +394,20 @@ async function run() {
       2,
     ),
     [
-      { name: "Guest One", category: "adult", age: 35, gender: "male", isPrimary: true },
-      { name: "Guest Two", category: "adult", age: 0, gender: "prefer-not-to-say", isPrimary: false },
+      {
+        name: "Guest One",
+        category: "adult",
+        age: 35,
+        gender: "male",
+        isPrimary: true,
+      },
+      {
+        name: "Guest Two",
+        category: "adult",
+        age: 0,
+        gender: "prefer-not-to-say",
+        isPrimary: false,
+      },
     ],
   );
   assert.strictEqual(
@@ -462,7 +485,10 @@ async function run() {
     false,
   );
   const overlappingStay = [
-    { checkIn: new Date("2027-06-10T00:00:00.000Z"), checkOut: new Date("2027-06-12T00:00:00.000Z") },
+    {
+      checkIn: new Date("2027-06-10T00:00:00.000Z"),
+      checkOut: new Date("2027-06-12T00:00:00.000Z"),
+    },
   ];
   assert.strictEqual(
     bookingController.hasAvailableRoomCapacity(
@@ -665,32 +691,32 @@ async function run() {
     ),
   );
   assert(confirmedHostMail.html.includes("Guest 1"));
-  assert(
-    confirmedHostMail.html.includes(">25</td>"),
+  assert(confirmedHostMail.html.includes(">25</td>"));
+  assert(confirmedHostMail.html.includes(">Prefer not to say</td>"));
+  const confirmedGuestMail = mailerService.buildBookingConfirmationEmailContent(
+    {
+      _id: sampleBooking._id,
+      listing: listingMock,
+      guestName: "Smoke Test",
+      guestNames: ["Smoke Test", "Second Guest"],
+      guestDetails: mailGuestDetails,
+      guestEmail: "smoke@example.com",
+      guestPhone: "9876543210",
+      checkIn,
+      checkOut,
+      guests: 2,
+      totalAmount: 1180,
+      paymentStatus: "paid",
+      status: "confirmed",
+      razorpayPaymentId: "pay_1",
+    },
   );
-  assert(
-    confirmedHostMail.html.includes(">Prefer not to say</td>"),
-  );
-  const confirmedGuestMail = mailerService.buildBookingConfirmationEmailContent({
-    _id: sampleBooking._id,
-    listing: listingMock,
-    guestName: "Smoke Test",
-    guestNames: ["Smoke Test", "Second Guest"],
-    guestDetails: mailGuestDetails,
-    guestEmail: "smoke@example.com",
-    guestPhone: "9876543210",
-    checkIn,
-    checkOut,
-    guests: 2,
-    totalAmount: 1180,
-    paymentStatus: "paid",
-    status: "confirmed",
-    razorpayPaymentId: "pay_1",
-  });
   assert(confirmedGuestMail.text.includes("booking is confirmed"));
   assert(confirmedGuestMail.html.includes("View booking details"));
   assert(confirmedGuestMail.html.includes("/bookings/"));
-  assert(confirmedGuestMail.html.includes("Your payment receipt PDF is attached"));
+  assert(
+    confirmedGuestMail.html.includes("Your payment receipt PDF is attached"),
+  );
   assert(
     confirmedGuestMail.text.includes(
       "Guest 2: Name: Second Guest · Age: 25 · Gender: Prefer not to say",
@@ -714,31 +740,30 @@ async function run() {
       "Guest 1: Name: Infant · Age: 0 · Gender: Female",
     ),
   );
-  assert(infantGuestMail.html.includes("Age</td><td align=\"right\""));
+  assert(infantGuestMail.html.includes('Age</td><td align="right"'));
 
-  const cancelledGuestMail =
-    mailerService.buildBookingStatusUpdateEmailContent(
-      {
-        _id: sampleBooking._id,
-        listing: listingMock,
-        guestName: "Smoke Test",
-        guestNames: ["Smoke Test", "Second Guest"],
-        guestDetails: mailGuestDetails,
-        guestEmail: "smoke@example.com",
-        guestPhone: "9876543210",
-        checkIn,
-        checkOut,
-        guests: 2,
-        totalAmount: 1180,
-        status: "cancelled",
-        paymentStatus: "refunded",
-        cancellationFee: 200,
-        refundAmount: 980,
-        refundId: "rfnd_1",
-        razorpayPaymentId: "pay_1",
-      },
-      "cancelled",
-    );
+  const cancelledGuestMail = mailerService.buildBookingStatusUpdateEmailContent(
+    {
+      _id: sampleBooking._id,
+      listing: listingMock,
+      guestName: "Smoke Test",
+      guestNames: ["Smoke Test", "Second Guest"],
+      guestDetails: mailGuestDetails,
+      guestEmail: "smoke@example.com",
+      guestPhone: "9876543210",
+      checkIn,
+      checkOut,
+      guests: 2,
+      totalAmount: 1180,
+      status: "cancelled",
+      paymentStatus: "refunded",
+      cancellationFee: 200,
+      refundAmount: 980,
+      refundId: "rfnd_1",
+      razorpayPaymentId: "pay_1",
+    },
+    "cancelled",
+  );
   assert(cancelledGuestMail.subject.includes("Booking Cancelled"));
   assert(cancelledGuestMail.html.includes("Less: Cancellation Charge"));
   assert(cancelledGuestMail.html.includes("Total Refunded"));
@@ -791,8 +816,7 @@ async function run() {
     assert.strictEqual(skippedEmails, null);
     assert.strictEqual(sentBookingEmails.length, 0);
   } finally {
-    mailerService.sendBookingConfirmationEmail =
-      originalGuestConfirmationEmail;
+    mailerService.sendBookingConfirmationEmail = originalGuestConfirmationEmail;
     mailerService.sendHostNewBookingEmail = originalHostBookingEmail;
   }
 
@@ -801,9 +825,15 @@ async function run() {
   });
   assert(welcomeMail.subject.includes("Welcome to StayPoint"));
   assert(welcomeMail.text.includes("Welcome, <traveler>!"));
-  assert(welcomeMail.text.includes("https://staypoint-1-5gs8.onrender.com/listings"));
+  assert(
+    welcomeMail.text.includes("https://staypoint-1-5gs8.onrender.com/listings"),
+  );
   assert(welcomeMail.html.includes("Welcome, &lt;traveler&gt;!"));
-  assert(welcomeMail.html.includes('href="https://staypoint-1-5gs8.onrender.com/listings"'));
+  assert(
+    welcomeMail.html.includes(
+      'href="https://staypoint-1-5gs8.onrender.com/listings"',
+    ),
+  );
   assert(welcomeMail.html.includes(">Explore stays</a>"));
   assert(!welcomeMail.html.includes("Welcome, <traveler>!"));
   const gmailConfigKeys = [
@@ -866,7 +896,10 @@ async function run() {
     });
     assert.strictEqual(gmailDelivery.sent, true);
     assert.strictEqual(gmailDelivery.messageId, "gmail-message-2");
-    assert.strictEqual(gmailRequests[0].url, "https://oauth2.googleapis.com/token");
+    assert.strictEqual(
+      gmailRequests[0].url,
+      "https://oauth2.googleapis.com/token",
+    );
     assert.strictEqual(
       gmailRequests[1].url,
       "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
@@ -883,7 +916,9 @@ async function run() {
     const rawMime = Buffer.from(gmailPayload.raw, "base64url").toString("utf8");
     assert(rawMime.includes("From: StayPoint Bookings <sender@example.com>"));
     assert(rawMime.includes("To: traveler@example.com"));
-    assert(rawMime.includes("Content-Type: application/pdf; name=\"receipt.pdf\""));
+    assert(
+      rawMime.includes('Content-Type: application/pdf; name="receipt.pdf"'),
+    );
     assert.strictEqual(
       rawMime.includes(Buffer.from("test receipt").toString("base64")),
       true,
@@ -899,7 +934,9 @@ async function run() {
       JSON.parse(gmailRequests.at(-1).options.body).raw,
       "base64url",
     ).toString("utf8");
-    assert(decodeMimeTextPart(sentWelcomeMail).includes("Welcome to StayPoint"));
+    assert(
+      decodeMimeTextPart(sentWelcomeMail).includes("Welcome to StayPoint"),
+    );
 
     const recoveryDelivery = await mailerService.sendRecoveryOtpEmail({
       to: "traveler@example.com",
@@ -955,7 +992,10 @@ async function run() {
   // 6. Core route registration checks
   const userRoutes = userRouter.stack
     .filter((l) => l.route)
-    .map((l) => `${Object.keys(l.route.methods).join(",").toUpperCase()} ${l.route.path}`);
+    .map(
+      (l) =>
+        `${Object.keys(l.route.methods).join(",").toUpperCase()} ${l.route.path}`,
+    );
   assert(userRoutes.includes("GET /privacy"));
   assert(userRoutes.includes("GET /terms"));
   assert(userRoutes.some((r) => r.includes("/bookings/:id/receipt")));
@@ -987,12 +1027,22 @@ async function run() {
       session: {},
       flash: (type, message) => hostUpgradeFlashes.push({ type, message }),
     },
-    { redirect: (url) => { hostUpgradeRedirect = url; } },
-    (err) => { throw err; },
+    {
+      redirect: (url) => {
+        hostUpgradeRedirect = url;
+      },
+    },
+    (err) => {
+      throw err;
+    },
   );
   assert.strictEqual(hostUpgradeUser.role, "guest");
   assert.strictEqual(hostUpgradeRedirect, "/profile");
-  assert(hostUpgradeFlashes.some(({ message }) => /password is incorrect/i.test(message)));
+  assert(
+    hostUpgradeFlashes.some(({ message }) =>
+      /password is incorrect/i.test(message),
+    ),
+  );
 
   let successfulHostUpgradeRedirect;
   const hostUpgradeSession = {};
@@ -1004,8 +1054,14 @@ async function run() {
       flash: () => {},
       login: (_user, callback) => callback(null),
     },
-    { redirect: (url) => { successfulHostUpgradeRedirect = url; } },
-    (err) => { throw err; },
+    {
+      redirect: (url) => {
+        successfulHostUpgradeRedirect = url;
+      },
+    },
+    (err) => {
+      throw err;
+    },
   );
   assert.strictEqual(hostUpgradeUser.role, "host");
   assert.strictEqual(hostUpgradeSession.accountMode, "host");
@@ -1031,8 +1087,14 @@ async function run() {
         flash: () => {},
         login: (_user, callback) => callback(null),
       },
-      { redirect: (url) => { settingsPhoneRedirect = url; } },
-      (err) => { throw err; },
+      {
+        redirect: (url) => {
+          settingsPhoneRedirect = url;
+        },
+      },
+      (err) => {
+        throw err;
+      },
     );
   } finally {
     User.findOne = originalPhoneFindOne;
@@ -1041,7 +1103,12 @@ async function run() {
   assert.strictEqual(settingsPhoneQuery.phone, "9876543210");
   assert.strictEqual(settingsPhoneRedirect, "/profile#tab-settings");
 
-  const invalidSignupPasswords = ["Ab1!xyz", "abcdefgh!", "Abcdefg1", "Ab1! xyz9"];
+  const invalidSignupPasswords = [
+    "Ab1!xyz",
+    "abcdefgh!",
+    "Abcdefg1",
+    "Ab1! xyz9",
+  ];
   for (const password of invalidSignupPasswords) {
     let signupError;
     let signupRedirect;
@@ -1056,8 +1123,14 @@ async function run() {
           if (type === "error") signupError = message;
         },
       },
-      { redirect: (url) => { signupRedirect = url; } },
-      (err) => { throw err; },
+      {
+        redirect: (url) => {
+          signupRedirect = url;
+        },
+      },
+      (err) => {
+        throw err;
+      },
     );
     assert.strictEqual(signupRedirect, "/signup");
     assert.match(signupError, /at least 8 characters/);
@@ -1094,8 +1167,14 @@ async function run() {
             session: {},
             login: (_user, callback) => callback(null),
           },
-          { redirect: (url) => { signupSuccessRedirect = url; } },
-          (err) => { throw err; },
+          {
+            redirect: (url) => {
+              signupSuccessRedirect = url;
+            },
+          },
+          (err) => {
+            throw err;
+          },
         )
         .then(() => "completed"),
       new Promise((resolve) => {
@@ -1140,8 +1219,14 @@ async function run() {
         flash: () => {},
         login: (_user, callback) => callback(null),
       },
-      { redirect: (url) => { profileRedirect = url; } },
-      (err) => { throw err; },
+      {
+        redirect: (url) => {
+          profileRedirect = url;
+        },
+      },
+      (err) => {
+        throw err;
+      },
     );
   } finally {
     User.findOne = originalFindOne;
@@ -1154,7 +1239,10 @@ async function run() {
 
   const listingRoutes = listingRouter.stack
     .filter((l) => l.route)
-    .map((l) => `${Object.keys(l.route.methods).join(",").toUpperCase()} ${l.route.path}`);
+    .map(
+      (l) =>
+        `${Object.keys(l.route.methods).join(",").toUpperCase()} ${l.route.path}`,
+    );
   assert(listingRoutes.includes("POST /:id/bookings/payment/order"));
   assert(listingRoutes.includes("POST /:id/bookings/payment/verify"));
 
@@ -1204,11 +1292,13 @@ async function run() {
   assert(bookingFormTemplate.includes('id="childrenInput"'));
   assert(bookingFormTemplate.includes('id="infantsInput"'));
   assert(bookingFormTemplate.includes('id="closeGuestsMenuBtn"'));
-  assert(bookingFormTemplate.includes('not including infants'));
+  assert(bookingFormTemplate.includes("not including infants"));
   assert(bookingFormTemplate.includes('id="guestCapacityAlert"'));
   assert(bookingFormTemplate.includes('id="addAnotherRoomBtn"'));
   assert(bookingFormTemplate.includes('class="smart-guest-counter"'));
-  assert(!bookingFormTemplate.includes('<details class="show-guest-accordion-card"'));
+  assert(
+    !bookingFormTemplate.includes('<details class="show-guest-accordion-card"'),
+  );
   assert(bookingReviewTemplate.includes('id="reviewGuestDetails"'));
   assert(!bookingReviewTemplate.includes('id="reviewGuestNames"'));
   const cancellationPreviewHtml = await ejs.renderFile(
@@ -1327,8 +1417,107 @@ async function run() {
   );
   assert(searchHtml.includes("listing-price tax-enabled"));
   assert(searchHtml.includes("5,250"));
-  assert(searchHtml.includes("GST (5%)"));
+  assert(searchHtml.includes("incl. GST"));
   assert(searchHtml.includes("1 day 6 hrs"));
+
+  // Home page UI polish assertions: categories above heading, Beach present, labels removed, sort prefix, GST note, 4/3/2/2 cols, GST-only note
+  assert(searchHtml.includes('data-category="Beach"'));
+  assert(searchHtml.includes("Adults") && searchHtml.includes("Children") && searchHtml.includes("Infants"));
+  assert(!searchHtml.includes("DISCOVER YOUR NEXT GETAWAY"));
+  assert(!searchHtml.includes("Handpicked for you"));
+  assert(!searchHtml.includes(">+GST<"));
+  assert(searchHtml.includes("Sort: Featured"));
+  assert(searchHtml.includes("Prices include GST"));
+  assert(
+    searchHtml.includes("row-cols-2 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4"),
+  );
+  assert(
+    searchHtml.indexOf('id="filters"') < searchHtml.indexOf('id="explore"'),
+  );
+
+  const navHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/includes/navbar.ejs"),
+    {
+      currUser: {
+        _id: new mongoose.Types.ObjectId(),
+        username: "guest",
+        email: "guest@example.com",
+      },
+      activeAccountMode: "guest",
+      canHostAccount: false,
+      q: "",
+    },
+  );
+  assert(navHtml.includes('data-trip-search="header"') && navHtml.includes('id="navWhereInput"'));
+  assert(navHtml.includes("Adults") && navHtml.includes("Children") && navHtml.includes("Infants"));
+  assert(navHtml.includes('href="/bookings"') && navHtml.includes("My trips"));
+  assert(
+    navHtml.includes("Become a host") &&
+      navHtml.includes("/profile#settings-hosting"),
+  );
+  assert(!navHtml.includes("List your property"));
+  assert(
+    navHtml.indexOf(
+      'class="dropdown-menu dropdown-menu-end profile-dropdown"',
+    ) < navHtml.indexOf('id="themeToggle"'),
+  );
+
+  const hostNavHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/includes/navbar.ejs"),
+    {
+      currUser: {
+        _id: new mongoose.Types.ObjectId(),
+        username: "host",
+        email: "host@example.com",
+      },
+      activeAccountMode: "host",
+      canHostAccount: true,
+      q: "",
+    },
+  );
+  assert(
+    hostNavHtml.includes('href="/host/bookings"') &&
+      hostNavHtml.includes("Guest bookings"),
+  );
+  assert(
+    hostNavHtml.includes('href="/listings/new"') &&
+      hostNavHtml.includes("List your property"),
+  );
+  assert(!hostNavHtml.includes("My trips"));
+
+  const zeroGstListing = {
+    ...parityListing,
+    _id: new mongoose.Types.ObjectId(),
+    price: 0,
+  };
+  const zeroGstHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/listings/index.ejs"),
+    {
+      layout: () => "",
+      allListings: [zeroGstListing],
+      searchQuery: "",
+      category: "",
+      country: "",
+      countries: ["India"],
+      sort: "featured",
+      searchInterval: { hasInterval: false },
+      listingQuotes: {
+        [String(zeroGstListing._id)]: {
+          subtotal: 0,
+          discountPercent: 0,
+          discountLabel: "",
+          gstRate: 0,
+          gstPercent: 0,
+          gstLabel: "GST exempt",
+          gstSummaryLabel: "GST exempt",
+          gstAmount: 0,
+          totalAmount: 0,
+          durationLabel: "1 night",
+        },
+      },
+    },
+  );
+  assert(!zeroGstHtml.includes("incl. GST</small>"));
 
   const showHtml = await ejs.renderFile(
     path.join(__dirname, "..", "views/listings/show.ejs"),
@@ -1382,7 +1571,8 @@ async function run() {
     guests: 1,
     razorpayPaymentId: "pay_parity_1",
   };
-  const parityMail = mailerService.buildBookingConfirmationEmailContent(parityBooking);
+  const parityMail =
+    mailerService.buildBookingConfirmationEmailContent(parityBooking);
   assert(parityMail.text.includes("5,250"));
   assert(parityMail.html.includes("5,250"));
   assert(parityMail.text.includes("GST (5%)"));
@@ -1424,7 +1614,10 @@ async function run() {
   assert(extendableDetailsHtml.includes("/js/bookingExtension.js"));
 
   const parityPdf = await generatePaymentReceiptPdf(parityBooking);
-  assert(Buffer.isBuffer(parityPdf) && parityPdf.subarray(0, 5).toString("utf8") === "%PDF-");
+  assert(
+    Buffer.isBuffer(parityPdf) &&
+      parityPdf.subarray(0, 5).toString("utf8") === "%PDF-",
+  );
   const rawPdf = parityPdf.toString("latin1");
   const streamChunks = [];
   for (const match of rawPdf.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
@@ -1448,7 +1641,10 @@ async function run() {
   assert(fullPdfSearchable.includes("GST (5%)"));
   assert(fullPdfSearchable.includes("1 day 6 hrs"));
   const forgotTemplate = ejs.compile(
-    fs.readFileSync(path.join(__dirname, "..", "views/users/forgot.ejs"), "utf8"),
+    fs.readFileSync(
+      path.join(__dirname, "..", "views/users/forgot.ejs"),
+      "utf8",
+    ),
   );
   const otpRecoveryHtml = forgotTemplate({
     layout: () => "",
@@ -1462,7 +1658,10 @@ async function run() {
   assert(otpRecoveryHtml.includes("Verify &amp; reset password"));
 
   const signupTemplate = ejs.compile(
-    fs.readFileSync(path.join(__dirname, "..", "views/users/signup.ejs"), "utf8"),
+    fs.readFileSync(
+      path.join(__dirname, "..", "views/users/signup.ejs"),
+      "utf8",
+    ),
   );
   const signupHtml = signupTemplate({ layout: () => "" });
   assert(!signupHtml.includes('name="phone"'));
@@ -1473,7 +1672,10 @@ async function run() {
   assert(signupHtml.includes("<strong>HOST</strong>"));
 
   const profileTemplate = ejs.compile(
-    fs.readFileSync(path.join(__dirname, "..", "views/users/profile.ejs"), "utf8"),
+    fs.readFileSync(
+      path.join(__dirname, "..", "views/users/profile.ejs"),
+      "utf8",
+    ),
   );
   const blockedProfileHtml = profileTemplate({
     layout: () => "",
@@ -1551,8 +1753,13 @@ async function run() {
     assert(idx > prevIdx, `Expected ${href} in sidebar in order`);
     prevIdx = idx;
   }
-  const becomeHostHostMatches = blockedProfileHtml.match(/id="becomeHostBtn"/g) || [];
-  assert.strictEqual(becomeHostHostMatches.length, 0, "Host user should not see Become a Host button");
+  const becomeHostHostMatches =
+    blockedProfileHtml.match(/id="becomeHostBtn"/g) || [];
+  assert.strictEqual(
+    becomeHostHostMatches.length,
+    0,
+    "Host user should not see Become a Host button",
+  );
 
   const guestProfileHtml = profileTemplate({
     layout: () => "",
@@ -1600,17 +1807,33 @@ async function run() {
     },
   });
   const becomeHostMatches = guestProfileHtml.match(/id="becomeHostBtn"/g) || [];
-  assert.strictEqual(becomeHostMatches.length, 1, "Expected exactly one Become a Host trigger");
-  assert(guestProfileHtml.indexOf('id="becomeHostBtn"') > guestProfileHtml.indexOf('id="settings-hosting"'));
+  assert.strictEqual(
+    becomeHostMatches.length,
+    1,
+    "Expected exactly one Become a Host trigger",
+  );
+  assert(
+    guestProfileHtml.indexOf('id="becomeHostBtn"') >
+      guestProfileHtml.indexOf('id="settings-hosting"'),
+  );
   assert(guestProfileHtml.includes('id="becomeHostDialog"'));
-  assert(blockedProfileHtml.indexOf("Show saved count") > blockedProfileHtml.indexOf('id="settings-display"'));
-  assert(blockedProfileHtml.indexOf("Show saved count") < blockedProfileHtml.indexOf('id="settings-hosting"'));
+  assert(
+    blockedProfileHtml.indexOf("Show saved count") >
+      blockedProfileHtml.indexOf('id="settings-display"'),
+  );
+  assert(
+    blockedProfileHtml.indexOf("Show saved count") <
+      blockedProfileHtml.indexOf('id="settings-hosting"'),
+  );
   assert(guestProfileHtml.includes('id="editProfileFullName"'));
   assert(guestProfileHtml.includes('id="editProfileGender"'));
   assert(guestProfileHtml.includes('id="editProfileAge"'));
   assert(guestProfileHtml.includes('id="editProfilePhotoInput"'));
   assert(guestProfileHtml.includes('enctype="multipart/form-data"'));
-  assert(/SP-[A-F0-9]{8}/.test(guestProfileHtml), "Expected readable SP-XXXXXXXX User ID");
+  assert(
+    /SP-[A-F0-9]{8}/.test(guestProfileHtml),
+    "Expected readable SP-XXXXXXXX User ID",
+  );
   assert(guestProfileHtml.includes('data-security-open="email"'));
   assert(guestProfileHtml.includes('data-security-open="password"'));
   assert(guestProfileHtml.includes('data-security-cancel="email"'));
@@ -1685,21 +1908,35 @@ async function run() {
     path.join(__dirname, "..", "public/js/listings.js"),
     "utf8",
   );
-  assert(listingsClientJs.includes('accountDeleted') && listingsClientJs.includes('staypoint-favorites'));
+  assert(
+    listingsClientJs.includes("accountDeleted") &&
+      listingsClientJs.includes("staypoint-favorites"),
+  );
 
   // 5-Step /listings/new wizard, edit.ejs, and removed fields verification
   const newListingHtml = await ejs.renderFile(
     path.join(__dirname, "..", "views/listings/new.ejs"),
     {
       layout: () => "",
-      currUser: { _id: new mongoose.Types.ObjectId(), username: "host1", email: "host1@example.com" },
+      currUser: {
+        _id: new mongoose.Types.ObjectId(),
+        username: "host1",
+        email: "host1@example.com",
+      },
       mapToken: "pk.test",
     },
   );
   assert(newListingHtml.includes('id="wizardProgressBar"'));
-  assert(newListingHtml.includes('id="wizardBackBtn"') && newListingHtml.includes('id="wizardNextBtn"') && newListingHtml.includes('id="wizardPublishBtn"'));
+  assert(
+    newListingHtml.includes('id="wizardBackBtn"') &&
+      newListingHtml.includes('id="wizardNextBtn"') &&
+      newListingHtml.includes('id="wizardPublishBtn"'),
+  );
   for (let stepNum = 1; stepNum <= 5; stepNum++) {
-    assert(newListingHtml.includes(`data-wizard-step="${stepNum}"`), `Expected step ${stepNum}`);
+    assert(
+      newListingHtml.includes(`data-wizard-step="${stepNum}"`),
+      `Expected step ${stepNum}`,
+    );
   }
   assert(newListingHtml.includes("Use my current location"));
   assert(newListingHtml.includes("Use different contact details"));
@@ -1707,14 +1944,23 @@ async function run() {
   assert(newListingHtml.includes('id="wizardGstLiveBox"'));
   assert(newListingHtml.includes("/js/newListingWizard.js"));
   // Placeholders instead of prefilled values on /listings/new
-  assert(!newListingHtml.includes('id="totalRooms"\n') || !newListingHtml.includes('name="listing[totalRooms]"\n                  class="form-control"\n                  required\n                  value='));
+  assert(
+    !newListingHtml.includes('id="totalRooms"\n') ||
+      !newListingHtml.includes(
+        'name="listing[totalRooms]"\n                  class="form-control"\n                  required\n                  value=',
+      ),
+  );
   assert(!/id="hostEmail"[^>]*value=/.test(newListingHtml));
 
   const editListingHtml = await ejs.renderFile(
     path.join(__dirname, "..", "views/listings/edit.ejs"),
     {
       layout: () => "",
-      currUser: { _id: new mongoose.Types.ObjectId(), username: "host1", email: "host1@example.com" },
+      currUser: {
+        _id: new mongoose.Types.ObjectId(),
+        username: "host1",
+        email: "host1@example.com",
+      },
       categories: ["Rooms", "Mountains"],
       priceQuote,
       mapToken: "pk.test",
@@ -1729,7 +1975,11 @@ async function run() {
         totalRooms: 2,
         maxGuests: 4,
         discounts: { longStay3Percent: 10, weeklyPercent: 15 },
-        checkInGuide: { parkingInfo: "Slot A", arrivalInstructions: "Call", directions: "Main Rd" },
+        checkInGuide: {
+          parkingInfo: "Slot A",
+          arrivalInstructions: "Call",
+          directions: "Main Rd",
+        },
         geometry: { type: "Point", coordinates: [75.8, 26.9] },
         images: [{ url: "https://example.com/1.jpg", filename: "1" }],
       },
@@ -1747,12 +1997,20 @@ async function run() {
         totalRooms: 2,
         discounts: { longStay3Percent: 10, weeklyPercent: 15 },
         extensionPricing: { hours6Percent: 30, hours12Percent: 60 },
-        checkInGuide: { parkingInfo: "Slot A", arrivalInstructions: "Call", directions: "Main Rd" },
+        checkInGuide: {
+          parkingInfo: "Slot A",
+          arrivalInstructions: "Call",
+          directions: "Main Rd",
+        },
       },
       blocks: [],
       bookings: [],
       blockReasons: ["Offline Booking", "Maintenance", "Personal Use"],
-      availability: { availabilityRanges: [], soldOutRanges: [], blockedRanges: [] },
+      availability: {
+        availabilityRanges: [],
+        soldOutRanges: [],
+        blockedRanges: [],
+      },
     },
   );
 
@@ -1768,9 +2026,18 @@ async function run() {
     "gateCode",
     "doorCode",
   ]) {
-    assert(!newListingHtml.includes(removedField), `new.ejs must not include ${removedField}`);
-    assert(!editListingHtml.includes(removedField), `edit.ejs must not include ${removedField}`);
-    assert(!hostCalHtml.includes(removedField), `host-calendar.ejs must not include ${removedField}`);
+    assert(
+      !newListingHtml.includes(removedField),
+      `new.ejs must not include ${removedField}`,
+    );
+    assert(
+      !editListingHtml.includes(removedField),
+      `edit.ejs must not include ${removedField}`,
+    );
+    assert(
+      !hostCalHtml.includes(removedField),
+      `host-calendar.ejs must not include ${removedField}`,
+    );
   }
 
   // Joi listingSchema validation accepts new 5-step payload cleanly
@@ -1786,7 +2053,11 @@ async function run() {
       price: "2500",
       gstRate: "",
       discounts: { longStay3Percent: "10", weeklyPercent: "15" },
-      checkInGuide: { arrivalInstructions: "Reception", parkingInfo: "Gate P1", directions: "Mall Rd" },
+      checkInGuide: {
+        arrivalInstructions: "Reception",
+        parkingInfo: "Gate P1",
+        directions: "Mall Rd",
+      },
       hostEmail: "",
       hostPhone: "",
     },
@@ -1794,13 +2065,22 @@ async function run() {
   assert.strictEqual(validWizardSchemaRes.error, undefined);
 
   // Mobile layout CSS check
-  const styleCss = fs.readFileSync(path.join(__dirname, "..", "public/css/style.css"), "utf8");
-  assert(styleCss.includes(".sp-wizard-desktop-preview") && styleCss.includes(".sp-wizard-mobile-preview"));
+  const styleCss = fs.readFileSync(
+    path.join(__dirname, "..", "public/css/style.css"),
+    "utf8",
+  );
+  assert(
+    styleCss.includes(".sp-wizard-desktop-preview") &&
+      styleCss.includes(".sp-wizard-mobile-preview"),
+  );
 
   // Edit page uses the same 5-step wizard layout
   assert(editListingHtml.includes('id="wizardProgressBar"'));
   for (let stepNum = 1; stepNum <= 5; stepNum++) {
-    assert(editListingHtml.includes(`data-wizard-step="${stepNum}"`), `Expected edit step ${stepNum}`);
+    assert(
+      editListingHtml.includes(`data-wizard-step="${stepNum}"`),
+      `Expected edit step ${stepNum}`,
+    );
   }
   assert(editListingHtml.includes("Save changes"));
   assert(editListingHtml.includes('id="mobileStep5Preview"'));
@@ -1813,7 +2093,10 @@ async function run() {
   assert(!editListingHtml.includes('id="gstRate"'));
 
   // Booking card on show.ejs uses 3h/6h/12h presets, read-only time summary, rooms selector, requests, and Select dates CTA
-  const showBookingCardHtml = fs.readFileSync(path.join(__dirname, "..", "views/listings/show.ejs"), "utf8");
+  const showBookingCardHtml = fs.readFileSync(
+    path.join(__dirname, "..", "views/listings/show.ejs"),
+    "utf8",
+  );
   assert(showBookingCardHtml.includes('value="day_use_3"'));
   assert(showBookingCardHtml.includes('value="day_use_6"'));
   assert(showBookingCardHtml.includes('value="half_day_12"'));

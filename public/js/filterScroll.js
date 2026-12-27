@@ -268,9 +268,9 @@ const featuredGstBadge = document.getElementById("featuredGstBadge");
 const featuredTaxCheckbox = document.getElementById("flexSwitchCheckDefault");
 
 const SORT_LABELS = {
-  featured: "Featured",
-  "price-asc": "Price: Low to High",
-  "price-desc": "Price: High to Low",
+  featured: "Sort: Featured",
+  "price-asc": "Sort: Price: Low to High",
+  "price-desc": "Sort: Price: High to Low",
 };
 
 window.syncFeaturedMenuState = (sortVal) => {
@@ -287,7 +287,9 @@ window.syncFeaturedMenuState = (sortVal) => {
 
 const syncFeaturedGstBadge = () => {
   if (!featuredGstBadge || !featuredTaxCheckbox) return;
-  featuredGstBadge.hidden = !featuredTaxCheckbox.checked;
+  featuredGstBadge.textContent = featuredTaxCheckbox.checked
+    ? "Prices include GST"
+    : "Prices exclude GST";
 };
 
 if (featuredMenuBtn && featuredMenuPanel) {

@@ -1,92 +1,18 @@
 (() => {
-  const heroForm = document.querySelector(".hero-search-bar");
-  if (!heroForm) return;
-
   const STORAGE_KEY = "staypoint-hero-trip";
-  const whereInput = document.getElementById("heroWhereInput");
-  const whenToggle = document.getElementById("heroWhenTrigger");
-  const whenPanel = document.getElementById("heroWhenPanel");
-  const whenSummary = document.getElementById("heroWhenSummary");
-  const checkInInput = document.getElementById("heroCheckIn");
-  const checkOutInput = document.getElementById("heroCheckOut");
-  const startTimeInput = document.getElementById("heroStartTime");
-  const endTimeInput = document.getElementById("heroEndTime");
-  const clearDatesBtn = document.getElementById("heroClearDates");
+  const forms = Array.from(document.querySelectorAll("[data-trip-search]"));
+  if (!forms.length) return;
 
-  const whoToggle = document.getElementById("heroWhoTrigger");
-  const whoPanel = document.getElementById("heroWhoPanel");
-  const whoSummary = document.getElementById("heroWhoSummary");
-  const guestMinusBtn = document.getElementById("heroGuestMinus");
-  const guestPlusBtn = document.getElementById("heroGuestPlus");
-  const guestCountEl = document.getElementById("heroGuestCount");
-  const guestsInput = document.getElementById("heroGuestsInput");
-  const clearGuestsBtn = document.getElementById("heroClearGuests");
-
-  const defaultCheckOutMin = checkOutInput?.min || "";
-  const initialServerGuests = Number(guestsInput?.dataset.initialGuests || 0);
-  let guestCount =
-    Number.isInteger(initialServerGuests) && initialServerGuests > 0
-      ? Math.min(50, initialServerGuests)
-      : 0;
-
-  function saveTripPrefs() {
-    try {
-      sessionStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          checkIn: checkInInput?.value || "",
-          checkOut: checkOutInput?.value || "",
-          startTime: startTimeInput?.value || "14:00",
-          endTime: endTimeInput?.value || "11:00",
-          guests: guestCount,
-        }),
-      );
-    } catch {
-      // Ignore storage errors in restricted contexts
-    }
-  }
-
-  function restoreTripPrefs() {
-    try {
-      const raw = sessionStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const saved = JSON.parse(raw);
-      const minDate = checkInInput?.min || "";
-      const hasServerDates = Boolean(checkInInput?.value || checkOutInput?.value);
-      if (!hasServerDates) {
-        if (saved.checkIn && (!minDate || saved.checkIn >= minDate) && checkInInput) {
-          checkInInput.value = saved.checkIn;
-          if (checkOutInput) {
-            checkOutInput.min = saved.checkIn;
-          }
-        }
-        if (
-          saved.checkOut &&
-          checkInInput?.value &&
-          saved.checkOut >= checkInInput.value &&
-          checkOutInput
-        ) {
-          checkOutInput.value = saved.checkOut;
-        }
-        if (saved.startTime && startTimeInput) {
-          startTimeInput.value = saved.startTime;
-        }
-        if (saved.endTime && endTimeInput) {
-          endTimeInput.value = saved.endTime;
-        }
-      }
-      if (
-        !(Number.isInteger(initialServerGuests) && initialServerGuests > 0) &&
-        Number.isInteger(saved.guests) &&
-        saved.guests >= 0 &&
-        saved.guests <= 50
-      ) {
-        guestCount = saved.guests;
-      }
-    } catch {
-      // Ignore malformed storage values
-    }
-  }
+  const heroSection = document.querySelector(".listings-hero");
+  const heroForm = document.querySelector(
+    '.hero-search-bar[data-trip-search="hero"]',
+  );
+  const siteNavbar = document.querySelector(".site-navbar");
+  const stickyPill = document.getElementById("stickyNavSearchPill");
+  const stickyBackdrop = document.getElementById("stickySearchBackdrop");
+  const navPillWhere = document.getElementById("navPillWhere");
+  const navPillWhen = document.getElementById("navPillWhen");
+  const navPillWho = document.getElementById("navPillWho");
 
   function formatShortDate(value) {
     if (!value) return "";
@@ -96,163 +22,631 @@
     return dt.toLocaleDateString("en-IN", { month: "short", day: "numeric" });
   }
 
-  function closePanels(except = null) {
-    [
-      [whenToggle, whenPanel],
-      [whoToggle, whoPanel],
-    ].forEach(([toggle, panel]) => {
-      if (!toggle || !panel || panel === except) return;
-      panel.hidden = true;
-      toggle.setAttribute("aria-expanded", "false");
+  function readTripPrefs() {
+    try {
+      const raw = sessionStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveTripPrefs(state) {
+    try {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  }
+
+  function formatGuestsSummary(state) {
+    const counted = (state.adults || 0) + (state.children || 0);
+    const infants = state.infants || 0;
+    if (counted <= 0 && infants <= 0) return "";
+    const guestLabel =
+      counted > 0 ? `${counted} ${counted === 1 ? "guest" : "guests"}` : "";
+    const infantLabel =
+      infants > 0 ? `${infants} ${infants === 1 ? "infant" : "infants"}` : "";
+    return [guestLabel, infantLabel].filter(Boolean).join(", ");
+  }
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const clampCount = (val, max = 50) => {
+    const num = Number(val);
+    return Number.isInteger(num) && num >= 0 ? Math.min(max, num) : 0;
+  };
+  const urlState = {
+    q: urlParams.get("q") || "",
+    checkIn: urlParams.get("checkIn") || "",
+    checkOut: urlParams.get("checkOut") || "",
+    startTime: urlParams.get("startTime") || "",
+    endTime: urlParams.get("endTime") || "",
+    guests: clampCount(urlParams.get("guests") || 0),
+    adults: clampCount(urlParams.get("adults") || 0),
+    children: clampCount(urlParams.get("children") || 0),
+    infants: clampCount(urlParams.get("infants") || 0, 10),
+  };
+
+  let controllers = [];
+
+  const syncCompactPill = (state) => {
+    if (navPillWhere) {
+      navPillWhere.textContent = (state.q || "").trim() || "Anywhere";
+    }
+    if (navPillWhen) {
+      if (state.checkIn && state.checkOut) {
+        const hasCustom =
+          state.startTime !== "14:00" ||
+          state.endTime !== "11:00" ||
+          state.checkIn === state.checkOut;
+        navPillWhen.textContent = hasCustom
+          ? `${formatShortDate(state.checkIn)} ${state.startTime} – ${formatShortDate(state.checkOut)} ${state.endTime}`
+          : `${formatShortDate(state.checkIn)} – ${formatShortDate(state.checkOut)}`;
+      } else if (state.checkIn) {
+        navPillWhen.textContent = `From ${formatShortDate(state.checkIn)}`;
+      } else {
+        navPillWhen.textContent = "Any dates";
+      }
+    }
+    if (navPillWho) {
+      navPillWho.textContent = formatGuestsSummary(state) || "Add guests";
+    }
+  };
+
+  function broadcastState(sourceForm, state) {
+    saveTripPrefs({
+      checkIn: state.checkIn || "",
+      checkOut: state.checkOut || "",
+      startTime: state.startTime || "14:00",
+      endTime: state.endTime || "11:00",
+      adults: state.adults || 0,
+      children: state.children || 0,
+      infants: state.infants || 0,
+      guests: (state.adults || 0) + (state.children || 0),
+    });
+    syncCompactPill(state);
+    controllers.forEach((ctrl) => {
+      if (ctrl.form !== sourceForm) {
+        ctrl.applyState(state);
+      }
     });
   }
 
-  function togglePanel(toggle, panel) {
-    if (!toggle || !panel) return;
-    const nextOpen = panel.hidden;
-    closePanels(nextOpen ? panel : null);
-    panel.hidden = !nextOpen;
-    toggle.setAttribute("aria-expanded", String(nextOpen));
+  let lastInteractionKeyboard = false;
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Tab") lastInteractionKeyboard = true;
+  });
+  document.addEventListener("pointerdown", () => {
+    lastInteractionKeyboard = false;
+  });
+
+  function initTripSearchForm(form) {
+    const whereInput = form.querySelector('[data-role="where"]');
+    const whenToggle = form.querySelector('[data-role="when-trigger"]');
+    const whenPanel = form.querySelector('[data-role="when-panel"]');
+    const whenSummary = form.querySelector('[data-role="when-summary"]');
+    const checkInInput = form.querySelector('[data-role="check-in"]');
+    const checkOutInput = form.querySelector('[data-role="check-out"]');
+    const startTimeInput = form.querySelector('[data-role="start-time"]');
+    const endTimeInput = form.querySelector('[data-role="end-time"]');
+    const clearDatesBtn = form.querySelector('[data-role="clear-dates"]');
+
+    const whoToggle = form.querySelector('[data-role="who-trigger"]');
+    const whoPanel = form.querySelector('[data-role="who-panel"]');
+    const whoSummary = form.querySelector('[data-role="who-summary"]');
+    const guestsInput = form.querySelector('[data-role="guests-input"]');
+    const adultsInput = form.querySelector('[data-role="adults-input"]');
+    const childrenInput = form.querySelector('[data-role="children-input"]');
+    const infantsInput = form.querySelector('[data-role="infants-input"]');
+
+    const adultsMinusBtn = form.querySelector('[data-role="adults-minus"]');
+    const adultsPlusBtn = form.querySelector('[data-role="adults-plus"]');
+    const adultsCountEl = form.querySelector('[data-role="adults-count"]');
+    const childrenMinusBtn = form.querySelector('[data-role="children-minus"]');
+    const childrenPlusBtn = form.querySelector('[data-role="children-plus"]');
+    const childrenCountEl = form.querySelector('[data-role="children-count"]');
+    const infantsMinusBtn = form.querySelector('[data-role="infants-minus"]');
+    const infantsPlusBtn = form.querySelector('[data-role="infants-plus"]');
+    const infantsCountEl = form.querySelector('[data-role="infants-count"]');
+    const clearGuestsBtn = form.querySelector('[data-role="clear-guests"]');
+
+    const defaultCheckOutMin = checkOutInput?.min || "";
+    const initialServerGuests = clampCount(
+      guestsInput?.dataset.initialGuests || 0,
+    );
+    let adults = 0;
+    let children = 0;
+    let infants = 0;
+
+    const isHeaderTripForm = form.dataset.tripSearch === "header";
+    const syncHeaderCompactFormat = () => {
+      if (!isHeaderTripForm) return;
+      const expanded = form.classList.contains("is-expanded");
+      if (whereInput) {
+        whereInput.placeholder = expanded ? "Search destinations" : "Anywhere";
+        if (expanded) {
+          whereInput.style.width = "";
+        } else {
+          const val = whereInput.value.trim();
+          whereInput.style.width = val
+            ? `${Math.min(130, Math.max(72, val.length * 8 + 10))}px`
+            : "72px";
+        }
+      }
+      if (whenSummary && !whenSummary.classList.contains("has-value")) {
+        whenSummary.textContent = expanded ? "Add dates" : "Any dates";
+      }
+    };
+    const expandHeaderTripForm = () => {
+      if (isHeaderTripForm) {
+        form.classList.add("is-expanded");
+        siteNavbar?.classList.add("is-header-trip-expanded");
+        if (stickyBackdrop) stickyBackdrop.hidden = false;
+        syncHeaderCompactFormat();
+      }
+    };
+    const collapseHeaderTripForm = () => {
+      if (isHeaderTripForm) {
+        form.classList.remove("is-expanded");
+        siteNavbar?.classList.remove("is-header-trip-expanded");
+        if (stickyBackdrop && !heroForm?.classList.contains("is-header-open")) {
+          stickyBackdrop.hidden = true;
+        }
+        syncHeaderCompactFormat();
+      }
+    };
+
+    function getState() {
+      return {
+        q: whereInput?.value || "",
+        checkIn: checkInInput?.value || "",
+        checkOut: checkOutInput?.value || "",
+        startTime: startTimeInput?.value || "14:00",
+        endTime: endTimeInput?.value || "11:00",
+        adults,
+        children,
+        infants,
+        guests: adults + children,
+      };
+    }
+
+    function closePanels(except = null) {
+      [
+        [whenToggle, whenPanel],
+        [whoToggle, whoPanel],
+      ].forEach(([toggle, panel]) => {
+        if (!toggle || !panel || panel === except) return;
+        panel.hidden = true;
+        toggle.setAttribute("aria-expanded", "false");
+      });
+    }
+
+    function togglePanel(toggle, panel) {
+      if (!toggle || !panel) return;
+      const nextOpen = panel.hidden;
+      controllers.forEach((ctrl) => {
+        if (ctrl.form !== form) ctrl.closePanels();
+      });
+      closePanels(nextOpen ? panel : null);
+      panel.hidden = !nextOpen;
+      toggle.setAttribute("aria-expanded", String(nextOpen));
+    }
+
+    function syncDatesSummary(shouldBroadcast = true) {
+      if (!whenSummary || !checkInInput || !checkOutInput) return;
+      const start = checkInInput.value;
+      const end = checkOutInput.value;
+      const st = startTimeInput?.value || "14:00";
+      const et = endTimeInput?.value || "11:00";
+      const hasCustomClock =
+        st !== "14:00" || et !== "11:00" || (start && start === end);
+      if (start && end) {
+        whenSummary.textContent = hasCustomClock
+          ? `${formatShortDate(start)} ${st} – ${formatShortDate(end)} ${et}`
+          : `${formatShortDate(start)} – ${formatShortDate(end)}`;
+        whenSummary.classList.add("has-value");
+      } else if (start) {
+        whenSummary.textContent = `From ${formatShortDate(start)}`;
+        whenSummary.classList.add("has-value");
+      } else {
+        whenSummary.textContent =
+          isHeaderTripForm && !form.classList.contains("is-expanded")
+            ? "Any dates"
+            : "Add dates";
+        whenSummary.classList.remove("has-value");
+      }
+      syncHeaderCompactFormat();
+      if (shouldBroadcast) broadcastState(form, getState());
+    }
+
+    function syncGuestsSummary(shouldBroadcast = true) {
+      const countedGuests = adults + children;
+      if (adultsCountEl) adultsCountEl.textContent = String(adults);
+      if (childrenCountEl) childrenCountEl.textContent = String(children);
+      if (infantsCountEl) infantsCountEl.textContent = String(infants);
+
+      if (adultsMinusBtn) {
+        const minAdults = children > 0 || infants > 0 ? 1 : 0;
+        adultsMinusBtn.disabled = adults <= minAdults;
+      }
+      if (adultsPlusBtn) adultsPlusBtn.disabled = countedGuests >= 50;
+      if (childrenMinusBtn) childrenMinusBtn.disabled = children <= 0;
+      if (childrenPlusBtn) childrenPlusBtn.disabled = countedGuests >= 50;
+      if (infantsMinusBtn) infantsMinusBtn.disabled = infants <= 0;
+      if (infantsPlusBtn) infantsPlusBtn.disabled = infants >= 10;
+
+      if (guestsInput)
+        guestsInput.value = countedGuests > 0 ? String(countedGuests) : "";
+      if (adultsInput) adultsInput.value = adults > 0 ? String(adults) : "";
+      if (childrenInput)
+        childrenInput.value = children > 0 ? String(children) : "";
+      if (infantsInput) infantsInput.value = infants > 0 ? String(infants) : "";
+
+      if (whoSummary) {
+        const summary = formatGuestsSummary({ adults, children, infants });
+        if (summary) {
+          whoSummary.textContent = summary;
+          whoSummary.classList.add("has-value");
+        } else {
+          whoSummary.textContent = "Add guests";
+          whoSummary.classList.remove("has-value");
+        }
+      }
+      if (shouldBroadcast) broadcastState(form, getState());
+    }
+
+    function restoreInitialPrefs() {
+      const saved = readTripPrefs();
+      const minDate = checkInInput?.min || "";
+      if (whereInput && !whereInput.value && urlState.q) {
+        whereInput.value = urlState.q;
+      }
+      if (checkInInput && !checkInInput.value && urlState.checkIn) {
+        checkInInput.value = urlState.checkIn;
+      }
+      if (checkOutInput && !checkOutInput.value && urlState.checkOut) {
+        checkOutInput.value = urlState.checkOut;
+      }
+      if (startTimeInput && urlState.startTime)
+        startTimeInput.value = urlState.startTime;
+      if (endTimeInput && urlState.endTime)
+        endTimeInput.value = urlState.endTime;
+
+      const hasDates = Boolean(checkInInput?.value || checkOutInput?.value);
+      if (!hasDates) {
+        if (
+          saved.checkIn &&
+          (!minDate || saved.checkIn >= minDate) &&
+          checkInInput
+        ) {
+          checkInInput.value = saved.checkIn;
+          if (checkOutInput) checkOutInput.min = saved.checkIn;
+        }
+        if (
+          saved.checkOut &&
+          checkInInput?.value &&
+          saved.checkOut >= checkInInput.value &&
+          checkOutInput
+        ) {
+          checkOutInput.value = saved.checkOut;
+        }
+        if (saved.startTime && startTimeInput)
+          startTimeInput.value = saved.startTime;
+        if (saved.endTime && endTimeInput) endTimeInput.value = saved.endTime;
+      }
+
+      if (
+        urlState.adults > 0 ||
+        urlState.children > 0 ||
+        urlState.infants > 0
+      ) {
+        adults = urlState.adults;
+        children = urlState.children;
+        infants = urlState.infants;
+        if ((children > 0 || infants > 0) && adults < 1) adults = 1;
+      } else if (initialServerGuests > 0) {
+        const savedAdults = clampCount(saved.adults);
+        const savedChildren = clampCount(saved.children);
+        const savedInfants = clampCount(saved.infants, 10);
+        if (savedAdults + savedChildren === initialServerGuests) {
+          adults = savedAdults;
+          children = savedChildren;
+          infants = savedInfants;
+        } else {
+          adults = initialServerGuests;
+        }
+      } else if (urlState.guests > 0) {
+        adults = urlState.guests;
+      } else {
+        const savedAdults = clampCount(saved.adults);
+        const savedChildren = clampCount(saved.children);
+        const savedInfants = clampCount(saved.infants, 10);
+        const savedGuests = clampCount(saved.guests);
+        if (savedAdults > 0 || savedChildren > 0 || savedInfants > 0) {
+          adults = savedAdults;
+          children = savedChildren;
+          infants = savedInfants;
+        } else if (savedGuests > 0) {
+          adults = savedGuests;
+        }
+      }
+    }
+
+    function applyState(state) {
+      if (whereInput && whereInput.value !== (state.q || "")) {
+        whereInput.value = state.q || "";
+      }
+      if (checkInInput && checkInInput.value !== (state.checkIn || "")) {
+        checkInInput.value = state.checkIn || "";
+        if (checkOutInput) {
+          checkOutInput.min = checkInInput.value || defaultCheckOutMin;
+        }
+      }
+      if (checkOutInput && checkOutInput.value !== (state.checkOut || "")) {
+        checkOutInput.value = state.checkOut || "";
+      }
+      if (
+        startTimeInput &&
+        startTimeInput.value !== (state.startTime || "14:00")
+      ) {
+        startTimeInput.value = state.startTime || "14:00";
+      }
+      if (endTimeInput && endTimeInput.value !== (state.endTime || "11:00")) {
+        endTimeInput.value = state.endTime || "11:00";
+      }
+      adults = clampCount(state.adults);
+      children = clampCount(state.children);
+      infants = clampCount(state.infants, 10);
+      syncDatesSummary(false);
+      syncGuestsSummary(false);
+      syncHeaderCompactFormat();
+    }
+
+    const whereSegment = form.querySelector(".hero-search-where");
+    whereSegment?.addEventListener("click", (event) => {
+      event.stopPropagation();
+      expandHeaderTripForm();
+      closePanels();
+      whereInput?.focus();
+    });
+
+    whereInput?.addEventListener("focus", () => {
+      if (lastInteractionKeyboard) {
+        expandHeaderTripForm();
+      }
+      closePanels();
+    });
+
+    whereInput?.addEventListener("input", () => {
+      syncHeaderCompactFormat();
+      broadcastState(form, getState());
+    });
+
+    whenToggle?.addEventListener("click", (event) => {
+      event.stopPropagation();
+      expandHeaderTripForm();
+      togglePanel(whenToggle, whenPanel);
+    });
+
+    whoToggle?.addEventListener("click", (event) => {
+      event.stopPropagation();
+      expandHeaderTripForm();
+      togglePanel(whoToggle, whoPanel);
+    });
+
+    checkInInput?.addEventListener("change", () => {
+      if (!checkOutInput) return;
+      checkOutInput.min = checkInInput.value || defaultCheckOutMin;
+      if (checkOutInput.value && checkOutInput.value < checkInInput.value) {
+        checkOutInput.value = "";
+      }
+      syncDatesSummary(true);
+    });
+
+    checkOutInput?.addEventListener("change", () => syncDatesSummary(true));
+    startTimeInput?.addEventListener("change", () => syncDatesSummary(true));
+    endTimeInput?.addEventListener("change", () => syncDatesSummary(true));
+
+    clearDatesBtn?.addEventListener("click", () => {
+      if (checkInInput) checkInInput.value = "";
+      if (checkOutInput) {
+        checkOutInput.value = "";
+        checkOutInput.min = defaultCheckOutMin;
+      }
+      if (startTimeInput) startTimeInput.value = "14:00";
+      if (endTimeInput) endTimeInput.value = "11:00";
+      syncDatesSummary(true);
+    });
+
+    adultsMinusBtn?.addEventListener("click", () => {
+      const minAdults = children > 0 || infants > 0 ? 1 : 0;
+      adults = Math.max(minAdults, adults - 1);
+      syncGuestsSummary(true);
+    });
+
+    adultsPlusBtn?.addEventListener("click", () => {
+      if (adults + children < 50) adults += 1;
+      syncGuestsSummary(true);
+    });
+
+    childrenMinusBtn?.addEventListener("click", () => {
+      children = Math.max(0, children - 1);
+      syncGuestsSummary(true);
+    });
+
+    childrenPlusBtn?.addEventListener("click", () => {
+      if (adults < 1 && adults + children < 50) adults = 1;
+      if (adults + children < 50) children += 1;
+      syncGuestsSummary(true);
+    });
+
+    infantsMinusBtn?.addEventListener("click", () => {
+      infants = Math.max(0, infants - 1);
+      syncGuestsSummary(true);
+    });
+
+    infantsPlusBtn?.addEventListener("click", () => {
+      if (adults < 1) adults = 1;
+      if (infants < 10) infants += 1;
+      syncGuestsSummary(true);
+    });
+
+    clearGuestsBtn?.addEventListener("click", () => {
+      adults = 0;
+      children = 0;
+      infants = 0;
+      syncGuestsSummary(true);
+    });
+
+    form.addEventListener("submit", () => {
+      if (whereInput) whereInput.value = whereInput.value.trim();
+      const hasDates = Boolean(checkInInput?.value && checkOutInput?.value);
+      if (!hasDates) {
+        if (checkInInput && !checkInInput.value) checkInInput.disabled = true;
+        if (checkOutInput && !checkOutInput.value)
+          checkOutInput.disabled = true;
+        if (startTimeInput) startTimeInput.disabled = true;
+        if (endTimeInput) endTimeInput.disabled = true;
+      }
+      const countedGuests = adults + children;
+      if (guestsInput) {
+        guestsInput.value = countedGuests > 0 ? String(countedGuests) : "";
+        if (countedGuests <= 0) guestsInput.disabled = true;
+      }
+      if (adultsInput) {
+        adultsInput.value = adults > 0 ? String(adults) : "";
+        if (adults <= 0) adultsInput.disabled = true;
+      }
+      if (childrenInput) {
+        childrenInput.value = children > 0 ? String(children) : "";
+        if (children <= 0) childrenInput.disabled = true;
+      }
+      if (infantsInput) {
+        infantsInput.value = infants > 0 ? String(infants) : "";
+        if (infants <= 0) infantsInput.disabled = true;
+      }
+      closePanels();
+      collapseHeaderTripForm();
+      broadcastState(form, getState());
+    });
+
+    window.addEventListener("pageshow", () => {
+      [
+        checkInInput,
+        checkOutInput,
+        startTimeInput,
+        endTimeInput,
+        guestsInput,
+        adultsInput,
+        childrenInput,
+        infantsInput,
+      ].forEach((el) => {
+        if (el) el.disabled = false;
+      });
+    });
+
+    document.addEventListener("click", (event) => {
+      if (!form.contains(event.target)) {
+        closePanels();
+        collapseHeaderTripForm();
+      }
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        closePanels();
+        collapseHeaderTripForm();
+      }
+    });
+
+    restoreInitialPrefs();
+    syncDatesSummary(false);
+    syncGuestsSummary(false);
+    syncHeaderCompactFormat();
+
+    return { form, closePanels, collapseHeaderTripForm, applyState, getState };
   }
 
-  function syncDatesSummary() {
-    if (!whenSummary || !checkInInput || !checkOutInput) return;
-    const start = checkInInput.value;
-    const end = checkOutInput.value;
-    const st = startTimeInput?.value || "14:00";
-    const et = endTimeInput?.value || "11:00";
-    const hasCustomClock = st !== "14:00" || et !== "11:00" || (start && start === end);
-    if (start && end) {
-      whenSummary.textContent = hasCustomClock
-        ? `${formatShortDate(start)} ${st} – ${formatShortDate(end)} ${et}`
-        : `${formatShortDate(start)} – ${formatShortDate(end)}`;
-      whenSummary.classList.add("has-value");
-    } else if (start) {
-      whenSummary.textContent = `From ${formatShortDate(start)}`;
-      whenSummary.classList.add("has-value");
+  controllers = forms.map(initTripSearchForm);
+  if (controllers[0]) {
+    syncCompactPill(controllers[0].getState());
+  }
+
+  const setHeaderSearchOpen = (open) => {
+    if (!heroForm) return;
+    const isOpen = Boolean(open);
+    if (isOpen && heroSection) {
+      heroSection.style.minHeight = `${heroSection.offsetHeight}px`;
+    } else if (heroSection) {
+      heroSection.style.minHeight = "";
+    }
+    siteNavbar?.classList.toggle("is-search-expanded", isOpen);
+    heroForm.classList.toggle("is-header-open", isOpen);
+    if (stickyBackdrop) stickyBackdrop.hidden = !isOpen;
+    stickyPill?.setAttribute("aria-expanded", String(isOpen));
+    if (!isOpen) {
+      controllers.forEach((ctrl) => ctrl.closePanels());
     } else {
-      whenSummary.textContent = "Add dates";
-      whenSummary.classList.remove("has-value");
+      heroForm.querySelector('[data-role="where"]')?.focus();
     }
-    saveTripPrefs();
+  };
+
+  if (stickyPill) {
+    stickyPill.hidden = false;
+    stickyPill.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setHeaderSearchOpen(!heroForm?.classList.contains("is-header-open"));
+    });
   }
 
-  function syncGuestsSummary() {
-    if (!whoSummary || !guestCountEl || !guestMinusBtn || !guestPlusBtn) return;
-    guestCountEl.textContent = String(guestCount);
-    guestMinusBtn.disabled = guestCount <= 0;
-    guestPlusBtn.disabled = guestCount >= 50;
-    if (guestsInput) {
-      guestsInput.value = guestCount > 0 ? String(guestCount) : "";
-    }
-    if (guestCount > 0) {
-      whoSummary.textContent = `${guestCount} ${guestCount === 1 ? "guest" : "guests"}`;
-      whoSummary.classList.add("has-value");
-    } else {
-      whoSummary.textContent = "Add guests";
-      whoSummary.classList.remove("has-value");
-    }
-    saveTripPrefs();
-  }
-
-  whenToggle?.addEventListener("click", (event) => {
-    event.stopPropagation();
-    togglePanel(whenToggle, whenPanel);
-  });
-
-  whoToggle?.addEventListener("click", (event) => {
-    event.stopPropagation();
-    togglePanel(whoToggle, whoPanel);
-  });
-
-  checkInInput?.addEventListener("change", () => {
-    if (!checkOutInput) return;
-    checkOutInput.min = checkInInput.value || defaultCheckOutMin;
-    if (checkOutInput.value && checkOutInput.value < checkInInput.value) {
-      checkOutInput.value = "";
-    }
-    syncDatesSummary();
-  });
-
-  checkOutInput?.addEventListener("change", syncDatesSummary);
-  startTimeInput?.addEventListener("change", syncDatesSummary);
-  endTimeInput?.addEventListener("change", syncDatesSummary);
-
-  clearDatesBtn?.addEventListener("click", () => {
-    if (checkInInput) checkInInput.value = "";
-    if (checkOutInput) {
-      checkOutInput.value = "";
-      checkOutInput.min = defaultCheckOutMin;
-    }
-    if (startTimeInput) startTimeInput.value = "14:00";
-    if (endTimeInput) endTimeInput.value = "11:00";
-    syncDatesSummary();
-  });
-
-  guestMinusBtn?.addEventListener("click", () => {
-    guestCount = Math.max(0, guestCount - 1);
-    syncGuestsSummary();
-  });
-
-  guestPlusBtn?.addEventListener("click", () => {
-    guestCount = Math.min(50, guestCount + 1);
-    syncGuestsSummary();
-  });
-
-  clearGuestsBtn?.addEventListener("click", () => {
-    guestCount = 0;
-    syncGuestsSummary();
-  });
-
-  heroForm.addEventListener("submit", () => {
-    if (whereInput) whereInput.value = whereInput.value.trim();
-    const hasDates = Boolean(checkInInput?.value && checkOutInput?.value);
-    if (!hasDates) {
-      if (checkInInput && !checkInInput.value) checkInInput.disabled = true;
-      if (checkOutInput && !checkOutInput.value) checkOutInput.disabled = true;
-      if (startTimeInput) startTimeInput.disabled = true;
-      if (endTimeInput) endTimeInput.disabled = true;
-    }
-    if (guestsInput) {
-      guestsInput.value = guestCount > 0 ? String(guestCount) : "";
-      if (guestCount <= 0) guestsInput.disabled = true;
-    }
-    closePanels();
-    saveTripPrefs();
-  });
-
-  window.addEventListener("pageshow", () => {
-    [checkInInput, checkOutInput, startTimeInput, endTimeInput, guestsInput].forEach((el) => {
-      if (el) el.disabled = false;
+  stickyBackdrop?.addEventListener("click", () => {
+    setHeaderSearchOpen(false);
+    controllers.forEach((ctrl) => {
+      ctrl.closePanels();
+      ctrl.collapseHeaderTripForm?.();
     });
   });
 
   document.addEventListener("click", (event) => {
-    if (!heroForm.contains(event.target)) {
-      closePanels();
+    if (
+      heroForm?.classList.contains("is-header-open") &&
+      !heroForm.contains(event.target) &&
+      !stickyPill?.contains(event.target)
+    ) {
+      setHeaderSearchOpen(false);
     }
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      closePanels();
+    if (
+      event.key === "Escape" &&
+      heroForm?.classList.contains("is-header-open")
+    ) {
+      setHeaderSearchOpen(false);
+      stickyPill?.focus();
     }
   });
 
-  restoreTripPrefs();
-  syncDatesSummary();
-  syncGuestsSummary();
+  heroForm?.addEventListener("submit", () => {
+    setHeaderSearchOpen(false);
+  });
 
-  const heroSection = document.querySelector(".listings-hero");
-  const siteNavbar = document.querySelector(".site-navbar");
   if (heroSection && siteNavbar && typeof IntersectionObserver === "function") {
     const navObserver = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
         if (!entry) return;
-        siteNavbar.classList.toggle("show-nav-search", !entry.isIntersecting);
+        const scrolledPastHero = !entry.isIntersecting;
+        siteNavbar.classList.toggle("show-nav-search", scrolledPastHero);
+        if (!scrolledPastHero) {
+          controllers.forEach((ctrl) => ctrl.collapseHeaderTripForm?.());
+          if (heroForm?.classList.contains("is-header-open")) {
+            setHeaderSearchOpen(false);
+          }
+        }
       },
-      { rootMargin: "-76px 0px 0px 0px", threshold: 0 },
+      { rootMargin: "-72px 0px 0px 0px", threshold: 0 },
     );
     navObserver.observe(heroSection);
   }
