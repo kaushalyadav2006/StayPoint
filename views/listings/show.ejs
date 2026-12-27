@@ -395,8 +395,20 @@
                 </summary>
                 <div class="sp-requests-body">
                   <div class="sp-field">
-                    <label for="arrivalTime">Estimated arrival time</label>
-                    <input id="arrivalTime" name="booking[arrivalTime]" type="time" class="sp-control">
+                    <label for="arrivalTime">Estimated arrival time (IST)</label>
+                    <select id="arrivalTime" name="booking[arrivalTime]" class="sp-control sp-select-control">
+                      <option value="">Select arrival time (optional)</option>
+                      <% const arrivalHoursOrder = [9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,0,1,2,3,4,5,6,7,8]; %>
+                      <% arrivalHoursOrder.forEach((h) => { %>
+                        <%
+                          const valStr = `${String(h).padStart(2, '0')}:00`;
+                          const period = h >= 12 ? 'PM' : 'AM';
+                          const h12 = h % 12 || 12;
+                          const labelStr = h === 14 ? `${h12}:00 ${period} IST (Standard check-in)` : `${h12}:00 ${period} IST`;
+                        %>
+                        <option value="<%= valStr %>"><%= labelStr %></option>
+                      <% }) %>
+                    </select>
                   </div>
                   <div class="sp-timing-checks">
                     <label class="sp-timing-check">
@@ -649,5 +661,5 @@
 <script src="/js/listingGallery.js"></script>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script src="/js/visualCalendar.js?v=2"></script>
-<script src="/js/booking.js?v=23"></script>
+<script src="/js/booking.js?v=24"></script>
 <script src="/js/bookingCancellationPreview.js?v=2"></script>

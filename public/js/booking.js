@@ -1300,7 +1300,7 @@ function populateBookingReview() {
     ].filter(Boolean);
     if (reviewArrivalTimeRow) {
       reviewArrivalTimeRow.hidden = !arrVal;
-      if (arrVal) setBookingReviewValue("reviewArrivalTime", formatClock12h(arrVal));
+      if (arrVal) setBookingReviewValue("reviewArrivalTime", `${formatClock12h(arrVal)} IST`);
     }
     if (reviewTimingReqRow) {
       reviewTimingReqRow.hidden = !timingLabels.length;
