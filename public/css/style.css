@@ -15984,16 +15984,47 @@ html.dark-mode {
   }
 
   /* Guests */
-  .smart-guest-counter { background: var(--surface); border-color: var(--line); color: var(--text); }
-  .sp-guests-menu .smart-guest-counter { background: transparent; border: 0; }
-  .smart-guest-row { border-bottom-color: #3a3133; }
-  .smart-guest-row > div strong, .sp-guests-close-btn { color: var(--text); }
-  .smart-guest-row > div small, .sp-max-guests-note, .guest-roster-item small,
-  .guest-audit-list small, .guest-transfer-ack { color: var(--muted); }
-  .smart-step-btn { background: #2c2627; border-color: #4b4042; color: var(--text); }
-  .guest-roster-item, .guest-audit-list li { background: var(--surface-2); border-color: var(--line); color: var(--text-2); }
-  .guest-role-badge { background: #352e2d; color: #e2d8d5; }
-  .guest-mgmt-form { border-color: #4b403e; }
+  .smart-guest-counter {
+    background: var(--surface);
+    border-color: var(--line);
+    color: var(--text);
+  }
+  .sp-guests-menu .smart-guest-counter {
+    background: transparent;
+    border: 0;
+  }
+  .smart-guest-row {
+    border-bottom-color: #3a3133;
+  }
+  .smart-guest-row > div strong,
+  .sp-guests-close-btn {
+    color: var(--text);
+  }
+  .smart-guest-row > div small,
+  .sp-max-guests-note,
+  .guest-roster-item small,
+  .guest-audit-list small,
+  .guest-transfer-ack {
+    color: var(--muted);
+  }
+  .smart-step-btn {
+    background: #2c2627;
+    border-color: #4b4042;
+    color: var(--text);
+  }
+  .guest-roster-item,
+  .guest-audit-list li {
+    background: var(--surface-2);
+    border-color: var(--line);
+    color: var(--text-2);
+  }
+  .guest-role-badge {
+    background: #352e2d;
+    color: #e2d8d5;
+  }
+  .guest-mgmt-form {
+    border-color: #4b403e;
+  }
 
   /* Bootstrap */
   .form-control,
