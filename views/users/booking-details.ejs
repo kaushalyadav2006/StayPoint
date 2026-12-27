@@ -414,20 +414,16 @@
               namedCount: guestRoster.length,
               missingCount: Math.max(0, (booking.guests || 1) - guestRoster.length),
               isRosterComplete: guestRoster.length >= (booking.guests || 1),
-              verificationStatus: booking.checkInVerification?.status || "not_submitted",
               statusLabel: `${guestRoster.length}/${booking.guests || 1} guests added`,
             };
-        const verificationInfo = typeof checkInVerificationView !== "undefined" && checkInVerificationView
-          ? checkInVerificationView
-          : { status: "not_submitted", guestDocs: [], rejectionReason: "" };
         const leadChange = booking.leadGuestChange || { status: "none" };
       %>
       <% if (status === "confirmed" && paymentStatus === "paid") { %>
         <section id="guestManagementSection" class="booking-checkin-card booking-guest-mgmt-card" aria-labelledby="manageGuestsHeading">
           <div class="booking-extension-head">
             <div>
-              <span class="section-kicker">Guest roster &amp; KYC</span>
-              <h2 id="manageGuestsHeading">Manage Guests &amp; Check-in ID</h2>
+              <span class="section-kicker">Guest roster</span>
+              <h2 id="manageGuestsHeading">Manage Guests</h2>
             </div>
             <span class="booking-checkin-state-pill <%= completionInfo.isRosterComplete ? 'is-unlocked' : 'is-locked' %>">
               <%= completionInfo.statusLabel %>
@@ -435,7 +431,7 @@
           </div>
 
           <p class="booking-extension-sub">
-            Breakdown: <strong><%= smartCounts.adults || 1 %> <%= (smartCounts.adults || 1) === 1 ? 'Adult' : 'Adults' %></strong><% if ((smartCounts.children || 0) > 0) { %> &middot; <strong><%= smartCounts.children %> <%= smartCounts.children === 1 ? 'Child' : 'Children' %></strong><% } %><% if ((smartCounts.infants || 0) > 0) { %> &middot; <strong><%= smartCounts.infants %> <%= smartCounts.infants === 1 ? 'Infant' : 'Infants' %></strong><% } %> (Max slot limit: <%= booking.guests %>).
+            Breakdown: <strong><%= smartCounts.adults || 1 %> <%= (smartCounts.adults || 1) === 1 ? 'Adult' : 'Adults' %></strong><% if ((smartCounts.children || 0) > 0) { %> &middot; <strong><%= smartCounts.children %> <%= smartCounts.children === 1 ? 'Child' : 'Children' %></strong><% } %><% if ((smartCounts.infants || 0) > 0) { %> &middot; <strong><%= smartCounts.infants %> <%= smartCounts.infants === 1 ? 'Infant' : 'Infants' %></strong><% } %> &middot; ID check is completed directly by the host at check-in.
           </p>
 
           <ul class="guest-roster-list">
@@ -491,76 +487,6 @@
               <button type="submit" class="confirm-booking-btn">Add Guest</button>
             </form>
           <% } %>
-
-          <div class="guest-id-verify-block">
-            <div class="booking-extension-head">
-              <div>
-                <strong>Pre-Check-in Government ID Verification</strong>
-                <small class="d-block text-muted">Encrypted at rest (AES-256-GCM) · Masked view for authorized host &amp; guest only</small>
-              </div>
-              <span class="booking-checkin-state-pill <%= verificationInfo.status === 'verified' ? 'is-unlocked' : verificationInfo.status === 'rejected' ? 'is-expired' : 'is-locked' %>">
-                <%= verificationInfo.status === 'verified' ? 'ID Verified' : verificationInfo.status === 'pending_review' ? 'Pending Host Review' : verificationInfo.status === 'rejected' ? 'Re-upload Needed' : 'Not Submitted' %>
-              </span>
-            </div>
-
-            <% if (verificationInfo.rejectionReason) { %>
-              <p class="booking-payment-alert is-error mb-2">Host note: <%= verificationInfo.rejectionReason %></p>
-            <% } %>
-
-            <% if (verificationInfo.guestDocs && verificationInfo.guestDocs.length) { %>
-              <ul class="guest-docs-list">
-                <% verificationInfo.guestDocs.forEach((doc) => { %>
-                  <li>
-                    <strong><%= doc.guestName %></strong>
-                    <span><%= doc.idTypeLabel %> &middot; <code><%= doc.maskedIdNumber %></code> &middot; <%= doc.nationality %><%= doc.city ? ` (${doc.city})` : '' %></span>
-                  </li>
-                <% }) %>
-              </ul>
-            <% } %>
-
-            <% if (!isListingHost && verificationInfo.status !== 'verified') { %>
-              <form method="POST" action="/bookings/<%= booking._id %>/checkin/identity" class="guest-mgmt-form">
-                <div class="host-cal-row-2">
-                  <div class="new-field">
-                    <label for="idDocGuestName">Guest name on ID</label>
-                    <input id="idDocGuestName" type="text" name="guestName" class="form-control" required value="<%= booking.guestName %>">
-                  </div>
-                  <div class="new-field">
-                    <label for="idDocType">Government ID type</label>
-                    <select id="idDocType" name="idType" class="form-select" required>
-                      <option value="aadhaar">Aadhaar Card</option>
-                      <option value="passport">Passport</option>
-                      <option value="driving_license">Driving Licence</option>
-                      <option value="voter_id">Voter ID</option>
-                    </select>
-                  </div>
-                  <div class="new-field">
-                    <label for="idDocNumber">ID Number</label>
-                    <input id="idDocNumber" type="text" name="idNumber" class="form-control" required placeholder="e.g. 123456789012" autocomplete="off">
-                  </div>
-                  <div class="new-field">
-                    <label for="idDocCity">Home city / state</label>
-                    <input id="idDocCity" type="text" name="city" class="form-control" placeholder="Required by Indian hotel rules">
-                  </div>
-                </div>
-                <button type="submit" class="confirm-booking-btn">Submit ID Securely</button>
-              </form>
-            <% } %>
-
-            <% if (isListingHost && verificationInfo.guestDocs && verificationInfo.guestDocs.length) { %>
-              <div class="host-id-review-actions">
-                <form method="POST" action="/bookings/<%= booking._id %>/checkin/identity/review">
-                  <input type="hidden" name="decision" value="verified">
-                  <button type="submit" class="confirm-booking-btn">Verify Guest ID</button>
-                </form>
-                <form method="POST" action="/bookings/<%= booking._id %>/checkin/identity/review" class="host-id-reject-inline">
-                  <input type="hidden" name="decision" value="rejected">
-                  <input type="text" name="rejectionReason" class="form-control" required placeholder="Reason if unclear">
-                  <button type="submit" class="decline-booking-btn">Request Re-upload</button>
-                </form>
-              </div>
-            <% } %>
-          </div>
 
           <details class="booking-availability-box booking-availability-compact booking-detail-accordion">
             <summary class="booking-availability-header">
@@ -621,7 +547,7 @@
           <% if (Array.isArray(booking.guestAuditLog) && booking.guestAuditLog.length) { %>
             <details class="booking-availability-box booking-availability-compact booking-detail-accordion">
               <summary class="booking-availability-header">
-                <span><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Guest &amp; ID audit log</span>
+                <span><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Guest activity log</span>
                 <span class="booking-availability-count"><%= booking.guestAuditLog.length %> events</span>
                 <i class="fa-solid fa-chevron-down booking-availability-chevron" aria-hidden="true"></i>
               </summary>

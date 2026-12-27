@@ -15,10 +15,6 @@ const Booking = require("../models/booking.js");
 const User = require("../models/user.js");
 const { bookingSchema } = require("../schema.js");
 const { priceQuote } = require("../utils/bookingPricing.js");
-const {
-  decryptSensitiveId,
-  maskIdNumber,
-} = require("../utils/guestManagement.js");
 const mailerService = require("../utils/mailer.js");
 
 if (!process.env.MAP_TOKEN) {
@@ -332,71 +328,7 @@ async function run() {
     assert.strictEqual(delG4Res.statusCode, 200);
     assert.strictEqual(delG4Res.body.guestDetails.length, 3);
 
-    // 4. Secure Check-in Identity Verification (Encrypted storage, masked output, Host review, Intruder blocked)
-    const rawAadhaar = "456789012345";
-    const idSubmitRes = createMockRes();
-    await bookingController.submitBookingCheckInIdentity(
-      createMockReq({
-        user: primaryGuest,
-        params: { id: String(paidHold._id) },
-        body: {
-          guestName: "Kaushal Yadav",
-          idType: "aadhaar",
-          idNumber: rawAadhaar,
-          nationality: "Indian",
-          city: "Lucknow",
-        },
-      }),
-      idSubmitRes,
-    );
-    assert.strictEqual(idSubmitRes.statusCode, 200);
-    assert.strictEqual(idSubmitRes.body.verification.status, "pending_review");
-    assert.strictEqual(
-      idSubmitRes.body.verification.guestDocs[0].maskedIdNumber,
-      maskIdNumber("aadhaar", rawAadhaar),
-    );
-    assert(
-      !JSON.stringify(idSubmitRes.body).includes(rawAadhaar),
-      "Raw Aadhaar must NEVER be exposed in JSON response",
-    );
-
-    const dbAfterId = await Booking.findById(paidHold._id).lean();
-    assert.notStrictEqual(
-      dbAfterId.checkInVerification.guestDocs[0].encryptedIdNumber,
-      rawAadhaar,
-      "Raw Aadhaar must NEVER be stored in plaintext",
-    );
-    assert.strictEqual(
-      decryptSensitiveId(dbAfterId.checkInVerification.guestDocs[0].encryptedIdNumber),
-      rawAadhaar,
-    );
-
-    // Non-host cannot review ID
-    const intruderVerifyRes = createMockRes();
-    await bookingController.reviewBookingCheckInIdentity(
-      createMockReq({
-        user: otherUser,
-        params: { id: String(paidHold._id) },
-        body: { decision: "verified" },
-      }),
-      intruderVerifyRes,
-    );
-    assert.strictEqual(intruderVerifyRes.statusCode, 403);
-
-    // Host verifies ID
-    const hostVerifyRes = createMockRes();
-    await bookingController.reviewBookingCheckInIdentity(
-      createMockReq({
-        user: hostUser,
-        params: { id: String(paidHold._id) },
-        body: { decision: "verified" },
-      }),
-      hostVerifyRes,
-    );
-    assert.strictEqual(hostVerifyRes.statusCode, 200);
-    assert.strictEqual(hostVerifyRes.body.verification.status, "verified");
-
-    // 5. Lead Guest Change Request + Host Approval + Audit Trail
+    // 4. Lead Guest Change Request + Host Approval + Audit Trail
     const reqLeadRes = createMockRes();
     await bookingController.requestLeadGuestChange(
       createMockReq({

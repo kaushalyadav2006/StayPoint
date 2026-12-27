@@ -212,26 +212,24 @@
                     <%
                       const hCounts = booking.guestCounts || { adults: booking.guests || 1, children: 0, infants: 0 };
                       const hComp = booking.guestCompletion || { statusLabel: `${(booking.guestNames?.length || 1)}/${booking.guests || 1} guests` };
-                      const hVerStatus = booking.checkInVerificationView?.status || booking.checkInVerification?.status || 'not_submitted';
                     %>
                     <small>
                       Party: <%= hCounts.adults || 1 %>A<% if ((hCounts.children || 0) > 0) { %> · <%= hCounts.children %>C<% } %><% if ((hCounts.infants || 0) > 0) { %> · <%= hCounts.infants %>I<% } %>
                       &middot; Roster: <strong><%= hComp.statusLabel %></strong>
                     </small>
-                    <div class="host-guest-verify-pills">
-                      <span class="host-verify-pill <%= hVerStatus === 'verified' ? 'is-verified' : hVerStatus === 'pending_review' ? 'is-pending' : 'is-missing' %>">
-                        <%= hVerStatus === 'verified' ? 'ID Verified' : hVerStatus === 'pending_review' ? 'ID Pending Review' : hVerStatus === 'rejected' ? 'ID Rejected' : 'ID Not Submitted' %>
-                      </span>
-                      <% if (booking.leadGuestChange?.status === 'pending_approval') { %>
-                        <span class="host-verify-pill is-pending">Lead Guest Change Pending</span>
-                      <% } %>
-                      <% if (booking.timingRequest && (booking.timingRequest.earlyCheckInRequested || booking.timingRequest.lateCheckOutRequested)) { %>
-                        <span class="host-verify-pill <%= booking.timingRequest.status === 'approved' ? 'is-verified' : booking.timingRequest.status === 'declined' ? 'is-missing' : 'is-pending' %>">
-                          <%= [booking.timingRequest.earlyCheckInRequested ? 'Early Check-in' : '', booking.timingRequest.lateCheckOutRequested ? 'Late Check-out' : ''].filter(Boolean).join(' & ') %>:
-                          <%= booking.timingRequest.status === 'approved' ? 'Approved' : booking.timingRequest.status === 'declined' ? 'Declined' : 'Pending' %>
-                        </span>
-                      <% } %>
-                    </div>
+                    <% if (booking.leadGuestChange?.status === 'pending_approval' || (booking.timingRequest && (booking.timingRequest.earlyCheckInRequested || booking.timingRequest.lateCheckOutRequested))) { %>
+                      <div class="host-guest-verify-pills">
+                        <% if (booking.leadGuestChange?.status === 'pending_approval') { %>
+                          <span class="host-verify-pill is-pending">Lead Guest Change Pending</span>
+                        <% } %>
+                        <% if (booking.timingRequest && (booking.timingRequest.earlyCheckInRequested || booking.timingRequest.lateCheckOutRequested)) { %>
+                          <span class="host-verify-pill <%= booking.timingRequest.status === 'approved' ? 'is-verified' : booking.timingRequest.status === 'declined' ? 'is-missing' : 'is-pending' %>">
+                            <%= [booking.timingRequest.earlyCheckInRequested ? 'Early Check-in' : '', booking.timingRequest.lateCheckOutRequested ? 'Late Check-out' : ''].filter(Boolean).join(' & ') %>:
+                            <%= booking.timingRequest.status === 'approved' ? 'Approved' : booking.timingRequest.status === 'declined' ? 'Declined' : 'Pending' %>
+                          </span>
+                        <% } %>
+                      </div>
+                    <% } %>
                   </div>
                 </div>
                 <div class="host-guest-contacts">

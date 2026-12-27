@@ -212,10 +212,6 @@
               <input id="hostExt12Pct" type="number" name="extensionPricing[hours12Percent]" class="form-control" min="1" max="100" value="<%= listing.extensionPricing?.hours12Percent || 60 %>" />
             </div>
           </div>
-          <label class="guest-transfer-ack">
-            <input type="checkbox" name="guestPricing[idRequiredForCheckIn]" value="true" <%= listing.guestPricing?.idRequiredForCheckIn !== false ? "checked" : "" %>>
-            <span>Require pre-check-in government ID verification</span>
-          </label>
           <button type="submit" class="confirm-booking-btn w-100">Save capacity &amp; discount rules</button>
         </form>
       </section>

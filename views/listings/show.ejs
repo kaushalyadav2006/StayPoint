@@ -27,7 +27,7 @@
 <% const listingGuestPricing = listing.guestPricing || {}; %>
 <%
   const hasParkingAmenity = Boolean(listing.checkInGuide?.parkingInfo);
-  const hasPinQrPass = Boolean(listingGuestPricing.idRequiredForCheckIn !== false);
+  const hasPinQrPass = true;
   const discountBadges = [];
   if (Number(listingDiscounts.longStay3Percent) > 0) discountBadges.push(`${listingDiscounts.longStay3Percent}% off 3+ nights`);
   if (Number(listingDiscounts.weeklyPercent) > 0) discountBadges.push(`${listingDiscounts.weeklyPercent}% weekly`);

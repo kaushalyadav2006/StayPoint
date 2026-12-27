@@ -259,19 +259,6 @@ router.delete(
 );
 
 router.post(
-  "/bookings/:id/checkin/identity",
-  isloggedIn,
-  wrapAsync(bookingController.submitBookingCheckInIdentity),
-);
-
-router.post(
-  "/bookings/:id/checkin/identity/review",
-  isloggedIn,
-  isHost,
-  wrapAsync(bookingController.reviewBookingCheckInIdentity),
-);
-
-router.post(
   "/bookings/:id/lead-guest/request",
   isloggedIn,
   wrapAsync(bookingController.requestLeadGuestChange),

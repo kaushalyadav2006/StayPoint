@@ -24,17 +24,12 @@ const {
   computeHostAnalytics,
 } = require("../utils/hostEarnings.js");
 const {
-  ID_TYPES,
   GUEST_CATEGORIES,
   getListingMaxGuestsPerRoom,
   getListingMaxTotalGuests,
   validateListingGuestCounts,
   normalizeSmartGuestCounts,
-  normalizeGovernmentIdNumber,
-  maskIdNumber,
-  encryptSensitiveId,
   computeGuestCompletionStatus,
-  buildSanitizedGuestVerificationView,
   appendBookingGuestAudit,
 } = require("../utils/guestManagement.js");
 const { sanitizeBookingContactForViewer } = require("../utils/privacy.js");
@@ -936,16 +931,6 @@ module.exports.renderHostBookings = async (req, res) => {
   const sanitizedHostBookings = bookings.map((b) => {
     const obj = sanitizeBookingContactForViewer(b, req.user._id);
     obj.guestCompletion = computeGuestCompletionStatus(obj);
-    obj.checkInVerificationView = buildSanitizedGuestVerificationView(obj);
-    if (obj.checkInVerification) {
-      obj.checkInVerification = {
-        status: obj.checkInVerification.status || "not_submitted",
-        submittedAt: obj.checkInVerification.submittedAt,
-        reviewedAt: obj.checkInVerification.reviewedAt,
-        rejectionReason: obj.checkInVerification.rejectionReason || "",
-        guestDocs: obj.checkInVerificationView.guestDocs,
-      };
-    }
     return obj;
   });
 
@@ -2423,7 +2408,6 @@ module.exports.renderBookingDetails = async (req, res) => {
       ? resolveBookingCheckInAccess(booking, { now })
       : null,
     guestCompletion: computeGuestCompletionStatus(booking),
-    checkInVerificationView: buildSanitizedGuestVerificationView(booking),
     cancellationPreview:
       canCancelBooking && booking.paymentStatus === "paid"
         ? computeGuestCancellationDetails(booking)
@@ -5147,166 +5131,6 @@ module.exports.removeBookingGuest = async (req, res) => {
     booking,
     { guestDetails: booking.guestDetails },
     "Accompanying guest removed.",
-  );
-};
-
-module.exports.submitBookingCheckInIdentity = async (req, res) => {
-  const { id } = req.params;
-  if (!mongoose.isValidObjectId(id)) {
-    return respondGuestActionError(req, res, null, 400, "Invalid booking link.");
-  }
-
-  const booking = await Booking.findById(id);
-  if (!booking) {
-    return respondGuestActionError(req, res, null, 404, "Booking not found.");
-  }
-
-  const guestId = booking.guest?._id || booking.guest;
-  if (!guestId || !guestId.equals(req.user._id)) {
-    return respondGuestActionError(
-      req,
-      res,
-      id,
-      403,
-      "Only the booking owner can submit check-in identity details.",
-    );
-  }
-
-  if (booking.status !== "confirmed" || booking.paymentStatus !== "paid") {
-    return respondGuestActionError(
-      req,
-      res,
-      id,
-      409,
-      "Check-in ID submission is enabled once booking is confirmed.",
-    );
-  }
-
-  const docGuestName = String(req.body?.guestName || booking.guestName || "").trim();
-  if (docGuestName.length < 2 || docGuestName.length > 80) {
-    return respondGuestActionError(req, res, id, 400, "Enter the guest name matching the ID.");
-  }
-
-  const idCheck = normalizeGovernmentIdNumber(req.body?.idType, req.body?.idNumber);
-  if (!idCheck.ok) {
-    return respondGuestActionError(req, res, id, 400, idCheck.message);
-  }
-
-  const nationality = String(req.body?.nationality || "Indian").trim().slice(0, 60) || "Indian";
-  const city = String(req.body?.city || "").trim().slice(0, 80);
-  const encryptedIdNumber = encryptSensitiveId(idCheck.compact);
-  const maskedIdNumber = maskIdNumber(idCheck.idType, idCheck.compact);
-
-  if (!booking.checkInVerification) {
-    booking.checkInVerification = { status: "pending_review", guestDocs: [] };
-  }
-  const existingDocs = Array.isArray(booking.checkInVerification.guestDocs)
-    ? booking.checkInVerification.guestDocs
-    : [];
-  const existingIdx = existingDocs.findIndex(
-    (d) => d.guestName.toLowerCase() === docGuestName.toLowerCase(),
-  );
-  const newDoc = {
-    guestName: docGuestName,
-    idType: idCheck.idType,
-    encryptedIdNumber,
-    maskedIdNumber,
-    nationality,
-    city,
-    submittedAt: new Date(),
-  };
-  if (existingIdx >= 0) {
-    existingDocs[existingIdx] = newDoc;
-  } else {
-    existingDocs.push(newDoc);
-  }
-
-  booking.checkInVerification.guestDocs = existingDocs;
-  booking.checkInVerification.status = "pending_review";
-  booking.checkInVerification.submittedAt = new Date();
-  booking.checkInVerification.rejectionReason = "";
-
-  appendBookingGuestAudit(booking, {
-    action: "id_submitted",
-    actorId: req.user._id,
-    actorRole: "guest",
-    summary: `Submitted ${idCheck.idType} (${maskedIdNumber}) for ${docGuestName}`,
-  });
-  await booking.save();
-
-  return respondGuestActionSuccess(
-    req,
-    res,
-    booking,
-    {},
-    "Check-in ID securely encrypted and submitted for host review.",
-  );
-};
-
-module.exports.reviewBookingCheckInIdentity = async (req, res) => {
-  const { id } = req.params;
-  if (!mongoose.isValidObjectId(id)) {
-    return respondGuestActionError(req, res, null, 400, "Invalid booking link.");
-  }
-
-  const booking = await Booking.findById(id).populate("listing", "owner");
-  if (!booking || !booking.listing) {
-    return respondGuestActionError(req, res, null, 404, "Booking not found.");
-  }
-
-  const hostId = booking.listing.owner?._id || booking.listing.owner;
-  if (!hostId || !hostId.equals(req.user._id)) {
-    return respondGuestActionError(
-      req,
-      res,
-      id,
-      403,
-      "Only the listing host can verify guest check-in identity.",
-    );
-  }
-
-  if (!booking.checkInVerification?.guestDocs?.length) {
-    return respondGuestActionError(
-      req,
-      res,
-      id,
-      400,
-      "No check-in ID document has been submitted yet.",
-    );
-  }
-
-  const decision = String(req.body?.decision || "").trim().toLowerCase();
-  if (!["verified", "rejected"].includes(decision)) {
-    return respondGuestActionError(req, res, id, 400, "Decision must be verified or rejected.");
-  }
-
-  const reason = String(req.body?.rejectionReason || "").trim().slice(0, 300);
-  if (decision === "rejected" && !reason) {
-    return respondGuestActionError(req, res, id, 400, "Provide a reason when requesting ID re-submission.");
-  }
-
-  booking.checkInVerification.status = decision;
-  booking.checkInVerification.reviewedAt = new Date();
-  booking.checkInVerification.reviewedBy = req.user._id;
-  booking.checkInVerification.rejectionReason = decision === "rejected" ? reason : "";
-
-  appendBookingGuestAudit(booking, {
-    action: `id_${decision}`,
-    actorId: req.user._id,
-    actorRole: "host",
-    summary:
-      decision === "verified"
-        ? "Host verified guest check-in ID details."
-        : `Host rejected check-in ID: ${reason}`,
-  });
-  await booking.save();
-
-  return respondGuestActionSuccess(
-    req,
-    res,
-    booking,
-    {},
-    decision === "verified" ? "Guest check-in ID marked verified." : "Requested updated ID from guest.",
   );
 };
 

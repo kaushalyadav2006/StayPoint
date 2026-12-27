@@ -1393,6 +1393,9 @@ async function run() {
   );
   assert(cancellationPreviewHtml.includes("Test stay"));
   assert(cancellationPreviewHtml.includes("Check-in"));
+  assert(!cancellationPreviewHtml.includes("Pre-Check-in Government ID Verification"));
+  assert(!cancellationPreviewHtml.includes("Submit ID Securely"));
+  assert(!cancellationPreviewHtml.includes("/checkin/identity"));
   assert(cancellationPreviewHtml.includes("Check-out"));
   assert(cancellationPreviewHtml.includes("Traveler, Second Traveler"));
   assert(
