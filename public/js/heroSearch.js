@@ -596,7 +596,11 @@
     stickyPill.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      setHeaderSearchOpen(!heroForm?.classList.contains("is-header-open"));
+      if (!heroForm) {
+        window.location.href = "/listings";
+        return;
+      }
+      setHeaderSearchOpen(!heroForm.classList.contains("is-header-open"));
     });
   }
 

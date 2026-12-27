@@ -7,6 +7,10 @@
 <% const activeSearchInterval = typeof searchInterval !== "undefined" && searchInterval ? searchInterval : { hasInterval: false, checkIn: "", checkOut: "", startTime: "", endTime: "", startAt: null, endAt: null, startAtIso: "", endAtIso: "" }; %>
 <% const activeListingQuotes = typeof listingQuotes !== "undefined" && listingQuotes ? listingQuotes : {}; %>
 <% const activeGuests = typeof guests !== "undefined" ? Math.max(0, Number(guests) || 0) : 0; %>
+<% const activeOffer = typeof offer !== "undefined" ? offer : ""; %>
+<% const activeMobileOffer = typeof mobileOffer !== "undefined" ? mobileOffer : null; %>
+<% const activeWeekendShowcase = typeof mobileWeekendShowcase !== "undefined" ? mobileWeekendShowcase : null; %>
+<% const mobileToday = new Date().toISOString().split("T")[0]; %>
 <% const soldOutSet = new Set(Array.isArray(typeof soldOutListingIds !== "undefined" ? soldOutListingIds : null) ? soldOutListingIds.map(String) : []); %>
 <% const resolveQuote = typeof priceQuote === "function" ? priceQuote : null; %>
 <% const headingTitle = activeCategory && activeCountry
@@ -35,6 +39,248 @@
 ]; %>
 
 <% const heroToday = new Date().toISOString().split("T")[0]; %>
+<% const mobileSearchSummaryParts = []; %>
+<% if (activeQuery) mobileSearchSummaryParts.push(activeQuery); %>
+<% if (activeSearchInterval.checkIn && activeSearchInterval.checkOut) { mobileSearchSummaryParts.push(`${activeSearchInterval.checkIn} – ${activeSearchInterval.checkOut}`); } %>
+<% if (activeGuests > 0) { mobileSearchSummaryParts.push(`${activeGuests} ${activeGuests === 1 ? 'guest' : 'guests'}`); } %>
+<% const mobileSearchLabel = mobileSearchSummaryParts.length ? mobileSearchSummaryParts.join(" · ") : "Start your search"; %>
+
+<!-- MOBILE HOME TOP & SECTIONS (< 768px ONLY) -->
+<div class="m-home-shell" data-mobile-home>
+  <div class="m-home-top">
+    <div class="m-top-brand-row">
+      <a class="m-top-brand" href="/listings">
+        <img src="/staypoint-logo.svg" alt="StayPoint logo" width="28" height="28" />
+        <span>StayPoint</span>
+      </a>
+      <button
+        type="button"
+        class="m-top-theme-btn"
+        data-mobile-theme-trigger
+        aria-label="Toggle dark mode"
+      >
+        <i class="fa-solid fa-moon" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <button
+      type="button"
+      id="mobileSearchTrigger"
+      class="m-search-pill-btn"
+      aria-haspopup="dialog"
+      aria-controls="mobileFullSearchModal"
+      aria-expanded="false"
+    >
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <span class="m-search-pill-label"><%= mobileSearchLabel %></span>
+    </button>
+
+    <div id="mobileCategoryChips" class="m-category-chips" role="region" aria-label="Categories">
+      <button
+        type="button"
+        class="m-cat-chip <%= !activeCategory ? 'is-active' : '' %>"
+        data-mobile-category=""
+        aria-pressed="<%= !activeCategory ? 'true' : 'false' %>"
+      >
+        <i class="fa-solid fa-grip" aria-hidden="true"></i>
+        <span>All</span>
+      </button>
+      <% filters.forEach(f => { %>
+        <% const isSelectedChip = activeCategory === f.label; %>
+        <button
+          type="button"
+          class="m-cat-chip <%= isSelectedChip ? 'is-active' : '' %>"
+          data-mobile-category="<%= f.label %>"
+          aria-pressed="<%= isSelectedChip ? 'true' : 'false' %>"
+        >
+          <i class="fa<%= f.brand ? '-brands' : f.regular ? '-regular' : '-solid' %> <%= f.icon %>" aria-hidden="true"></i>
+          <span><%= f.label %></span>
+        </button>
+      <% }) %>
+    </div>
+  </div>
+
+  <!-- 2. Recently viewed (hidden by default until JS matches real viewed DB stays) -->
+  <section id="mobileRecentlyViewedSection" class="m-home-section" aria-labelledby="mRecentHeading" hidden>
+    <div class="m-section-head">
+      <h2 id="mRecentHeading">Recently viewed</h2>
+      <a href="#listingResults" class="m-see-all-btn" aria-label="Browse all stays">
+        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+      </a>
+    </div>
+    <div id="mobileRecentlyViewedTrack" class="m-rail m-rail-recent"></div>
+  </section>
+
+  <!-- 3. Offer banner (rendered ONLY when a real DB discount exists) -->
+  <% if (activeMobileOffer && activeMobileOffer.maxDiscountPercent > 0) { %>
+    <section class="m-offer-banner" aria-label="Long-stay discount offers">
+      <div class="m-offer-copy">
+        <h2>Save on longer stays</h2>
+        <p class="m-offer-sub">Up to <%= activeMobileOffer.maxDiscountPercent %>% off multi-night &amp; weekly stays</p>
+        <a href="<%= activeMobileOffer.ctaUrl %>" class="m-offer-cta">Browse stays</a>
+      </div>
+      <div class="m-offer-art" aria-hidden="true">
+        <i class="fa-solid fa-house-chimney"></i>
+      </div>
+    </section>
+  <% } %>
+
+  <!-- 4. Stays in [city] this weekend -->
+  <% if (activeWeekendShowcase && activeWeekendShowcase.items && activeWeekendShowcase.items.length > 0) { %>
+    <section class="m-home-section" aria-labelledby="mWeekendHeading">
+      <div class="m-section-head">
+        <h2 id="mWeekendHeading">Stays in <%= activeWeekendShowcase.city %> this weekend</h2>
+        <a
+          href="<%= activeWeekendShowcase.seeAllUrl %>"
+          class="m-see-all-btn"
+          aria-label="See all weekend stays in <%= activeWeekendShowcase.city %>"
+        >
+          <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+        </a>
+      </div>
+      <div class="m-rail m-rail-weekend">
+        <% activeWeekendShowcase.items.forEach(({ listing: wListing, quote2Nights }) => { %>
+          <% const wImgs = wListing.images?.length ? wListing.images : (wListing.image?.url ? [wListing.image] : []); %>
+          <% const wRatings = (wListing.reviews || []).map((r) => Number(r.rating)).filter((n) => Number.isFinite(n) && n > 0); %>
+          <% const wAvg = wRatings.length ? (wRatings.reduce((s, n) => s + n, 0) / wRatings.length).toFixed(1) : null; %>
+          <article class="m-weekend-card">
+            <div class="m-weekend-media">
+              <img src="<%= wImgs[0]?.url || '' %>" alt="<%= wListing.title %>" loading="lazy" />
+              <button
+                class="favorite-btn m-card-heart"
+                type="button"
+                aria-label="Save <%= wListing.title %>"
+                data-listing-id="<%= wListing._id %>"
+              >
+                <i class="fa-regular fa-heart" aria-hidden="true"></i>
+              </button>
+            </div>
+            <div class="m-weekend-body">
+              <div class="m-weekend-row">
+                <h3><a href="/listings/<%= wListing.slug || wListing._id %>?checkIn=<%= activeWeekendShowcase.checkIn %>&checkOut=<%= activeWeekendShowcase.checkOut %>"><%= wListing.title %></a></h3>
+                <span class="m-weekend-rating"><i class="fa-solid fa-star" aria-hidden="true"></i> <%= wAvg || 'New' %></span>
+              </div>
+              <p class="m-weekend-price"><strong>&#8377; <%= quote2Nights.totalAmount.toLocaleString("en-IN") %></strong> <span>for 2 nights<%= quote2Nights.gstRate > 0 ? ' · incl. GST' : '' %></span></p>
+            </div>
+          </article>
+        <% }) %>
+      </div>
+    </section>
+  <% } %>
+
+  <div class="m-explore-divider-head">
+    <h2><%= activeOffer === 'discount' ? 'Discounted stays' : headingTitle %></h2>
+    <span><%= allListings.length %> <%= allListings.length === 1 ? 'stay' : 'stays' %></span>
+  </div>
+</div>
+
+<!-- Mobile full-screen search modal (< 768px) -->
+<div id="mobileFullSearchModal" class="m-search-modal" role="dialog" aria-modal="true" aria-labelledby="mobileSearchModalTitle" hidden>
+  <form id="mobileSearchForm" class="m-search-modal-inner" action="/listings" method="GET" data-trip-search="mobile">
+    <div class="m-search-modal-head">
+      <button type="button" id="mobileSearchCloseBtn" class="m-modal-icon-btn" aria-label="Close search">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+      <h2 id="mobileSearchModalTitle">Search stays</h2>
+      <a href="/listings" class="m-modal-clear-link">Clear</a>
+    </div>
+
+    <div class="m-search-modal-body">
+      <section class="m-modal-card">
+        <label class="m-modal-card-title" for="mobileWhereInput">Where</label>
+        <div class="m-modal-input-wrap">
+          <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+          <input
+            id="mobileWhereInput"
+            data-role="where"
+            type="search"
+            name="q"
+            value="<%= activeQuery %>"
+            placeholder="Search destinations, city or stay"
+            autocomplete="off"
+          />
+        </div>
+      </section>
+
+      <section class="m-modal-card">
+        <h3 class="m-modal-card-title">Dates</h3>
+        <div class="m-modal-dates-grid">
+          <label class="m-modal-field" for="mobileCheckIn">
+            <span>Check-in</span>
+            <input id="mobileCheckIn" data-role="check-in" name="checkIn" type="date" min="<%= mobileToday %>" value="<%= activeSearchInterval.checkIn %>" />
+          </label>
+          <label class="m-modal-field" for="mobileCheckOut">
+            <span>Check-out</span>
+            <input id="mobileCheckOut" data-role="check-out" name="checkOut" type="date" min="<%= activeSearchInterval.checkIn || mobileToday %>" value="<%= activeSearchInterval.checkOut %>" />
+          </label>
+          <label class="m-modal-field" for="mobileStartTime">
+            <span>Check-in time</span>
+            <input id="mobileStartTime" data-role="start-time" name="startTime" type="time" value="<%= activeSearchInterval.startTime || '14:00' %>" />
+          </label>
+          <label class="m-modal-field" for="mobileEndTime">
+            <span>Check-out time</span>
+            <input id="mobileEndTime" data-role="end-time" name="endTime" type="time" value="<%= activeSearchInterval.endTime || '11:00' %>" />
+          </label>
+        </div>
+      </section>
+
+      <section class="m-modal-card">
+        <h3 class="m-modal-card-title">Guests</h3>
+        <input type="hidden" name="guests" data-role="guests-input" value="<%= activeGuests > 0 ? activeGuests : '' %>" data-initial-guests="<%= activeGuests %>" />
+        <input type="hidden" name="adults" data-role="adults-input" value="" />
+        <input type="hidden" name="children" data-role="children-input" value="" />
+        <input type="hidden" name="infants" data-role="infants-input" value="" />
+        <div class="hero-guest-rows">
+          <div class="hero-guest-row">
+            <div><strong>Adults</strong><small>Age 13+</small></div>
+            <div class="hero-stepper">
+              <button type="button" data-role="adults-minus" aria-label="Decrease adults" disabled><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+              <span data-role="adults-count" aria-live="polite">0</span>
+              <button type="button" data-role="adults-plus" aria-label="Increase adults"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+            </div>
+          </div>
+          <div class="hero-guest-row">
+            <div><strong>Children</strong><small>Ages 2–12</small></div>
+            <div class="hero-stepper">
+              <button type="button" data-role="children-minus" aria-label="Decrease children" disabled><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+              <span data-role="children-count" aria-live="polite">0</span>
+              <button type="button" data-role="children-plus" aria-label="Increase children"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+            </div>
+          </div>
+          <div class="hero-guest-row">
+            <div><strong>Infants</strong><small>Under 2</small></div>
+            <div class="hero-stepper">
+              <button type="button" data-role="infants-minus" aria-label="Decrease infants" disabled><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+              <span data-role="infants-count" aria-live="polite">0</span>
+              <button type="button" data-role="infants-plus" aria-label="Increase infants"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="m-search-modal-foot">
+      <button type="submit" class="m-modal-submit-btn">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <span>Search</span>
+      </button>
+    </div>
+  </form>
+</div>
+
+<script id="mobileListingsCatalogJson" type="application/json"><%- JSON.stringify(
+  allListings.map((l) => {
+    const imgs = l.images?.length ? l.images : (l.image?.url ? [l.image] : []);
+    return {
+      id: String(l._id),
+      href: `/listings/${l.slug || l._id}`,
+      title: l.title || "",
+      category: l.category || "Stay",
+      image: imgs[0]?.url || "",
+    };
+  }),
+).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026") %></script>
+
 <section class="listings-hero">
   <div class="hero-copy">
     <h1>Find a stay that <em>feels like your own.</em></h1>

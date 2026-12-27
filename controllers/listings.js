@@ -907,6 +907,7 @@ module.exports.index = async (req, res) => {
   const q = (req.query.q || "").trim();
   const category = (req.query.category || "").trim();
   const country = (req.query.country || "").trim();
+  const offer = (req.query.offer || "").trim();
   const { sort } = req.query;
   const filter = { isArchived: { $ne: true } };
   if (q) {
@@ -918,6 +919,17 @@ module.exports.index = async (req, res) => {
   }
   if (country) {
     filter.country = new RegExp(`^${escapeRegex(country)}$`, "i");
+  }
+  if (offer === "discount") {
+    filter.$and = [
+      ...(filter.$and || []),
+      {
+        $or: [
+          { "discounts.longStay3Percent": { $gt: 0 } },
+          { "discounts.weeklyPercent": { $gt: 0 } },
+        ],
+      },
+    ];
   }
 
   let query = Listing.find(filter).populate({
@@ -1017,6 +1029,89 @@ module.exports.index = async (req, res) => {
     res.locals.success = ["Your StayPoint account and all reviews you authored have been permanently deleted."];
   }
 
+  // Real discount check (for mobile offer banner, only when actual discounts exist)
+  let maxDiscountPercent = 0;
+  let discountedCount = 0;
+  for (const listing of filteredListings) {
+    const bestPct = Math.max(
+      Number(listing.discounts?.longStay3Percent || 0),
+      Number(listing.discounts?.weeklyPercent || 0),
+    );
+    if (bestPct > 0) {
+      discountedCount += 1;
+      if (bestPct > maxDiscountPercent) maxDiscountPercent = bestPct;
+    }
+  }
+  const mobileOffer =
+    maxDiscountPercent > 0
+      ? {
+          maxDiscountPercent,
+          discountedCount,
+          ctaUrl: "/listings?offer=discount",
+        }
+      : null;
+
+  // Upcoming weekend (Friday -> Sunday, 2 nights) city showcase using real DB listings & pricing
+  let mobileWeekendShowcase = null;
+  if (filteredListings.length > 0) {
+    const nowDate = new Date();
+    const utcDay = nowDate.getUTCDay();
+    const daysUntilFri = (5 - utcDay + 7) % 7;
+    const fridayDate = new Date(
+      Date.UTC(
+        nowDate.getUTCFullYear(),
+        nowDate.getUTCMonth(),
+        nowDate.getUTCDate() + daysUntilFri,
+      ),
+    );
+    const sundayDate = new Date(fridayDate.getTime() + 2 * 24 * 60 * 60 * 1000);
+    const checkInIso = fridayDate.toISOString().split("T")[0];
+    const checkOutIso = sundayDate.toISOString().split("T")[0];
+
+    const cityBuckets = new Map();
+    for (const listing of filteredListings) {
+      const rawCity = String(listing.location || listing.country || "")
+        .split(",")[0]
+        .trim();
+      if (!rawCity) continue;
+      const key = rawCity.toLowerCase();
+      if (!cityBuckets.has(key)) {
+        cityBuckets.set(key, { city: rawCity, items: [] });
+      }
+      cityBuckets.get(key).items.push(listing);
+    }
+
+    let chosenBucket = null;
+    for (const bucket of cityBuckets.values()) {
+      if (
+        !chosenBucket ||
+        bucket.items.length > chosenBucket.items.length
+      ) {
+        chosenBucket = bucket;
+      }
+    }
+
+    if (chosenBucket && chosenBucket.items.length > 0) {
+      const weekendStartAt = new Date(`${checkInIso}T14:00:00Z`);
+      const weekendEndAt = new Date(`${checkOutIso}T11:00:00Z`);
+      mobileWeekendShowcase = {
+        city: chosenBucket.city,
+        checkIn: checkInIso,
+        checkOut: checkOutIso,
+        seeAllUrl: `/listings?q=${encodeURIComponent(chosenBucket.city)}&checkIn=${checkInIso}&checkOut=${checkOutIso}`,
+        items: chosenBucket.items.slice(0, 10).map((listing) => ({
+          listing,
+          quote2Nights: priceQuote({
+            listing,
+            startAt: weekendStartAt,
+            endAt: weekendEndAt,
+            nights: 2,
+          }),
+        })),
+      };
+    }
+  }
+
   res.render("listings/index.ejs", {
     allListings: filteredListings,
     q,
@@ -1025,8 +1120,11 @@ module.exports.index = async (req, res) => {
     countries,
     sort,
     guests,
+    offer,
     searchInterval,
     listingQuotes,
     soldOutListingIds,
+    mobileOffer,
+    mobileWeekendShowcase,
   });
 };

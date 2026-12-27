@@ -1422,7 +1422,11 @@ async function run() {
 
   // Home page UI polish assertions: categories above heading, Beach present, labels removed, sort prefix, GST note, 4/3/2/2 cols, GST-only note
   assert(searchHtml.includes('data-category="Beach"'));
-  assert(searchHtml.includes("Adults") && searchHtml.includes("Children") && searchHtml.includes("Infants"));
+  assert(
+    searchHtml.includes("Adults") &&
+      searchHtml.includes("Children") &&
+      searchHtml.includes("Infants"),
+  );
   assert(!searchHtml.includes("DISCOVER YOUR NEXT GETAWAY"));
   assert(!searchHtml.includes("Handpicked for you"));
   assert(!searchHtml.includes(">+GST<"));
@@ -1434,6 +1438,56 @@ async function run() {
   assert(
     searchHtml.indexOf('id="filters"') < searchHtml.indexOf('id="explore"'),
   );
+
+  // Mobile-only home UI checks: Start your search, sideways category chips, hidden Recently viewed, conditional offer banner
+  assert(searchHtml.includes('id="mobileSearchTrigger"') && searchHtml.includes("2027-06-10"));
+  assert(searchHtml.includes('id="mobileFullSearchModal"'));
+  assert(searchHtml.includes('id="mobileCategoryChips"'));
+  assert(searchHtml.includes('id="mobileRecentlyViewedSection"') && searchHtml.includes("Recently viewed"));
+  assert(!searchHtml.includes("m-offer-banner"));
+
+  const offerHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/listings/index.ejs"),
+    {
+      layout: () => "",
+      allListings: [parityListing],
+      searchQuery: "",
+      category: "",
+      country: "",
+      countries: ["India"],
+      sort: "featured",
+      searchInterval: { hasInterval: false },
+      listingQuotes: { [String(parityListing._id)]: parityQuote },
+      priceQuote,
+      mobileOffer: { maxDiscountPercent: 15, discountedCount: 1, ctaUrl: "/listings?offer=discount" },
+      mobileWeekendShowcase: {
+        city: "Jaipur",
+        checkIn: "2027-06-11",
+        checkOut: "2027-06-13",
+        seeAllUrl: "/listings?q=Jaipur",
+        items: [{ listing: parityListing, quote2Nights: parityQuote }],
+      },
+    },
+  );
+  assert(offerHtml.includes("Start your search"));
+  assert(offerHtml.includes("m-offer-banner") && offerHtml.includes("Browse stays"));
+  assert(offerHtml.includes("Stays in Jaipur this weekend"));
+
+  const layoutHtml = await ejs.renderFile(
+    path.join(__dirname, "..", "views/layouts/boilerplate.ejs"),
+    {
+      body: "<div>body</div>",
+      currUser: null,
+      activeAccountMode: "guest",
+      canHostAccount: false,
+      currentPath: "/listings",
+      success: [],
+      error: [],
+    },
+  );
+  assert(layoutHtml.includes('class="m-bottom-nav"'));
+  assert(layoutHtml.includes("Explore") && layoutHtml.includes("Wishlist") && layoutHtml.includes("Trips") && layoutHtml.includes("Profile"));
+  assert(!layoutHtml.includes(">Messages<"));
 
   const navHtml = await ejs.renderFile(
     path.join(__dirname, "..", "views/includes/navbar.ejs"),
@@ -1448,8 +1502,15 @@ async function run() {
       q: "",
     },
   );
-  assert(navHtml.includes('data-trip-search="header"') && navHtml.includes('id="navWhereInput"'));
-  assert(navHtml.includes("Adults") && navHtml.includes("Children") && navHtml.includes("Infants"));
+  assert(
+    navHtml.includes('data-trip-search="header"') &&
+      navHtml.includes('id="navWhereInput"'),
+  );
+  assert(
+    navHtml.includes("Adults") &&
+      navHtml.includes("Children") &&
+      navHtml.includes("Infants"),
+  );
   assert(navHtml.includes('href="/bookings"') && navHtml.includes("My trips"));
   assert(
     navHtml.includes("Become a host") &&

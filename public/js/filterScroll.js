@@ -171,6 +171,19 @@ const updateListings = async (nextState) => {
       item.setAttribute("aria-pressed", String(isSelected));
     });
 
+    document.querySelectorAll("[data-mobile-category]").forEach((chip) => {
+      const chipCat = chip.getAttribute("data-mobile-category") || "";
+      const isSelected = chipCat === "" ? !nextState.category : nextState.category === chipCat;
+      chip.classList.toggle("is-active", isSelected);
+      chip.setAttribute("aria-pressed", String(isSelected));
+    });
+
+    const nextMobileDivider = nextDocument.querySelector(".m-explore-divider-head");
+    const currentMobileDivider = document.querySelector(".m-explore-divider-head");
+    if (nextMobileDivider && currentMobileDivider) {
+      currentMobileDivider.replaceWith(nextMobileDivider);
+    }
+
     window.initListingFavorites?.();
     window.initCardGalleries?.();
     window.syncTaxDisplay?.();

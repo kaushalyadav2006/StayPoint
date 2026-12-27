@@ -227,6 +227,7 @@ app.use((req, res, next) => {
   }
   res.locals.mapToken = process.env.MAP_TOKEN || "";
   res.locals.priceQuote = priceQuote;
+  res.locals.currentPath = req.path || "/";
   next();
 });
 

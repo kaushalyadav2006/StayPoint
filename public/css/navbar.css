@@ -698,8 +698,10 @@ html.dark-mode .header-trip-search {
 body:has(.listings-hero) .site-navbar .search-box {
   display: none !important;
 }
-body:not(:has(.listings-hero)) .nav-compact-search-pill {
-  display: none !important;
+@media (min-width: 1100px) {
+  body:not(:has(.listings-hero)) .nav-compact-search-pill {
+    display: none !important;
+  }
 }
 html.dark-mode .nav-action-link {
   color: #e4dcd9;

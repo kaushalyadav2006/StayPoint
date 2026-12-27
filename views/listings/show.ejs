@@ -38,7 +38,7 @@
   const activeUserBookedRanges = Array.isArray(typeof userBookedRanges !== 'undefined' ? userBookedRanges : null) ? userBookedRanges : [];
 %>
 
-<main class="listing-show-page sp-redesign-page">
+<main class="listing-show-page sp-redesign-page" data-recent-listing-id="<%= String(listing._id) %>">
   <div class="sp-show-topbar">
     <a href="/listings" class="sp-back-link"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> All stays</a>
     <div class="sp-top-actions">
