@@ -332,14 +332,14 @@
                 href="<%= directionsUrl %>"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="sp-bd-btn sp-bd-btn-primary"
+                class="sp-bd-btn sp-bd-btn-primary sp-bd-summary-desktop-cta"
               >
                 <i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i>
                 <span>Get directions</span>
               </a>
             <% } %>
             <% if (hotelPhone && !isListingHost && status !== "cancelled" && status !== "declined") { %>
-              <a href="tel:<%= hotelPhone %>" class="sp-bd-btn sp-bd-btn-outline">
+              <a href="tel:<%= hotelPhone %>" class="sp-bd-btn sp-bd-btn-outline sp-bd-summary-desktop-cta">
                 <i class="fa-solid fa-phone" aria-hidden="true"></i>
                 <span>Call hotel</span>
               </a>

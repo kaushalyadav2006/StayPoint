@@ -153,6 +153,10 @@
     let infants = 0;
 
     const isHeaderTripForm = form.dataset.tripSearch === "header";
+    const ANIMATION_MS = 350;
+    let headerAnimTimer = null;
+    let lastCollapsedWidth = 0;
+
     const syncHeaderCompactFormat = () => {
       if (!isHeaderTripForm) return;
       const expanded = form.classList.contains("is-expanded");
@@ -171,23 +175,102 @@
         whenSummary.textContent = expanded ? "Add dates" : "Any dates";
       }
     };
+
     const expandHeaderTripForm = () => {
-      if (isHeaderTripForm) {
-        form.classList.add("is-expanded");
-        siteNavbar?.classList.add("is-header-trip-expanded");
-        if (stickyBackdrop) stickyBackdrop.hidden = false;
-        syncHeaderCompactFormat();
+      if (!isHeaderTripForm) return;
+      if (headerAnimTimer) {
+        clearTimeout(headerAnimTimer);
+        headerAnimTimer = null;
       }
-    };
-    const collapseHeaderTripForm = () => {
-      if (isHeaderTripForm) {
-        form.classList.remove("is-expanded");
-        siteNavbar?.classList.remove("is-header-trip-expanded");
-        if (stickyBackdrop && !heroForm?.classList.contains("is-header-open")) {
-          stickyBackdrop.hidden = true;
+      const alreadyExpanded =
+        form.classList.contains("is-expanded") &&
+        !form.classList.contains("is-collapsing");
+      if (alreadyExpanded) return;
+
+      const currentRectWidth = Math.round(form.getBoundingClientRect().width);
+      if (!form.classList.contains("is-expanded") && currentRectWidth > 0) {
+        lastCollapsedWidth = currentRectWidth;
+      }
+      const startWidth =
+        currentRectWidth > 0 ? currentRectWidth : lastCollapsedWidth || 340;
+      const targetWidth = Math.min(
+        850,
+        Math.max(320, (window.innerWidth || 1280) - 48),
+      );
+
+      form.style.width = `${startWidth}px`;
+      void form.offsetWidth;
+
+      form.classList.remove("is-collapsing");
+      form.classList.add("is-expanded");
+      siteNavbar?.classList.add("is-header-trip-expanded");
+      if (stickyBackdrop) {
+        stickyBackdrop.classList.remove("is-closing");
+        stickyBackdrop.hidden = false;
+      }
+      syncHeaderCompactFormat();
+      form.style.width = `${targetWidth}px`;
+
+      headerAnimTimer = setTimeout(() => {
+        headerAnimTimer = null;
+        if (
+          form.classList.contains("is-expanded") &&
+          !form.classList.contains("is-collapsing")
+        ) {
+          form.style.width = "";
         }
-        syncHeaderCompactFormat();
+      }, ANIMATION_MS);
+    };
+
+    const finishCollapseHeaderTripForm = () => {
+      form.classList.remove("is-expanded", "is-collapsing");
+      siteNavbar?.classList.remove("is-header-trip-expanded");
+      form.style.width = "";
+      if (stickyBackdrop && !heroForm?.classList.contains("is-header-open")) {
+        stickyBackdrop.classList.remove("is-closing");
+        stickyBackdrop.hidden = true;
       }
+      syncHeaderCompactFormat();
+    };
+
+    const collapseHeaderTripForm = ({ immediate = false } = {}) => {
+      if (!isHeaderTripForm) return;
+      if (!form.classList.contains("is-expanded")) return;
+      if (immediate) {
+        if (headerAnimTimer) {
+          clearTimeout(headerAnimTimer);
+          headerAnimTimer = null;
+        }
+        finishCollapseHeaderTripForm();
+        return;
+      }
+      if (form.classList.contains("is-collapsing")) return;
+      if (headerAnimTimer) {
+        clearTimeout(headerAnimTimer);
+        headerAnimTimer = null;
+      }
+
+      const expandedWidth = Math.round(form.getBoundingClientRect().width);
+      const startWidth =
+        expandedWidth > 0
+          ? expandedWidth
+          : Math.min(850, (window.innerWidth || 1280) - 48);
+      const targetPillWidth = lastCollapsedWidth > 0 ? lastCollapsedWidth : 340;
+
+      form.style.width = `${startWidth}px`;
+      void form.offsetWidth;
+
+      form.classList.add("is-collapsing");
+      siteNavbar?.classList.remove("is-header-trip-expanded");
+      if (stickyBackdrop && !heroForm?.classList.contains("is-header-open")) {
+        stickyBackdrop.classList.add("is-closing");
+      }
+      form.style.width = `${targetPillWidth}px`;
+
+      headerAnimTimer = setTimeout(() => {
+        headerAnimTimer = null;
+        finishCollapseHeaderTripForm();
+      }, ANIMATION_MS);
     };
 
     function getState() {
@@ -295,10 +378,10 @@
       const hasUrlDates = Boolean(urlState.checkIn || urlState.checkOut);
       const hasUrlGuests = Boolean(
         urlState.guests > 0 ||
-          urlState.adults > 0 ||
-          urlState.children > 0 ||
-          urlState.infants > 0 ||
-          initialServerGuests > 0,
+        urlState.adults > 0 ||
+        urlState.children > 0 ||
+        urlState.infants > 0 ||
+        initialServerGuests > 0,
       );
       if (!hasUrlDates && !hasUrlGuests) {
         try {
@@ -507,7 +590,7 @@
         if (infants <= 0) infantsInput.disabled = true;
       }
       closePanels();
-      collapseHeaderTripForm();
+      collapseHeaderTripForm({ immediate: true });
       broadcastState(form, getState());
     });
 
@@ -571,23 +654,54 @@
     syncCompactPill(controllers[0].getState());
   }
 
-  const setHeaderSearchOpen = (open) => {
+  let heroModalCloseTimer = null;
+  const setHeaderSearchOpen = (open, { immediate = false } = {}) => {
     if (!heroForm) return;
     const isOpen = Boolean(open);
-    if (isOpen && heroSection) {
-      heroSection.style.minHeight = `${heroSection.offsetHeight}px`;
-    } else if (heroSection) {
-      heroSection.style.minHeight = "";
+    if (heroModalCloseTimer) {
+      clearTimeout(heroModalCloseTimer);
+      heroModalCloseTimer = null;
     }
-    siteNavbar?.classList.toggle("is-search-expanded", isOpen);
-    heroForm.classList.toggle("is-header-open", isOpen);
-    if (stickyBackdrop) stickyBackdrop.hidden = !isOpen;
-    stickyPill?.setAttribute("aria-expanded", String(isOpen));
-    if (!isOpen) {
-      controllers.forEach((ctrl) => ctrl.closePanels());
-    } else {
+    if (isOpen) {
+      if (heroSection) {
+        heroSection.style.minHeight = `${heroSection.offsetHeight}px`;
+      }
+      heroForm.classList.remove("is-header-closing");
+      siteNavbar?.classList.add("is-search-expanded");
+      heroForm.classList.add("is-header-open");
+      if (stickyBackdrop) {
+        stickyBackdrop.classList.remove("is-closing");
+        stickyBackdrop.hidden = false;
+      }
+      stickyPill?.setAttribute("aria-expanded", "true");
       heroForm.querySelector('[data-role="where"]')?.focus();
+      return;
     }
+
+    controllers.forEach((ctrl) => ctrl.closePanels());
+    stickyPill?.setAttribute("aria-expanded", "false");
+    if (immediate || !heroForm.classList.contains("is-header-open")) {
+      if (heroSection) heroSection.style.minHeight = "";
+      siteNavbar?.classList.remove("is-search-expanded");
+      heroForm.classList.remove("is-header-open", "is-header-closing");
+      if (stickyBackdrop) {
+        stickyBackdrop.classList.remove("is-closing");
+        stickyBackdrop.hidden = true;
+      }
+      return;
+    }
+    heroForm.classList.add("is-header-closing");
+    if (stickyBackdrop) stickyBackdrop.classList.add("is-closing");
+    heroModalCloseTimer = setTimeout(() => {
+      heroModalCloseTimer = null;
+      if (heroSection) heroSection.style.minHeight = "";
+      siteNavbar?.classList.remove("is-search-expanded");
+      heroForm.classList.remove("is-header-open", "is-header-closing");
+      if (stickyBackdrop) {
+        stickyBackdrop.classList.remove("is-closing");
+        stickyBackdrop.hidden = true;
+      }
+    }, 350);
   };
 
   if (stickyPill) {
@@ -632,7 +746,7 @@
   });
 
   heroForm?.addEventListener("submit", () => {
-    setHeaderSearchOpen(false);
+    setHeaderSearchOpen(false, { immediate: true });
   });
 
   if (heroSection && siteNavbar && typeof IntersectionObserver === "function") {

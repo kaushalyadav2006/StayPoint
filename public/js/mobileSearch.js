@@ -47,8 +47,9 @@
   };
 
   if (triggerBtn && modal) {
-    const closeModal = ({ fromPopstate = false } = {}) => {
-      if (modal.hidden) return;
+    let closeAnimTimer = null;
+    const finalizeModalClose = ({ fromPopstate = false } = {}) => {
+      modal.classList.remove("is-closing");
       modal.hidden = true;
       triggerBtn.setAttribute("aria-expanded", "false");
       document.documentElement.classList.remove("m-modal-open");
@@ -65,7 +66,29 @@
       triggerBtn.focus();
     };
 
+    const closeModal = ({ fromPopstate = false, immediate = false } = {}) => {
+      if (modal.hidden) return;
+      if (closeAnimTimer) {
+        clearTimeout(closeAnimTimer);
+        closeAnimTimer = null;
+      }
+      if (immediate) {
+        finalizeModalClose({ fromPopstate });
+        return;
+      }
+      modal.classList.add("is-closing");
+      closeAnimTimer = setTimeout(() => {
+        closeAnimTimer = null;
+        finalizeModalClose({ fromPopstate });
+      }, 350);
+    };
+
     const openModal = () => {
+      if (closeAnimTimer) {
+        clearTimeout(closeAnimTimer);
+        closeAnimTimer = null;
+      }
+      modal.classList.remove("is-closing");
       modal.hidden = false;
       triggerBtn.setAttribute("aria-expanded", "true");
       document.documentElement.classList.add("m-modal-open");
@@ -135,9 +158,7 @@
       const dLng = (lng2 - lng1) * rad;
       const a =
         Math.sin(dLat / 2) ** 2 +
-        Math.cos(lat1 * rad) *
-          Math.cos(lat2 * rad) *
-          Math.sin(dLng / 2) ** 2;
+        Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2;
       return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     };
 
@@ -180,7 +201,12 @@
               const lat = Number(row.getAttribute("data-lat"));
               const lng = Number(row.getAttribute("data-lng"));
               if (Number.isFinite(lat) && Number.isFinite(lng)) {
-                const d = haversineKm(coords.latitude, coords.longitude, lat, lng);
+                const d = haversineKm(
+                  coords.latitude,
+                  coords.longitude,
+                  lat,
+                  lng,
+                );
                 if (d < bestDist) {
                   bestDist = d;
                   bestCity = row.getAttribute("data-mobile-dest") || "";

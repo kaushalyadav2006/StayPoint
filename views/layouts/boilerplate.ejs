@@ -41,17 +41,17 @@
     <link rel="stylesheet" href="/css/rating.css" />
     <script src="https://api.mapbox.com/mapbox-gl-js/v3.21.0/mapbox-gl.js"></script>
   </head>
-  <body>
-    <%
-      const activePath = typeof currentPath === "string" ? currentPath : "/";
-      const isProfilePage = activePath.startsWith("/profile");
-      const isListingsIndexPage = activePath === "/" || activePath === "/listings";
-      const showGlobalMobileSearch = !isProfilePage && !isListingsIndexPage;
-      const isExploreActive = activePath === "/" || (activePath.startsWith("/listings") && !activePath.startsWith("/listings/wishlist") && !activePath.startsWith("/listings/new"));
-      const isWishlistActive = activePath.startsWith("/listings/wishlist");
-      const isTripsActive = activePath.startsWith("/bookings") || activePath.startsWith("/host/bookings");
-      const isProfileActive = activePath.startsWith("/profile") || activePath.startsWith("/login") || activePath.startsWith("/signup");
-    %>
+  <%
+    const activePath = typeof currentPath === "string" ? currentPath : "/";
+    const isProfilePage = activePath.startsWith("/profile");
+    const isListingsIndexPage = activePath === "/" || activePath === "/listings";
+    const showGlobalMobileSearch = !isProfilePage && !isListingsIndexPage;
+    const isExploreActive = activePath === "/" || (activePath.startsWith("/listings") && !activePath.startsWith("/listings/wishlist") && !activePath.startsWith("/listings/new"));
+    const isWishlistActive = activePath.startsWith("/listings/wishlist");
+    const isTripsActive = activePath.startsWith("/bookings") || activePath.startsWith("/host/bookings");
+    const isProfileActive = activePath.startsWith("/profile") || activePath.startsWith("/login") || activePath.startsWith("/signup");
+  %>
+  <body class="<%= isProfilePage ? 'sp-profile-route' : '' %>">
     <%- include("../includes/navbar.ejs")%>
     <% if (showGlobalMobileSearch) { %>
       <div class="m-global-top-wrap">
@@ -61,26 +61,29 @@
               <img src="/staypoint-logo.svg" alt="StayPoint logo" width="28" height="28" />
               <span>StayPoint</span>
             </a>
-            <button
-              type="button"
-              class="m-top-theme-btn"
-              data-mobile-theme-trigger
-              aria-label="Toggle dark mode"
-            >
-              <i class="fa-solid fa-moon" aria-hidden="true"></i>
-            </button>
+            <div class="m-top-actions">
+              <button
+                type="button"
+                id="mobileSearchTrigger"
+                class="m-top-search-btn"
+                aria-label="Start your search"
+                aria-haspopup="dialog"
+                aria-controls="mobileFullSearchModal"
+                aria-expanded="false"
+              >
+                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                <span class="visually-hidden">Start your search</span>
+              </button>
+              <button
+                type="button"
+                class="m-top-theme-btn"
+                data-mobile-theme-trigger
+                aria-label="Toggle dark mode"
+              >
+                <i class="fa-solid fa-moon" aria-hidden="true"></i>
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            id="mobileSearchTrigger"
-            class="m-search-pill-btn"
-            aria-haspopup="dialog"
-            aria-controls="mobileFullSearchModal"
-            aria-expanded="false"
-          >
-            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-            <span class="m-search-pill-label">Start your search</span>
-          </button>
         </div>
       </div>
     <% } %>
