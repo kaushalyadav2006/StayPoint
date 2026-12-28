@@ -15151,10 +15151,10 @@ body:has(.sp-redesign-page) {
 
 /* Booking card */
 .sp-booking-card {
-  padding: 1.4rem;
-  border: 1px solid var(--sp-line);
+  padding: 24px;
+  border: 1px solid #eee3e3;
   border-radius: 20px;
-  background: var(--sp-white);
+  background: #ffffff;
   box-shadow: 0 12px 32px rgba(43, 34, 36, 0.06);
   display: grid;
   gap: 0.9rem;
@@ -15166,6 +15166,11 @@ body:has(.sp-redesign-page) {
   flex-wrap: wrap;
   gap: 0.4rem;
 }
+.sp-price-gst-right {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #665b5d;
+}
 .sp-price-amount {
   font-size: 1.55rem;
   font-weight: 800;
@@ -15174,7 +15179,7 @@ body:has(.sp-redesign-page) {
 }
 .sp-price-unit {
   font-size: 0.9rem;
-  color: var(--sp-soft);
+  color: #665b5d;
 }
 .sp-tax-caption {
   font-size: 0.78rem;
@@ -15431,12 +15436,12 @@ body:has(.sp-redesign-page) {
   padding-top: 0.25rem;
 }
 
-/* Estimate, buttons, info */
+/* Estimate, cancellation charges, buttons, info */
 .sp-estimate-box {
-  padding: 0.85rem;
-  border: 1px solid var(--sp-line-soft);
+  padding: 0.9rem 0.95rem;
+  border: 1px solid #eee3e3;
   border-radius: 14px;
-  background: #fffafa;
+  background: #faf7f6;
   display: grid;
   gap: 0.45rem;
   font-size: 0.83rem;
@@ -15444,18 +15449,110 @@ body:has(.sp-redesign-page) {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    color: var(--sp-soft);
+    gap: 0.65rem;
+    color: #665b5d;
+    strong {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
   }
 }
 .sp-estimate-total {
-  padding-top: 0.45rem;
-  border-top: 1px dashed var(--sp-line);
+  padding-top: 0.5rem;
+  border-top: 1px dashed #eee3e3;
   color: var(--sp-ink) !important;
   font-size: 0.96rem;
   font-weight: 800;
   strong {
-    color: var(--sp-pink);
+    color: #c22d42;
   }
+}
+.sp-cancellation-box {
+  padding: 0.78rem 0.95rem;
+  border: 1px solid #eee3e3;
+  border-radius: 14px;
+  background: #faf7f6;
+}
+.sp-cancellation-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--sp-ink);
+  cursor: pointer;
+  user-select: none;
+  &::-webkit-details-marker {
+    display: none;
+  }
+  .fa-chevron-down {
+    font-size: 0.78rem;
+    color: #665b5d;
+    transition: transform 0.16s ease;
+  }
+}
+.sp-cancellation-disclosure[open] .sp-cancellation-summary .fa-chevron-down {
+  transform: rotate(180deg);
+}
+.sp-cancellation-body {
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px dashed #eee3e3;
+  display: grid;
+  gap: 0.45rem;
+}
+.sp-cancellation-head {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--sp-ink);
+}
+.sp-cancellation-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.sp-cancellation-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.65rem;
+  font-size: 0.8rem;
+  color: #665b5d;
+}
+.sp-cancellation-row strong {
+  color: var(--sp-ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sp-cancellation-row strong.is-free {
+  color: #15803d;
+}
+.sp-cancellation-sub {
+  margin: 0.15rem 0 0;
+  font-size: 0.74rem;
+  color: #665b5d;
+  line-height: 1.35;
+}
+.sp-cancellation-policy-link {
+  justify-self: start;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: #c22d42;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.sp-hold-note {
+  margin: -0.25rem 0 0;
+  text-align: center;
+  font-size: 0.75rem;
+  color: #665b5d;
 }
 .sp-primary-guest-fields {
   display: grid;
@@ -15467,13 +15564,13 @@ body:has(.sp-redesign-page) {
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: 46px;
-  padding: 0.7rem 1.25rem;
+  min-height: 52px;
+  padding: 0.75rem 1.25rem;
   border: 0;
   border-radius: 999px;
-  background: var(--sp-pink);
-  color: var(--sp-white);
-  font-size: 0.94rem;
+  background: #c22d42;
+  color: #ffffff;
+  font-size: 0.96rem;
   font-weight: 700;
   text-decoration: none;
   cursor: pointer;
@@ -15482,8 +15579,12 @@ body:has(.sp-redesign-page) {
     background-color 0.15s ease,
     transform 0.12s ease;
   &:hover:not(:disabled) {
-    background: #be123c;
-    color: var(--sp-white);
+    background: #a82437;
+    color: #ffffff;
+  }
+  &:focus-visible {
+    outline: 2px solid #c22d42;
+    outline-offset: 2px;
   }
   &:disabled {
     opacity: 0.55;
@@ -15515,13 +15616,46 @@ body:has(.sp-redesign-page) {
   color: var(--sp-soft);
 }
 .sp-info-subblock {
-  strong {
+  > strong {
     display: block;
     color: var(--sp-ink);
-    margin-bottom: 0.25rem;
+    font-size: 0.82rem;
+    margin-bottom: 0.35rem;
   }
-  p {
-    margin: 0 0 0.4rem;
+  > p {
+    margin: 0 0 0.5rem;
+    line-height: 1.45;
+  }
+  .booking-cancellation-policy {
+    padding: 0.85rem 0.95rem;
+    border: 1px solid #eee3e3;
+    border-radius: 14px;
+    background: #faf7f6;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: #665b5d;
+    h3 {
+      margin: 0 0 0.45rem;
+      color: var(--sp-ink);
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+    ul {
+      gap: 0.35rem;
+      padding-left: 1.1rem;
+    }
+    li strong {
+      color: var(--sp-ink);
+      font-weight: 700;
+    }
+    p {
+      margin: 0.6rem 0 0;
+      padding-top: 0.55rem;
+      border-top: 1px dashed #eee3e3;
+      font-size: 0.73rem;
+      color: #665b5d;
+      line-height: 1.4;
+    }
   }
 }
 .booking-cancel-action-wrap {
@@ -16513,15 +16647,19 @@ html.dark-mode .sp-danger-card h2 {
 }
 
 .sp-grouped-picker-box {
-  border: 1px solid #2b2224;
+  border: 1px solid #eee3e3;
   border-radius: 14px;
   background: #ffffff;
   overflow: hidden;
 }
 
+.sp-grouped-picker-box:focus-within {
+  border-color: #2b2224;
+}
+
 .sp-grouped-picker-box .sp-grouped-guests {
   border: 0;
-  border-top: 1px solid #eadbd8;
+  border-top: 1px solid #eee3e3;
   border-radius: 0;
   padding: 0.65rem 0.8rem;
 }
@@ -16531,16 +16669,16 @@ html.dark-mode .sp-danger-card h2 {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.45rem 0.7rem;
-  border: 1px solid #eadbd8;
-  border-radius: 10px;
-  background: #fdf9f8;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #eee3e3;
+  border-radius: 12px;
+  background: #faf7f6;
   font-size: 0.8rem;
   color: #2b2224;
 }
 .sp-existing-more,
 .sp-existing-view-link {
-  color: #e11d48;
+  color: #c22d42;
   font-weight: 700;
   text-decoration: none;
   margin-left: 0.25rem;
@@ -16553,7 +16691,7 @@ html.dark-mode .sp-danger-card h2 {
 .sp-stay-times-line {
   margin: 0;
   font-size: 0.77rem;
-  color: #6b5d60;
+  color: #665b5d;
 }
 
 .sp-stay-length-inline {
@@ -16689,8 +16827,31 @@ html.dark-mode .sp-calendar-panel[open] {
 }
 html.dark-mode .sp-stay-times-line,
 html.dark-mode .sp-stay-length-inline label,
-html.dark-mode .sp-someone-else-note {
+html.dark-mode .sp-someone-else-note,
+html.dark-mode .sp-price-gst-right,
+html.dark-mode .sp-cancellation-row,
+html.dark-mode .sp-cancellation-sub,
+html.dark-mode .sp-hold-note {
   color: #a99f9c;
+}
+html.dark-mode .sp-cancellation-box,
+html.dark-mode .sp-estimate-box {
+  background: #1c1819;
+  border-color: #3f3537;
+}
+html.dark-mode .sp-cancellation-head,
+html.dark-mode .sp-cancellation-summary,
+html.dark-mode .sp-cancellation-row strong {
+  color: #f5eff0;
+}
+html.dark-mode .sp-cancellation-body {
+  border-top-color: #3f3537;
+}
+html.dark-mode .sp-cancellation-summary .fa-chevron-down {
+  color: #a99f9c;
+}
+html.dark-mode .sp-cancellation-row strong.is-free {
+  color: #4ade80;
 }
 html.dark-mode .sp-calendar-panel-head,
 html.dark-mode .sp-someone-else-toggle {
@@ -16703,7 +16864,7 @@ html.dark-mode .sp-booking-badge-thirdparty {
 }
 @media (max-width: 400px) {
   .sp-booking-card {
-    padding: 1rem;
+    padding: 18px 16px;
   }
   .sp-stay-length-inline {
     flex-direction: column;

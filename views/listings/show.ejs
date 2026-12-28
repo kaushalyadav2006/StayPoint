@@ -125,8 +125,9 @@
         <div class="sp-card-price-head">
           <div class="sp-price-line">
             <span class="sp-price-amount">&#8377;<%= totalPrice.toLocaleString("en-IN") %></span>
-            <span class="sp-price-unit">/ night &middot; <%= nightlyQuote.gstRate > 0 ? "incl. GST" : "GST exempt" %></span>
+            <span class="sp-price-unit">/ night</span>
           </div>
+          <span class="sp-price-gst-right"><%= nightlyQuote.gstRate > 0 ? "incl. GST" : "GST exempt" %></span>
         </div>
 
         <% if (isOwner) { %>
@@ -198,16 +199,10 @@
           <a href="/listings/<%= listing.slug %>/book" class="sp-pink-pill-btn booking-cta">Sign in to reserve</a>
           <details class="sp-info-disclosure">
             <summary class="sp-info-summary">
-              <span>Price &amp; booking info</span>
+              <span>Discounts and Cancellation policy</span>
               <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
             </summary>
             <div class="sp-info-body">
-              <div class="sp-info-subblock">
-                <strong>Nightly rate &amp; GST</strong>
-                <p>
-                  <%= nightlyQuote.gstRate > 0 ? `Base ₹${basePrice.toLocaleString("en-IN")} + ₹${gstAmount.toLocaleString("en-IN")} ${nightlyQuote.gstLabel} per night` : `Base ₹${basePrice.toLocaleString("en-IN")} · ${nightlyQuote.gstLabel || "GST exempt"}` %>
-                </p>
-              </div>
               <% if (discountBadges.length) { %>
                 <div class="sp-info-subblock">
                   <strong>Available stay discounts</strong>
@@ -395,11 +390,11 @@
             <% } %>
 
             <div id="customTimeFields" class="sp-date-pair" hidden>
-              <div class="sp-field">
+              <div id="startTimeFieldWrap" class="sp-field">
                 <label for="startTime">Check-in time</label>
                 <input id="startTime" name="booking[startTime]" type="time" class="sp-control" value="<%= initialInterval.startTime || '14:00' %>">
               </div>
-              <div class="sp-field">
+              <div id="endTimeFieldWrap" class="sp-field">
                 <label for="endTime">Check-out time</label>
                 <input id="endTime" name="booking[endTime]" type="time" class="sp-control" value="<%= initialInterval.endTime || '11:00' %>">
               </div>
@@ -416,6 +411,41 @@
 
             <div id="bookingConflictAlert" class="booking-conflict-alert" role="alert" hidden></div>
 
+            <!-- Live fare breakdown (after dates are picked) -->
+            <div
+              id="bookingEstimate"
+              class="sp-estimate-box"
+              data-nightly-price="<%= basePrice %>"
+              data-discounts='<%- JSON.stringify(listingDiscounts).replace(/'/g, "&#39;") %>'
+              data-guest-pricing='<%- JSON.stringify(listingGuestPricing).replace(/'/g, "&#39;") %>'
+              hidden
+            >
+              <div>
+                <span class="sp-estimate-label-stack">
+                  <span id="bookingEstimateNights"></span>
+                  <small id="bookingEstimateSub" class="sp-estimate-sub" hidden></small>
+                </span>
+                <strong id="bookingEstimateSubtotal"></strong>
+              </div>
+              <div id="bookingEstimateGuestFeeRow" hidden><span id="bookingEstimateGuestFeeLabel">Child / Infant charges</span><strong id="bookingEstimateGuestFee"></strong></div>
+              <div id="bookingEstimateDiscountRow" class="booking-discount-line" hidden><span id="bookingEstimateDiscountLabel">Discount</span><strong id="bookingEstimateDiscount"></strong></div>
+              <div><span id="bookingEstimateGstLabel"><%= nightlyQuote.gstLabel || "GST" %></span><strong id="bookingEstimateGst"></strong></div>
+              <div class="sp-estimate-total"><span>Total</span><strong id="bookingEstimateTotal"></strong></div>
+            </div>
+
+            <!-- Dynamic cancellation charges dropdown (after dates are picked) -->
+            <details id="cancellationChargesBox" class="sp-cancellation-box sp-cancellation-disclosure" hidden>
+              <summary class="sp-cancellation-summary">
+                <span>Cancellation charges</span>
+                <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+              </summary>
+              <div class="sp-cancellation-body">
+                <ul id="cancellationSlabsList" class="sp-cancellation-list"></ul>
+                <p class="sp-cancellation-sub">No-show: no refund. GST is refunded on cancellation.</p>
+                <button type="button" id="viewFullPolicyBtn" class="sp-cancellation-policy-link">View full policy</button>
+              </div>
+            </details>
+
             <!-- Primary guest details (shown once valid dates are chosen or continuing for someone else) -->
             <div id="primaryGuestSection" class="sp-primary-guest-fields" hidden>
               <div id="bookingForSomeoneElseWrap" class="sp-someone-else-wrap">
@@ -431,7 +461,7 @@
               <div class="sp-date-pair">
                 <div class="sp-field">
                   <label id="guestPhoneLabel" for="guestPhone">Mobile <span class="required-star" aria-hidden="true">*</span></label>
-                  <input id="guestPhone" name="booking[guestPhone]" type="tel" class="sp-control" inputmode="tel" required minlength="10" maxlength="16" value="<%= currUser.phone || '' %>" data-self-value="<%= currUser.phone || '' %>" autocomplete="tel-national" placeholder="10-digit">
+                  <input id="guestPhone" name="booking[guestPhone]" type="tel" class="sp-control" inputmode="tel" required minlength="10" maxlength="16" value="<%= currUser.phone || '' %>" data-self-value="<%= currUser.phone || '' %>" autocomplete="tel-national" placeholder="Mobile no.">
                 </div>
                 <div class="sp-field">
                   <label id="guestEmailLabel" for="guestEmail">Email <span id="guestEmailReqStar" class="required-star" aria-hidden="true">*</span></label>
@@ -487,107 +517,27 @@
               </details>
             </div>
 
-            <!-- Live fare breakdown & Total above Reserve button (shown after dates are picked) -->
-            <div
-              id="bookingEstimate"
-              class="sp-estimate-box"
-              data-nightly-price="<%= basePrice %>"
-              data-discounts='<%- JSON.stringify(listingDiscounts).replace(/'/g, "&#39;") %>'
-              data-guest-pricing='<%- JSON.stringify(listingGuestPricing).replace(/'/g, "&#39;") %>'
-              hidden
-            >
-              <div id="bookingEstimateDiscountRow" class="booking-discount-line" hidden><span id="bookingEstimateDiscountLabel">Discount</span><strong id="bookingEstimateDiscount"></strong></div>
-              <div id="bookingEstimateGuestFeeRow" hidden><span id="bookingEstimateGuestFeeLabel">Child / Infant charges</span><strong id="bookingEstimateGuestFee"></strong></div>
-              <div><span id="bookingEstimateNights"></span><strong id="bookingEstimateSubtotal"></strong></div>
-              <div><span id="bookingEstimateGstLabel"><%= nightlyQuote.gstLabel || "GST" %></span><strong id="bookingEstimateGst"></strong></div>
-              <div class="sp-estimate-total"><span>Total</span><strong id="bookingEstimateTotal"></strong></div>
-            </div>
-
             <div id="bookingPaymentAlert" class="booking-payment-alert" role="alert" hidden></div>
 
-            <!-- 5. Primary button -->
+            <!-- Primary button -->
             <button id="bookingContinueBtn" class="sp-pink-pill-btn" type="submit">
               Select dates
             </button>
+
+            <p id="holdNoteLine" class="sp-hold-note" hidden>
+              We hold your room for 15 minutes while you pay.
+            </p>
           </form>
 
           <%- include("_booking-review-dialog.ejs") %>
 
-          <!-- 6. Collapsed section: Price & booking info -->
-          <details class="sp-info-disclosure">
+          <!-- 6. Collapsed section: Discounts and Cancellation policy -->
+          <details id="priceBookingInfoAccordion" class="sp-info-disclosure">
             <summary class="sp-info-summary">
-              <span>Price &amp; booking info</span>
+              <span>Discounts and Cancellation policy</span>
               <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
             </summary>
             <div class="sp-info-body">
-              <div class="sp-info-subblock">
-                <strong>Nightly rate &amp; GST</strong>
-                <p>
-                  <%= nightlyQuote.gstRate > 0 ? `Base ₹${basePrice.toLocaleString("en-IN")} + ₹${gstAmount.toLocaleString("en-IN")} ${nightlyQuote.gstLabel} per night` : `Base ₹${basePrice.toLocaleString("en-IN")} · ${nightlyQuote.gstLabel || "GST exempt"}` %>
-                </p>
-              </div>
-              <% if (activeUserListingStays.length) { %>
-                <div class="sp-info-subblock">
-                  <strong><%= activeUserListingStays.length === 1 ? 'Your existing booking' : `Your existing bookings (${activeUserListingStays.length})` %></strong>
-                  <% activeUserListingStays.slice(0, 3).forEach((ulbItem) => { %>
-                    <% const userBookingStatus = ulbItem.status || 'pending'; %>
-                    <div class="sp-existing-stay-item">
-                      <div class="sp-existing-mini">
-                        <span>
-                          <%= new Date(ulbItem.checkIn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) %> &ndash; <%= new Date(ulbItem.checkOut).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) %>
-                          &middot; <em><%= userBookingStatus %></em>
-                          <% if (ulbItem.bookingForSomeoneElse && ulbItem.guestName) { %>
-                            &middot; For <%= ulbItem.guestName %>
-                          <% } %>
-                        </span>
-                        <a href="/bookings/<%= ulbItem._id %>">View</a>
-                      </div>
-                      <%
-                        const canCancelThisStay = typeof canGuestCancelBooking === "function"
-                          ? canGuestCancelBooking(ulbItem)
-                          : (userListingBooking && String(ulbItem._id) === String(userListingBooking._id) && Boolean(canCancelUserListingBooking));
-                      %>
-                      <% if (canCancelThisStay) { %>
-                        <%
-                          const ulbPaid = ulbItem.paymentStatus === "paid";
-                          const ulbQuote = typeof priceQuote === "function" ? priceQuote({ ...ulbItem, listing }) : null;
-                          const ulbPreview = ulbPaid && typeof computeGuestCancellationDetails === "function"
-                            ? computeGuestCancellationDetails({ ...ulbItem, listing })
-                            : null;
-                          const ulbPayload = {
-                            title: listing.title || "StayPoint booking",
-                            location: [listing.location, listing.country].filter(Boolean).join(", "),
-                            refLabel: `Booking #${String(ulbItem._id).slice(-8).toUpperCase()}`,
-                            imageUrl: galleryImages[0]?.url || "",
-                            checkInLabel: new Date(ulbItem.checkIn).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }),
-                            checkOutLabel: new Date(ulbItem.checkOut).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }),
-                            durationLabel: ulbQuote?.durationLabel || "Stay",
-                            guestsLabel: `${ulbItem.guests || 1} ${Number(ulbItem.guests || 1) === 1 ? "guest" : "guests"}`,
-                            isPaid: ulbPaid,
-                            totalAmount: Number(ulbItem.totalAmount || 0),
-                            preview: ulbPreview,
-                            cancelAction: `/bookings/${ulbItem._id}/cancel`,
-                            redirectTo: `/listings/${listing.slug}`,
-                          };
-                        %>
-                        <form method="POST" action="/bookings/<%= ulbItem._id %>/cancel" class="mt-1">
-                          <input type="hidden" name="redirectTo" value="/listings/<%= listing.slug %>">
-                          <button
-                            type="submit"
-                            class="sp-text-danger-btn"
-                            data-open-cancel-preview
-                            data-cancel-preview='<%- JSON.stringify(ulbPayload).replace(/'/g, "&#39;") %>'
-                          >Cancel booking</button>
-                        </form>
-                      <% } %>
-                    </div>
-                  <% }) %>
-                  <% if (activeUserListingStays.length > 3) { %>
-                    <a href="/bookings" class="sp-existing-view-link mt-1">View all (<%= activeUserListingStays.length %>)</a>
-                  <% } %>
-                </div>
-              <% } %>
-
               <% if (discountBadges.length) { %>
                 <div class="sp-info-subblock">
                   <strong>Available stay discounts</strong>
@@ -599,7 +549,7 @@
                 </div>
               <% } %>
 
-              <div class="sp-info-subblock">
+              <div class="sp-info-subblock" id="fullCancellationPolicyBlock">
                 <strong>Room hold &amp; refund policy</strong>
                 <p>Rooms are held atomically for 15 minutes during payment. Full refund if room capacity becomes unavailable.</p>
                 <%- include("_booking-cancellation-policy.ejs") %>

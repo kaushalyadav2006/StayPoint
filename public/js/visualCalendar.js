@@ -201,11 +201,32 @@
 
         btn.addEventListener("click", () => {
           if (!checkInEl || !checkOutEl) return;
-          if (!checkInEl.value || (checkInEl.value && checkOutEl.value) || iso <= checkInEl.value) {
+          const stayMode = container.dataset.stayMode || "standard_night";
+          const isAutoDuration =
+            stayMode === "day_use_3" ||
+            stayMode === "day_use_6" ||
+            stayMode === "half_day_12";
+          const allowSameDay = stayMode === "custom";
+          if (isAutoDuration) {
+            delete container.dataset.selectingEnd;
+            checkInEl.value = iso;
+            checkInEl.dispatchEvent(new Event("change", { bubbles: true }));
+          } else if (allowSameDay && container.dataset.selectingEnd === "true" && checkInEl.value && iso >= checkInEl.value) {
+            delete container.dataset.selectingEnd;
+            checkOutEl.value = iso;
+            checkOutEl.dispatchEvent(new Event("change", { bubbles: true }));
+          } else if (
+            !checkInEl.value ||
+            (checkInEl.value && checkOutEl.value) ||
+            (allowSameDay ? iso < checkInEl.value : iso <= checkInEl.value)
+          ) {
+            if (allowSameDay) container.dataset.selectingEnd = "true";
+            else delete container.dataset.selectingEnd;
             checkInEl.value = iso;
             checkOutEl.value = "";
             checkInEl.dispatchEvent(new Event("change", { bubbles: true }));
           } else {
+            delete container.dataset.selectingEnd;
             checkOutEl.value = iso;
             checkOutEl.dispatchEvent(new Event("change", { bubbles: true }));
           }

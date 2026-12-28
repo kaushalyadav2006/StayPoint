@@ -2278,7 +2278,7 @@ async function run() {
   assert(showBookingCardHtml.includes('id="earlyCheckInRequested"'));
   assert(showBookingCardHtml.includes('id="lateCheckOutRequested"'));
   assert(showBookingCardHtml.includes('id="specialRequests"'));
-  assert(showBookingCardHtml.includes("Price &amp; booking info"));
+  assert(showBookingCardHtml.includes("Discounts and Cancellation policy"));
   assert(showBookingCardHtml.includes("Select dates"));
 
   console.log("ALL SMOKE TESTS PASSED");

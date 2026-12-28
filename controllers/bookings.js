@@ -1816,18 +1816,33 @@ async function validateBookingCreationInput({
   const startDate = interval.checkInDate;
   const endDate = interval.checkOutDate;
   const todayIst = getTodayIst();
+  const now = new Date();
   if (
     !startDate ||
     !endDate ||
     !interval.startAt ||
-    !interval.endAt ||
-    startDate < todayIst ||
-    interval.endAt <= interval.startAt
+    !interval.endAt
   ) {
     return {
       ok: false,
       statusCode: 400,
-      message: "Choose valid future dates with check-out after check-in.",
+      message: "Choose valid check-in and check-out dates and times.",
+      redirectUrl: `/listings/${listingId}#booking`,
+    };
+  }
+  if (startDate < todayIst || interval.startAt <= now) {
+    return {
+      ok: false,
+      statusCode: 400,
+      message: "Choose a future check-in date and time in IST.",
+      redirectUrl: `/listings/${listingId}#booking`,
+    };
+  }
+  if (interval.endAt <= interval.startAt) {
+    return {
+      ok: false,
+      statusCode: 400,
+      message: "Check-out date and time must be after check-in.",
       redirectUrl: `/listings/${listingId}#booking`,
     };
   }
@@ -5563,19 +5578,34 @@ module.exports.getListingBookingQuote = async (req, res) => {
     endTime: rawSource.endTime,
   });
   const todayIst = getTodayIst();
+  const now = new Date();
   if (
     !interval.checkInDate ||
     !interval.checkOutDate ||
     !interval.startAt ||
-    !interval.endAt ||
-    interval.checkInDate < todayIst ||
-    interval.endAt <= interval.startAt
+    !interval.endAt
   ) {
     return res.status(400).json({
       ok: false,
       available: false,
       reason: "invalid-dates",
-      message: "Choose valid future dates with check-out after check-in.",
+      message: "Choose valid check-in and check-out dates and times.",
+    });
+  }
+  if (interval.checkInDate < todayIst || interval.startAt <= now) {
+    return res.status(400).json({
+      ok: false,
+      available: false,
+      reason: "past-checkin-time",
+      message: "Choose a future check-in date and time in IST.",
+    });
+  }
+  if (interval.endAt <= interval.startAt) {
+    return res.status(400).json({
+      ok: false,
+      available: false,
+      reason: "invalid-dates",
+      message: "Check-out date and time must be after check-in.",
     });
   }
 
@@ -5601,7 +5631,6 @@ module.exports.getListingBookingQuote = async (req, res) => {
   const bookingForSomeoneElse = parseBookingForSomeoneElseFlag(
     rawSource.bookingForSomeoneElse,
   );
-  const now = new Date();
   await expireStaleListingHolds(listing._id, now);
   const availability = await checkBookingAvailability({
     listing,

@@ -144,6 +144,7 @@ async function run() {
           price: 2000,
           totalRooms: 4,
           maxGuestsPerRoom: 2,
+          discounts: { longStay3Percent: 10, weeklyPercent: 15 },
           geometry: { type: "Point", coordinates: [77.7064, 28.9845] },
           owner: hostUser._id,
         },
@@ -217,8 +218,11 @@ async function run() {
     assert(anonHtml.includes("incl. GST"), "Card header must show incl. GST");
     assert(anonHtml.includes("Check-in 2 PM &middot; Check-out 11 AM"));
     assert(anonHtml.includes("Sign in to reserve"));
-    assert(anonHtml.includes("Price &amp; booking info"));
+    assert(anonHtml.includes("Discounts and Cancellation policy"));
+    assert(!anonHtml.includes("Nightly rate &amp; GST"));
     assert(!anonHtml.includes("Discounts and booking info"));
+    assert(!anonHtml.includes("Your existing booking"));
+    assert(!anonHtml.includes("Cancel booking"));
 
     // 2. User with multiple upcoming bookings -> single line + "+2 more" + View
     await Booking.create([
@@ -286,8 +290,157 @@ async function run() {
     );
     assert(loggedInHtml.includes("You&rsquo;re staying"), "Single-line upcoming notice expected");
     assert(loggedInHtml.includes("+2 more"), "+N more link expected when multiple stays");
+    assert(loggedInHtml.includes('id="cancellationChargesBox"'), "Cancellation charges box must exist");
+    assert(loggedInHtml.includes("No-show: no refund. GST is refunded on cancellation."));
+    assert(loggedInHtml.includes('id="viewFullPolicyBtn"'));
+    assert(loggedInHtml.includes('id="holdNoteLine"'));
+    assert(loggedInHtml.includes("We hold your room for 15 minutes while you pay."));
+    assert(!loggedInHtml.includes("Your existing booking"), "Accordion must not contain Your existing booking");
+    assert(!loggedInHtml.includes("Cancel booking"), "Accordion must not contain Cancel booking");
     assert(!loggedInHtml.includes("Dates badalni hain?"), "No Hinglish hint on listing card");
     assert(!loggedInHtml.includes("View availability"), "View availability link should be removed from outside card");
+
+    // 2b. Cancellation charges parity & slab hiding checks (Today, 3 days away, 10 days away + discounted long stay)
+    const todayIso = futureIstDateIso(0);
+    const todayOutIso = futureIstDateIso(1);
+    const d3Iso = futureIstDateIso(3);
+    const d5Iso = futureIstDateIso(5);
+    const d18Iso = futureIstDateIso(18);
+
+    const quoteTodayRes = createMockRes();
+    await bookingController.getListingBookingQuote(
+      createMockReq({
+        user: otherUser,
+        params: { id: String(multiRoomListing._id) },
+        query: {
+          checkIn: todayIso,
+          checkOut: todayOutIso,
+          startTime: "23:55",
+          endTime: "11:00",
+          adults: "1",
+        },
+      }),
+      quoteTodayRes,
+    );
+    assert.strictEqual(quoteTodayRes.body.available, true);
+    const cancelTodayServer = computeGuestCancellationDetails({
+      ...quoteTodayRes.body.quote,
+      checkIn: todayIso,
+      checkOut: todayOutIso,
+    });
+    assert.strictEqual(cancelTodayServer.daysUntilCheckIn, 0);
+    assert.strictEqual(cancelTodayServer.cancellationFee, Math.round(quoteTodayRes.body.quote.subtotal * 0.5));
+
+    // 2c. Short stays & custom same-day validation rules on server
+    // - 3 hrs same day (11:00 - 14:00) on future day
+    const short3hRes = createMockRes();
+    await bookingController.getListingBookingQuote(
+      createMockReq({
+        user: otherUser,
+        params: { id: String(multiRoomListing._id) },
+        query: { checkIn: d3Iso, checkOut: d3Iso, startTime: "11:00", endTime: "14:00", adults: "1" },
+      }),
+      short3hRes,
+    );
+    assert.strictEqual(short3hRes.statusCode, 200);
+    assert.strictEqual(short3hRes.body.available, true);
+    assert(short3hRes.body.quote.totalAmount > 0, "3h same-day stay must never be ₹0");
+
+    // - 6 hrs from 10 PM (ends next day 04:00)
+    const d4Iso = futureIstDateIso(4);
+    const overnight6hRes = createMockRes();
+    await bookingController.getListingBookingQuote(
+      createMockReq({
+        user: otherUser,
+        params: { id: String(multiRoomListing._id) },
+        query: { checkIn: d3Iso, checkOut: d4Iso, startTime: "22:00", endTime: "04:00", adults: "1" },
+      }),
+      overnight6hRes,
+    );
+    assert.strictEqual(overnight6hRes.statusCode, 200);
+    assert.strictEqual(overnight6hRes.body.available, true);
+    assert(overnight6hRes.body.quote.totalAmount > 0, "6h past-midnight stay must never be ₹0");
+
+    // - Custom 5-11 PM same day
+    const customSameDayRes = createMockRes();
+    await bookingController.getListingBookingQuote(
+      createMockReq({
+        user: otherUser,
+        params: { id: String(multiRoomListing._id) },
+        query: { checkIn: d3Iso, checkOut: d3Iso, startTime: "17:00", endTime: "23:00", adults: "1" },
+      }),
+      customSameDayRes,
+    );
+    assert.strictEqual(customSameDayRes.statusCode, 200);
+    assert.strictEqual(customSameDayRes.body.available, true);
+    assert(customSameDayRes.body.quote.totalAmount > 0, "Custom 5-11 PM same-day must never be ₹0");
+
+    // - Check-out before check-in on same day -> 400 error
+    const endBeforeStartRes = createMockRes();
+    await bookingController.getListingBookingQuote(
+      createMockReq({
+        user: otherUser,
+        params: { id: String(multiRoomListing._id) },
+        query: { checkIn: d3Iso, checkOut: d3Iso, startTime: "17:00", endTime: "11:00", adults: "1" },
+      }),
+      endBeforeStartRes,
+    );
+    assert.strictEqual(endBeforeStartRes.statusCode, 400);
+
+    // - Past time today -> 400 error
+    const pastTimeRes = createMockRes();
+    await bookingController.getListingBookingQuote(
+      createMockReq({
+        user: otherUser,
+        params: { id: String(multiRoomListing._id) },
+        query: { checkIn: todayIso, checkOut: todayIso, startTime: "00:01", endTime: "03:01", adults: "1" },
+      }),
+      pastTimeRes,
+    );
+    assert.strictEqual(pastTimeRes.statusCode, 400);
+    assert.strictEqual(pastTimeRes.body.reason, "past-checkin-time");
+
+    const quote3Res = createMockRes();
+    await bookingController.getListingBookingQuote(
+      createMockReq({
+        user: otherUser,
+        params: { id: String(multiRoomListing._id) },
+        query: { checkIn: d3Iso, checkOut: d5Iso, adults: "1" },
+      }),
+      quote3Res,
+    );
+    assert.strictEqual(quote3Res.body.available, true);
+    const cancel3Server = computeGuestCancellationDetails({
+      ...quote3Res.body.quote,
+      checkIn: d3Iso,
+      checkOut: d5Iso,
+    });
+    assert.strictEqual(cancel3Server.daysUntilCheckIn, 3);
+    assert.strictEqual(
+      cancel3Server.cancellationFee,
+      Math.min(500, Math.round(quote3Res.body.quote.subtotal * 0.1)),
+    );
+
+    // Long stay with weekly discount (8 nights on d10..d18 -> 2000 * 8 = 16000 base, 15% discount = 2400 -> 13600 subtotal)
+    const quoteLongRes = createMockRes();
+    await bookingController.getListingBookingQuote(
+      createMockReq({
+        user: otherUser,
+        params: { id: String(multiRoomListing._id) },
+        query: { checkIn: d10, checkOut: d18Iso, adults: "1" },
+      }),
+      quoteLongRes,
+    );
+    assert.strictEqual(quoteLongRes.body.available, true);
+    assert.strictEqual(quoteLongRes.body.quote.baseSubtotal, 16000);
+    assert.strictEqual(quoteLongRes.body.quote.discountPercent, 15);
+    assert.strictEqual(quoteLongRes.body.quote.discountAmount, 2400);
+    assert.strictEqual(quoteLongRes.body.quote.subtotal, 13600);
+    const cancelLong10Pct = computeGuestCancellationDetails(
+      { ...quoteLongRes.body.quote, checkIn: d10, checkOut: d18Iso },
+      new Date(Date.parse(`${futureIstDateIso(7)}T12:00:00+05:30`)),
+    );
+    assert.strictEqual(cancelLong10Pct.cancellationFee, 500, "10% of 13600 (1360) caps at 500");
 
     // 3. Few rooms left check (multiRoomListing has 4 rooms, 1 booked by bookerUser on d20-d22 -> 3 left for otherUser)
     const fewRoomsRes = createMockRes();
@@ -485,6 +638,63 @@ async function run() {
       status: "confirmed",
     });
     assert.strictEqual(confirmedCount, 1);
+
+    // 10. Two overlapping same-day bookings on singleRoomListing (10:00-13:00 wins, 12:00-15:00 rejected, 14:00-17:00 allowed)
+    const d6Iso = futureIstDateIso(6);
+    const sameDaySlot1 = await bookingController.acquireRoomHold({
+      listingId: singleRoomListing._id,
+      userId: bookerUser._id,
+      bookingPayload: {
+        guestName: "Same Day First",
+        guestEmail: bookerUser.email,
+        guestPhone: bookerUser.phone,
+        checkIn: d6Iso,
+        checkOut: d6Iso,
+        startTime: "10:00",
+        endTime: "13:00",
+        adults: "1",
+        guests: "1",
+      },
+    });
+    assert.strictEqual(sameDaySlot1.ok, true, sameDaySlot1.message);
+    sameDaySlot1.booking.status = "confirmed";
+    sameDaySlot1.booking.paymentStatus = "paid";
+    await sameDaySlot1.booking.save();
+
+    const sameDayOverlap = await bookingController.acquireRoomHold({
+      listingId: singleRoomListing._id,
+      userId: otherUser._id,
+      bookingPayload: {
+        guestName: "Same Day Overlap",
+        guestEmail: otherUser.email,
+        guestPhone: otherUser.phone,
+        checkIn: d6Iso,
+        checkOut: d6Iso,
+        startTime: "12:00",
+        endTime: "15:00",
+        adults: "1",
+        guests: "1",
+      },
+    });
+    assert.strictEqual(sameDayOverlap.ok, false);
+    assert.strictEqual(sameDayOverlap.statusCode, 409);
+
+    const sameDayAfternoon = await bookingController.acquireRoomHold({
+      listingId: singleRoomListing._id,
+      userId: otherUser._id,
+      bookingPayload: {
+        guestName: "Same Day Afternoon",
+        guestEmail: otherUser.email,
+        guestPhone: otherUser.phone,
+        checkIn: d6Iso,
+        checkOut: d6Iso,
+        startTime: "14:00",
+        endTime: "17:00",
+        adults: "1",
+        guests: "1",
+      },
+    });
+    assert.strictEqual(sameDayAfternoon.ok, true, sameDayAfternoon.message);
 
     console.log("ALL SIMPLIFIED CARD, CASE 1/2 & CONCURRENCY TESTS PASSED!");
   } finally {
