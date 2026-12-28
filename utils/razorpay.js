@@ -7,6 +7,10 @@ function getRazorpayCredentials() {
   return { keyId, keySecret };
 }
 
+function getRazorpayKeyId() {
+  return getRazorpayCredentials().keyId;
+}
+
 function isRazorpayConfigured() {
   const { keyId, keySecret } = getRazorpayCredentials();
   return Boolean(keyId && keySecret);
@@ -90,6 +94,7 @@ async function refundRazorpayPayment({ paymentId, amountInPaise, notes = {} }) {
 
 module.exports = {
   getRazorpayCredentials,
+  getRazorpayKeyId,
   isRazorpayConfigured,
   getRazorpayClient,
   verifyRazorpaySignature,

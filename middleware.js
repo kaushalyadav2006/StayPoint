@@ -83,8 +83,15 @@ module.exports.isHost = (req, res, next) => {
 };
 
 module.exports.isGuest = (req, res, next) => {
+  const wantsJson =
+    req.xhr ||
+    (typeof req.get === "function" &&
+      String(req.get("Accept") || "").includes("application/json")) ||
+    req.is?.("application/json") ||
+    req.originalUrl.includes("/payment/") ||
+    req.originalUrl.includes("/extensions/");
   if (!req.isAuthenticated() || req.user?.isDeleted) {
-    if (req.originalUrl.includes("/payment/")) {
+    if (wantsJson) {
       return res.status(401).json({
         ok: false,
         message: "Please log in to complete your booking payment.",

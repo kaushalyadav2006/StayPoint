@@ -252,7 +252,11 @@
         body: JSON.stringify(requestPayload),
       });
       const data = await res.json();
+      const slotEl = requestPayload?.type
+        ? container.querySelector(`[data-extension-price-slot="${requestPayload.type}"]`)
+        : null;
       if (res.status === 409 || !data.available) {
+        if (slotEl) slotEl.textContent = "Unavailable";
         selectedRequest = null;
         renderUnavailableFallback(data);
         return;
@@ -260,6 +264,13 @@
       if (!res.ok || !data.ok) {
         showStatus(data.message || "Could not check extension availability.");
         return;
+      }
+      if (slotEl) {
+        const slotAmt =
+          data.amountInPaise !== undefined && data.amountInPaise !== null
+            ? Math.round(Number(data.amountInPaise) / 100)
+            : Number(data.totalAmount ?? data.amount ?? 0);
+        if (slotAmt > 0) slotEl.textContent = `${formatInr(slotAmt)} incl. GST`;
       }
       selectedRequest = {
         type: data.extensionType || requestPayload.type,
@@ -300,13 +311,24 @@
         },
         body: JSON.stringify(requestPayload),
       });
-      const holdData = await holdRes.json();
+      let holdData = null;
+      const contentType = holdRes.headers?.get("content-type") || "";
+      if (contentType.includes("application/json")) {
+        holdData = await holdRes.json();
+      } else {
+        const rawText = await holdRes.text();
+        try {
+          holdData = JSON.parse(rawText);
+        } catch {
+          holdData = { ok: false, message: `Server returned status ${holdRes.status}. Please refresh and try again.` };
+        }
+      }
 
-      if (holdRes.status === 409 || !holdData.ok) {
-        if (holdData.nearbyStays || holdData.partialSuggestion) {
+      if (holdRes.status === 409 || !holdRes.ok || !holdData?.ok) {
+        if (holdData?.nearbyStays || holdData?.partialSuggestion) {
           renderUnavailableFallback(holdData);
         } else {
-          showStatus(holdData.message || "Unable to hold room for extension.");
+          showStatus(holdData?.message || "Unable to hold room for extension.");
         }
         setLoading(false);
         return;

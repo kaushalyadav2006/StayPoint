@@ -2,7 +2,7 @@
 <%
   const status = booking.status || "pending";
   const paymentStatus = booking.paymentStatus || "unpaid";
-  const listing = booking.listing;
+  const listing = booking.listing || null;
   const bookingGuestNames = Array.isArray(booking.guestNames) && booking.guestNames.length
     ? booking.guestNames
     : [booking.guestName].filter(Boolean);
@@ -12,6 +12,7 @@
     "prefer-not-to-say": "Prefer not to say",
   };
   const guestDemographics = (booking.guestDetails || [])
+    .filter((detail) => detail && (detail.age !== null && detail.age !== undefined && detail.age !== "" || detail.gender))
     .map((detail, index) => {
       const guestName = bookingGuestNames[index] || detail.name || `Guest ${index + 1}`;
       const gender = guestGenderLabels[detail.gender] || detail.gender;
@@ -53,6 +54,7 @@
               : Math.max(0, Number(booking.totalAmount || 0) - subtotalFallback);
           return {
             nights: fallbackNights,
+            billableUnits: fallbackNights,
             durationLabel: `${fallbackNights} ${fallbackNights === 1 ? "night" : "nights"}`,
             isCustomDuration: false,
             startAt: checkInDate,
@@ -66,50 +68,82 @@
             totalAmount: Number(booking.totalAmount || 0),
           };
         })();
+
   const durationLabel = quote.durationLabel;
-  const formatLongIstDate = (d) =>
-    d.toLocaleDateString("en-IN", {
+  const bookedRoomsCount = Math.max(1, Number(booking.roomsBooked) || 1);
+  const effectiveStartAt = new Date(quote.startAt || checkInDate);
+  const effectiveEndAt = new Date(quote.endAt || checkOutDate);
+  const nowMs = Date.now();
+  const IST_MS = 330 * 60 * 1000;
+
+  const toIstYmd = (d) => {
+    const dt = new Date(d);
+    if (Number.isNaN(dt.getTime())) return "";
+    const shifted = new Date(dt.getTime() + IST_MS);
+    return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}-${String(shifted.getUTCDate()).padStart(2, "0")}`;
+  };
+
+  const formatIstDate = (d) => {
+    const dt = new Date(d);
+    if (Number.isNaN(dt.getTime())) return "—";
+    return dt.toLocaleDateString("en-IN", {
       weekday: "short",
       day: "numeric",
       month: "short",
       year: "numeric",
       timeZone: "Asia/Kolkata",
     });
-  const formatIstDateTime = (d) => {
+  };
+
+  const formatIstTime = (d) => {
     const dt = new Date(d);
     if (Number.isNaN(dt.getTime())) return "";
-    const ist = new Date(dt.getTime() + 330 * 60 * 1000);
-    const hours = String(ist.getUTCHours()).padStart(2, "0");
-    const mins = String(ist.getUTCMinutes()).padStart(2, "0");
-    return `${formatLongIstDate(dt)}, ${hours}:${mins} IST`;
+    return dt.toLocaleTimeString("en-IN", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+      timeZone: "Asia/Kolkata",
+    }).toUpperCase();
   };
-  const formatShortIstDate = (d) =>
-    d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
-  const formatTimestampDate = (d) =>
-    new Date(d).toLocaleDateString("en-IN", {
+
+  const formatIstTimestamp = (d) => {
+    const dt = new Date(d);
+    if (Number.isNaN(dt.getTime())) return "—";
+    return dt.toLocaleDateString("en-IN", {
       day: "numeric",
       month: "short",
       year: "numeric",
       timeZone: "Asia/Kolkata",
     });
+  };
 
-  const checkInLong = quote.isCustomDuration
-    ? formatIstDateTime(quote.startAt || checkInDate)
-    : formatLongIstDate(checkInDate);
-  const checkOutLong = quote.isCustomDuration
-    ? formatIstDateTime(quote.endAt || checkOutDate)
-    : formatLongIstDate(checkOutDate);
-  const checkInShort = formatShortIstDate(checkInDate);
-  const checkOutShort = formatShortIstDate(checkOutDate);
-  const bookedOnLabel = formatTimestampDate(booking.createdAt);
+  const isCheckInTodayIst =
+    toIstYmd(effectiveStartAt) !== "" &&
+    toIstYmd(effectiveStartAt) === toIstYmd(new Date(nowMs)) &&
+    status !== "cancelled" &&
+    status !== "declined";
+
+  const isCompletedStay =
+    status === "confirmed" &&
+    paymentStatus === "paid" &&
+    !Number.isNaN(effectiveEndAt.getTime()) &&
+    nowMs >= effectiveEndAt.getTime();
+
+  const checkInDateText = formatIstDate(effectiveStartAt);
+  const checkOutDateText = formatIstDate(effectiveEndAt);
+  const checkInTimeText = `${formatIstTime(effectiveStartAt)} IST`;
+  const checkOutTimeText = `${formatIstTime(effectiveEndAt)} IST`;
+  const checkInLong = quote.isCustomDuration ? `${checkInDateText}, ${checkInTimeText}` : checkInDateText;
+  const checkOutLong = quote.isCustomDuration ? `${checkOutDateText}, ${checkOutTimeText}` : checkOutDateText;
+
+  const bookedOnLabel = formatIstTimestamp(booking.createdAt);
   const confirmedSourceDate = booking.confirmedAt || booking.updatedAt || booking.createdAt;
-  const confirmedOnLabel = formatTimestampDate(confirmedSourceDate);
-  const updatedOnLabel = formatTimestampDate(booking.updatedAt || booking.createdAt);
+  const confirmedOnLabel = formatIstTimestamp(confirmedSourceDate);
   const bookingRef = String(booking._id).slice(-8).toUpperCase();
 
-  const listingNightly = Number(listing?.price || 0);
-  const subtotal = quote.subtotal;
-  const gstAmount = quote.gstAmount;
+  const listingNightly = Number(listing?.price || quote.nightlyRate || 0);
+  const subtotal = Number(quote.subtotal || 0);
+  const gstAmount = Number(quote.gstAmount || 0);
   const cancellationFee = Math.min(
     Number(booking.totalAmount) || 0,
     Math.max(0, Math.round(Number(booking.cancellationFee) || 0)),
@@ -120,8 +154,10 @@
     Number.isFinite(Number(booking.refundAmount))
       ? Math.max(0, Math.round(Number(booking.refundAmount)))
       : Math.max(0, (Number(booking.totalAmount) || 0) - cancellationFee);
-  const statusPillLabel =
-    status === "confirmed"
+
+  const statusPillLabel = isCompletedStay
+    ? "Completed"
+    : status === "confirmed"
       ? "Confirmed"
       : status === "declined"
         ? "Declined"
@@ -130,771 +166,969 @@
           : status === "awaiting_payment" || status === "held"
             ? "Awaiting payment"
             : "Pending review";
-  const showPayBtn = !isListingHost && paymentStatus === "unpaid" && status !== "cancelled" && status !== "declined";
+
+  const statusBadgeModifier = isCompletedStay ? "completed" : status;
+
+  const showPayBtn =
+    !isListingHost &&
+    paymentStatus === "unpaid" &&
+    status !== "cancelled" &&
+    status !== "declined";
   const showReceiptBtn = paymentStatus === "paid" || paymentStatus === "refunded";
   const showExtendSection = typeof canExtendBooking !== "undefined" && canExtendBooking;
   const currentExtensionHold = typeof activeExtensionHold !== "undefined" ? activeExtensionHold : null;
   const guestCheckInAccess = typeof checkInAccess !== "undefined" ? checkInAccess : null;
-  const showCancelBtn = typeof canCancelBooking !== "undefined"
-    ? canCancelBooking
-    : (!isListingHost && (status === "held" || status === "awaiting_payment" || status === "pending" || status === "requested" || (status === "confirmed" && checkInDate >= new Date(Date.parse(new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10) + "T00:00:00.000+05:30")))));
+  const canShowUnlockedCredentials = Boolean(
+    !isListingHost &&
+      guestCheckInAccess &&
+      guestCheckInAccess.unlocked &&
+      status === "confirmed" &&
+      paymentStatus === "paid" &&
+      !isCompletedStay &&
+      guestCheckInAccess.pin &&
+      guestCheckInAccess.qrSvg,
+  );
+
+  const showCancelBtn =
+    typeof canCancelBooking !== "undefined"
+      ? canCancelBooking
+      : !isListingHost &&
+        (status === "held" ||
+          status === "awaiting_payment" ||
+          status === "pending" ||
+          status === "requested" ||
+          (status === "confirmed" && !isCompletedStay));
+
+  // Real property contact phone & map directions URL
+  const hotelPhone = String(listing?.hostPhone || "").trim();
+  const coords = Array.isArray(listing?.geometry?.coordinates) ? listing.geometry.coordinates : [];
+  const hasValidCoords =
+    coords.length === 2 &&
+    Number.isFinite(Number(coords[0])) &&
+    Number.isFinite(Number(coords[1])) &&
+    (Number(coords[0]) !== 0 || Number(coords[1]) !== 0);
+  const directionsQuery = hasValidCoords
+    ? `${Number(coords[1])},${Number(coords[0])}`
+    : [listing?.location, listing?.country].filter(Boolean).join(", ");
+  const directionsUrl = directionsQuery
+    ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(directionsQuery)}`
+    : "";
+
+  // Clear fare description for both standard nights and hourly/custom stays
+  const rateFormatted = `₹${listingNightly.toLocaleString("en-IN")}`;
+  const roomSuffix = bookedRoomsCount > 1 ? ` × ${bookedRoomsCount} rooms` : "";
+  const fareLineLabel = (() => {
+    if (listingNightly <= 0) {
+      return `Stay subtotal (${durationLabel}${roomSuffix})`;
+    }
+    if (quote.isCustomDuration) {
+      const units = Number(quote.billableUnits || 0);
+      if (units > 0 && units < 1) {
+        return `${durationLabel}${roomSuffix} (${Math.round(units * 100)}% of ${rateFormatted}/night)`;
+      }
+      if (units === 1) {
+        return `${durationLabel}${roomSuffix} (1 day × ${rateFormatted}/night)`;
+      }
+      if (units > 1) {
+        return `${durationLabel}${roomSuffix} (${units}× ${rateFormatted}/night)`;
+      }
+      return `${durationLabel}${roomSuffix} · ${rateFormatted}/night`;
+    }
+    return `${rateFormatted} × ${durationLabel}${roomSuffix}`;
+  })();
+
+  const guestRoster =
+    Array.isArray(booking.guestDetails) && booking.guestDetails.length
+      ? booking.guestDetails
+      : [{ name: booking.guestName || "Guest", category: "adult", isPrimary: true, age: null, gender: "" }];
+  const smartCounts = booking.guestCounts || { adults: booking.guests || 1, children: 0, infants: 0 };
+  const completionInfo =
+    typeof guestCompletion !== "undefined" && guestCompletion
+      ? guestCompletion
+      : {
+          totalExpected: booking.guests || 1,
+          namedCount: guestRoster.length,
+          missingCount: Math.max(0, (booking.guests || 1) - guestRoster.length),
+          isRosterComplete: guestRoster.length >= (booking.guests || 1),
+          statusLabel: `${guestRoster.length}/${booking.guests || 1} guests added`,
+        };
+  const leadChange = booking.leadGuestChange || { status: "none" };
+  const tr = booking.timingRequest || {};
+  const hasTimingReq = Boolean(tr.earlyCheckInRequested || tr.lateCheckOutRequested);
+  const hasStayAlerts = status === "cancelled" || status === "declined" || isCompletedStay || !listing;
 %>
 
-<main class="booking-page booking-details-page">
-  <div class="booking-details-topbar">
-    <a href="<%= isListingHost ? '/host/bookings' : '/bookings' %>" class="booking-topbar-back">
-      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-      <span><%= isListingHost ? 'Back to Guest bookings' : 'Back to My bookings' %></span>
-    </a>
-    <div class="booking-topbar-meta">
-      <span class="booking-ref-chip">
-        <i class="fa-solid fa-receipt" aria-hidden="true"></i>
-        Booking #<%= bookingRef %>
-      </span>
-      <span class="booking-pay-badge booking-pay-badge-<%= paymentStatus %>">
-        <%= paymentStatus === "paid" ? "Paid" : paymentStatus === "refunded" ? "Refunded" : "Unpaid" %>
-      </span>
-    </div>
-  </div>
+<main class="sp-bd-page <%= (directionsUrl || hotelPhone) && !isListingHost && status !== 'cancelled' && status !== 'declined' ? 'has-mobile-sticky-bar' : '' %>">
+  <div class="sp-bd-container">
 
-  <!-- Priority Status & Quick-Action Header -->
-  <section class="booking-priority-banner" aria-label="Booking summary">
-    <div class="booking-priority-main">
-      <div class="booking-priority-badges">
-        <span class="booking-detail-status-pill booking-status-<%= status %>">
-          <%= statusPillLabel %>
-        </span>
-        <span class="booking-priority-duration">
-          <i class="fa-regular fa-clock" aria-hidden="true"></i> <%= durationLabel %>
-        </span>
-        <span class="booking-priority-guests">
-          <i class="fa-solid fa-door-open" aria-hidden="true"></i> <%= Math.max(1, Number(booking.roomsBooked) || 1) %> <%= (Math.max(1, Number(booking.roomsBooked) || 1)) === 1 ? "room" : "rooms" %>
-        </span>
-        <span class="booking-priority-guests">
-          <i class="fa-solid fa-user-group" aria-hidden="true"></i> <%= booking.guests %> <%= booking.guests === 1 ? "guest" : "guests" %>
-        </span>
-        <% if (booking.bookingForSomeoneElse && booking.guestName) { %>
-          <span class="sp-booking-badge-thirdparty">Booked for <%= booking.guestName %></span>
-        <% } %>
+    <!-- 1. Top back navigation & Booking ID -->
+    <header class="sp-bd-topbar">
+      <a href="<%= isListingHost ? '/host/bookings' : '/bookings' %>" class="sp-bd-back-link">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+        <span><%= isListingHost ? 'Guest bookings' : 'My bookings' %></span>
+      </a>
+      <div class="sp-bd-topbar-id">
+        <span class="sp-bd-id-label">Booking ID</span>
+        <span class="sp-bd-id-code">#<%= bookingRef %></span>
       </div>
-      <h1><%= listing?.title || "StayPoint Reservation" %></h1>
-      <p class="booking-priority-sub">
-        <% if (listing) { %>
-          <i class="fa-solid fa-location-dot" aria-hidden="true"></i> <%= listing.location %>, <%= listing.country %> &middot;
-        <% } %>
-        <span><%= checkInLong %> &rarr; <%= checkOutLong %></span>
-      </p>
-    </div>
-    <div class="booking-priority-actions">
-      <% if (showReceiptBtn) { %>
-        <a href="/bookings/<%= booking._id %>/receipt" class="booking-receipt-btn">
-          <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
-          <span><%= paymentStatus === "refunded" ? "Refund PDF" : "Download Receipt" %></span>
-        </a>
-      <% } %>
-      <% if (showExtendSection) { %>
-        <a href="#bookingExtensionBox" class="booking-detail-outline-btn">
-          <i class="fa-regular fa-calendar-plus" aria-hidden="true"></i>
-          <span>Extend Stay</span>
-        </a>
-      <% } %>
-      <% if (showCancelBtn) { %>
-        <div class="booking-cancel-action-wrap">
-          <button
-            type="button"
-            id="openCancelBookingPreview"
-            class="cancel-booking-btn"
-            aria-haspopup="dialog"
-            aria-controls="cancelBookingPreview"
-          >
-            <i class="fa-solid fa-ban" aria-hidden="true"></i>
-            Cancel
-          </button>
-          <span class="booking-change-dates-hint">Changing dates? Check new availability and the refund policy first.</span>
-        </div>
-      <% } %>
-    </div>
-  </section>
+    </header>
 
-  <div class="booking-page-layout booking-details-layout">
-    <!-- Left Column: Primary Trip Essentials (Check-in Pass, Extend Stay, Property Card) -->
-    <div class="booking-details-primary-col">
-      <% if (!isListingHost && guestCheckInAccess) { %>
-        <section class="booking-checkin-card is-<%= guestCheckInAccess.state %>" aria-labelledby="bookingCheckInHeading">
-          <div class="booking-extension-head">
-            <div>
-              <span class="section-kicker">Arrival pass</span>
-              <h2 id="bookingCheckInHeading">Automated Check-in Guide &amp; PIN</h2>
-            </div>
-            <span class="booking-checkin-state-pill is-<%= guestCheckInAccess.state %>">
-              <%= guestCheckInAccess.unlocked ? "Unlocked" : guestCheckInAccess.state === "locked" ? "Locked" : guestCheckInAccess.state === "expired" ? "Expired" : "Pending" %>
+    <!-- 2. Summary Card (Full Width) -->
+    <section class="sp-bd-card sp-bd-summary-card" aria-labelledby="bdSummaryTitle">
+      <div class="sp-bd-summary-top">
+        <div class="sp-bd-summary-title-group">
+          <div class="sp-bd-summary-badges">
+            <span class="sp-bd-status-badge is-<%= statusBadgeModifier %>">
+              <%= statusPillLabel %>
             </span>
-          </div>
-
-          <% if (guestCheckInAccess.unlocked) { %>
-            <div class="booking-checkin-credentials">
-              <div class="booking-checkin-pin-box">
-                <small>Your 4-digit check-in PIN</small>
-                <strong class="booking-checkin-pin-code"><%= guestCheckInAccess.pin %></strong>
-                <% if (guestCheckInAccess.checkedInAt) { %>
-                  <span class="booking-checkin-verified-tag">
-                    <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Verified at property
-                  </span>
-                <% } else { %>
-                  <span class="booking-checkin-expiry-note">Valid until check-out</span>
-                <% } %>
-              </div>
-              <% if (guestCheckInAccess.qrSvg) { %>
-                <div class="booking-checkin-qr-wrap">
-                  <%- guestCheckInAccess.qrSvg %>
-                  <small>Scan at check-in</small>
-                </div>
-              <% } %>
-            </div>
-
-            <% const guideInfo = guestCheckInAccess.guide || {}; %>
-            <dl class="booking-checkin-guide-grid">
-              <% if (guideInfo.parkingInfo) { %>
-                <div class="booking-guide-tile">
-                  <dt><i class="fa-solid fa-square-parking" aria-hidden="true"></i> Parking</dt>
-                  <dd><%= guideInfo.parkingInfo %></dd>
-                </div>
-              <% } %>
-              <% if (guideInfo.arrivalInstructions) { %>
-                <div class="booking-guide-tile is-full-span">
-                  <dt><i class="fa-solid fa-clipboard-list" aria-hidden="true"></i> Arrival guide</dt>
-                  <dd><%= guideInfo.arrivalInstructions %></dd>
-                </div>
-              <% } %>
-              <% if (guideInfo.directions) { %>
-                <div class="booking-guide-tile is-full-span">
-                  <dt><i class="fa-solid fa-route" aria-hidden="true"></i> Directions</dt>
-                  <dd><%= guideInfo.directions %></dd>
-                </div>
-              <% } %>
-            </dl>
-          <% } else { %>
-            <p class="booking-checkin-locked-msg">
-              <i class="fa-solid <%= guestCheckInAccess.state === 'expired' ? 'fa-clock-rotate-left' : 'fa-lock' %>" aria-hidden="true"></i>
-              <span><%= guestCheckInAccess.message %></span>
-            </p>
-          <% } %>
-        </section>
-      <% } %>
-
-      <% if (isListingHost && status === "confirmed" && paymentStatus === "paid") { %>
-        <section class="booking-checkin-card booking-host-pin-box" aria-labelledby="hostPinVerifyHeading">
-          <div class="booking-extension-head">
-            <div>
-              <span class="section-kicker">Guest arrival</span>
-              <h2 id="hostPinVerifyHeading">Verify Guest Check-in PIN</h2>
-            </div>
-            <% if (booking.checkedInAt) { %>
-              <span class="booking-checkin-state-pill is-unlocked">Checked in</span>
+            <% if (booking.bookingForSomeoneElse && booking.guestName) { %>
+              <span class="sp-bd-thirdparty-badge">Booked for <%= booking.guestName %></span>
             <% } %>
           </div>
-          <% if (booking.checkedInAt) { %>
-            <p class="booking-checkin-locked-msg">
-              <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
-              <span>Guest PIN verified on <%= new Date(booking.checkedInAt).toLocaleString("en-IN") %>.</span>
+          <h1 id="bdSummaryTitle" class="sp-bd-title"><%= listing?.title || "StayPoint Reservation" %></h1>
+          <% if (listing) { %>
+            <p class="sp-bd-location">
+              <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+              <span><%= [listing.location, listing.country].filter(Boolean).join(", ") %></span>
             </p>
-          <% } else { %>
-            <form method="POST" action="/bookings/<%= booking._id %>/checkin/verify-pin" class="booking-host-pin-form">
-              <label for="hostVerifyPinInput" class="visually-hidden">4-digit guest check-in PIN</label>
-              <input
-                id="hostVerifyPinInput"
-                type="text"
-                name="pin"
-                inputmode="numeric"
-                pattern="\d{4}"
-                maxlength="4"
-                required
-                placeholder="Enter 4-digit PIN"
-                autocomplete="one-time-code"
-              >
-              <button type="submit" class="confirm-booking-btn">Verify PIN</button>
-            </form>
           <% } %>
-        </section>
-      <% } %>
+          <p class="sp-bd-meta-line">
+            <span><%= durationLabel %></span>
+            <span aria-hidden="true">&middot;</span>
+            <span><%= bookedRoomsCount %> <%= bookedRoomsCount === 1 ? "room" : "rooms" %></span>
+            <span aria-hidden="true">&middot;</span>
+            <span><%= booking.guests %> <%= booking.guests === 1 ? "guest" : "guests" %></span>
+          </p>
+        </div>
 
-      <% if (booking.roomChangeNotice) { %>
-        <div class="booking-extension-notice" role="status">
-          <i class="fa-solid fa-right-left" aria-hidden="true"></i>
-          <span>Room change may apply for the extended duration.</span>
+        <% const canManageGuestsAction = status === "confirmed" && paymentStatus === "paid" && !isCompletedStay; %>
+        <% if (canManageGuestsAction || showExtendSection || ((directionsUrl || hotelPhone) && !isListingHost && status !== "cancelled" && status !== "declined")) { %>
+          <div class="sp-bd-summary-actions">
+            <% if (canManageGuestsAction) { %>
+              <button
+                type="button"
+                id="summaryManageGuestsBtn"
+                class="sp-bd-btn sp-bd-btn-outline"
+                aria-expanded="false"
+                aria-controls="manageGuestsDisclosure"
+              >
+                <i class="fa-solid fa-user-group" aria-hidden="true"></i>
+                <span>Manage guests</span>
+              </button>
+            <% } %>
+            <% if (showExtendSection) { %>
+              <button
+                type="button"
+                id="summaryExtendStayBtn"
+                class="sp-bd-btn sp-bd-btn-outline"
+                aria-controls="bookingExtensionBox"
+              >
+                <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                <span>Extend stay</span>
+              </button>
+            <% } %>
+            <% if (directionsUrl && !isListingHost && status !== "cancelled" && status !== "declined") { %>
+              <a
+                href="<%= directionsUrl %>"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="sp-bd-btn sp-bd-btn-primary"
+              >
+                <i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i>
+                <span>Get directions</span>
+              </a>
+            <% } %>
+            <% if (hotelPhone && !isListingHost && status !== "cancelled" && status !== "declined") { %>
+              <a href="tel:<%= hotelPhone %>" class="sp-bd-btn sp-bd-btn-outline">
+                <i class="fa-solid fa-phone" aria-hidden="true"></i>
+                <span>Call hotel</span>
+              </a>
+            <% } %>
+          </div>
+        <% } %>
+      </div>
+
+      <div class="sp-bd-dates-grid">
+        <div class="sp-bd-date-box">
+          <div class="sp-bd-date-box-head">
+            <span class="sp-bd-date-label">Check-in</span>
+            <% if (isCheckInTodayIst) { %>
+              <span class="sp-bd-today-pill">Today</span>
+            <% } %>
+          </div>
+          <strong class="sp-bd-date-main"><%= checkInDateText %></strong>
+          <span class="sp-bd-date-time"><%= checkInTimeText %></span>
+        </div>
+
+        <div class="sp-bd-date-box">
+          <div class="sp-bd-date-box-head">
+            <span class="sp-bd-date-label">Check-out</span>
+          </div>
+          <strong class="sp-bd-date-main"><%= checkOutDateText %></strong>
+          <span class="sp-bd-date-time"><%= checkOutTimeText %></span>
+        </div>
+      </div>
+
+      <% if (hasStayAlerts) { %>
+        <div class="sp-bd-state-stack">
+          <% if (status === "cancelled") { %>
+            <div class="sp-bd-state-banner is-cancelled" role="status">
+              <i class="fa-solid fa-circle-xmark" aria-hidden="true"></i>
+              <div>
+                <strong>Booking cancelled</strong>
+                <p>
+                  <% if (paymentStatus === "refunded") { %>
+                    Refund of ₹ <%= refundAmount.toLocaleString("en-IN") %> processed<% if (cancellationFee > 0) { %> after ₹ <%= cancellationFee.toLocaleString("en-IN") %> cancellation fee<% } %>. GST is refunded on cancellation.
+                  <% } else { %>
+                    This reservation was cancelled without charge.
+                  <% } %>
+                </p>
+              </div>
+            </div>
+          <% } else if (status === "declined") { %>
+            <div class="sp-bd-state-banner is-cancelled" role="status">
+              <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+              <div>
+                <strong>Request declined</strong>
+                <p>The host could not accommodate this booking request.<% if (paymentStatus === "refunded") { %> Your full payment has been refunded.<% } %></p>
+              </div>
+            </div>
+          <% } else if (isCompletedStay) { %>
+            <div class="sp-bd-state-banner is-completed" role="status">
+              <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+              <div>
+                <strong>Completed stay</strong>
+                <p>Check-out has passed. Your receipt and stay summary remain available below.</p>
+              </div>
+            </div>
+          <% } %>
+
+          <% if (!listing) { %>
+            <div class="sp-bd-state-banner is-error" role="alert">
+              <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+              <div>
+                <strong>Listing unavailable</strong>
+                <p>This property listing was removed by the host, but your reservation and payment records remain saved.</p>
+              </div>
+            </div>
+          <% } %>
         </div>
       <% } %>
+    </section>
 
-      <% if (showExtendSection) { %>
-        <section
-          id="bookingExtensionBox"
-          class="booking-extension-box"
-          data-booking-id="<%= booking._id %>"
-          data-active-hold-expires-at="<%= currentExtensionHold?.expiresAt ? new Date(currentExtensionHold.expiresAt).toISOString() : '' %>"
-          aria-labelledby="bookingExtensionHeading"
-        >
-          <div class="booking-extension-head">
+    <!-- Desktop 2-Column Workspace (Left ~65%: Arrival Pass, Extend, Guests | Right ~35% Sticky: Payment) -->
+    <div class="sp-bd-main-grid">
+      <div class="sp-bd-left-col">
+
+        <!-- 3. Arrival pass -->
+        <% if (!isListingHost && guestCheckInAccess) { %>
+          <section class="sp-bd-card sp-bd-arrival-card" aria-labelledby="bdArrivalTitle">
+            <div class="sp-bd-card-head">
+              <div>
+                <h2 id="bdArrivalTitle" class="sp-bd-section-title">Arrival pass</h2>
+                <p class="sp-bd-section-sub">Show this pass to the property host on arrival</p>
+              </div>
+              <span class="sp-bd-pass-pill is-<%= guestCheckInAccess.unlocked && status === 'confirmed' && paymentStatus === 'paid' && !isCompletedStay ? 'unlocked' : guestCheckInAccess.state %>">
+                <%= canShowUnlockedCredentials ? "Active" : isCompletedStay || guestCheckInAccess.state === "expired" ? "Expired" : guestCheckInAccess.state === "locked" ? "Unlocks 24h before" : "Pending" %>
+              </span>
+            </div>
+
+            <% if (canShowUnlockedCredentials) { %>
+              <div class="sp-bd-pass-credentials">
+                <div class="sp-bd-pin-block">
+                  <span class="sp-bd-pin-label">Check-in PIN</span>
+                  <strong class="sp-bd-pin-value"><%= guestCheckInAccess.pin %></strong>
+                  <% if (guestCheckInAccess.checkedInAt) { %>
+                    <span class="sp-bd-pin-status is-verified">
+                      <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+                      Verified at property
+                    </span>
+                  <% } else { %>
+                    <span class="sp-bd-pin-status">Valid until check-out</span>
+                  <% } %>
+                </div>
+
+                <div class="sp-bd-qr-block">
+                  <div class="sp-bd-qr-box" aria-label="Check-in QR code">
+                    <%- guestCheckInAccess.qrSvg %>
+                  </div>
+                  <span class="sp-bd-qr-caption">Scan at check-in</span>
+                </div>
+              </div>
+
+              <% const guideInfo = guestCheckInAccess.guide || {}; %>
+              <% if (guideInfo.parkingInfo || guideInfo.arrivalInstructions || guideInfo.directions) { %>
+                <dl class="sp-bd-guide-rows">
+                  <% if (guideInfo.parkingInfo) { %>
+                    <div class="sp-bd-guide-row">
+                      <dt><i class="fa-solid fa-square-parking" aria-hidden="true"></i> Parking</dt>
+                      <dd><%= guideInfo.parkingInfo %></dd>
+                    </div>
+                  <% } %>
+                  <% if (guideInfo.arrivalInstructions) { %>
+                    <div class="sp-bd-guide-row">
+                      <dt><i class="fa-solid fa-clipboard-list" aria-hidden="true"></i> Arrival guide</dt>
+                      <dd><%= guideInfo.arrivalInstructions %></dd>
+                    </div>
+                  <% } %>
+                  <% if (guideInfo.directions) { %>
+                    <div class="sp-bd-guide-row">
+                      <dt><i class="fa-solid fa-route" aria-hidden="true"></i> Directions</dt>
+                      <dd><%= guideInfo.directions %></dd>
+                    </div>
+                  <% } %>
+                </dl>
+              <% } %>
+            <% } else { %>
+              <div class="sp-bd-pass-locked" role="status">
+                <i class="fa-solid <%= guestCheckInAccess.state === 'expired' || isCompletedStay ? 'fa-clock-rotate-left' : 'fa-lock' %>" aria-hidden="true"></i>
+                <p><%= guestCheckInAccess.message %></p>
+              </div>
+            <% } %>
+          </section>
+        <% } %>
+
+        <% if (isListingHost && status === "confirmed" && paymentStatus === "paid") { %>
+          <section class="sp-bd-card sp-bd-arrival-card" aria-labelledby="hostPinVerifyHeading">
+            <div class="sp-bd-card-head">
+              <div>
+                <h2 id="hostPinVerifyHeading" class="sp-bd-section-title">Guest arrival verification</h2>
+                <p class="sp-bd-section-sub">Verify the 4-digit PIN presented by your guest</p>
+              </div>
+              <% if (booking.checkedInAt) { %>
+                <span class="sp-bd-pass-pill is-unlocked">Checked in</span>
+              <% } %>
+            </div>
+            <% if (booking.checkedInAt) { %>
+              <div class="sp-bd-pass-locked is-verified">
+                <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+                <p>Guest PIN verified on <%= new Date(booking.checkedInAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) %> IST.</p>
+              </div>
+            <% } else { %>
+              <form method="POST" action="/bookings/<%= booking._id %>/checkin/verify-pin" class="sp-bd-host-pin-form">
+                <label for="hostVerifyPinInput" class="visually-hidden">4-digit guest check-in PIN</label>
+                <input
+                  id="hostVerifyPinInput"
+                  type="text"
+                  name="pin"
+                  inputmode="numeric"
+                  pattern="\d{4}"
+                  maxlength="4"
+                  required
+                  class="sp-bd-input"
+                  placeholder="Enter 4-digit PIN"
+                  autocomplete="one-time-code"
+                >
+                <button type="submit" class="sp-bd-btn sp-bd-btn-dark">Verify PIN</button>
+              </form>
+            <% } %>
+          </section>
+        <% } %>
+
+        <% if (booking.roomChangeNotice) { %>
+          <div class="sp-bd-state-banner is-info" role="status">
+            <i class="fa-solid fa-right-left" aria-hidden="true"></i>
             <div>
-              <span class="section-kicker">Need more time?</span>
-              <h2 id="bookingExtensionHeading">Extend your stay</h2>
+              <strong>Room change notice</strong>
+              <p>Room change may apply for the extended duration.</p>
             </div>
-            <span class="booking-extension-safe-pill">
-              <i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Safe check
-            </span>
           </div>
-          <p class="booking-extension-sub">
-            Check live room availability before paying. Your confirmed stay stays protected even if rooms are unavailable.
-          </p>
+        <% } %>
 
-          <div class="booking-extension-options">
-            <button type="button" class="booking-extension-option-btn" data-extension-type="hours_6">
-              <i class="fa-regular fa-clock" aria-hidden="true"></i> Extend by +6 hours
-            </button>
-            <button type="button" class="booking-extension-option-btn" data-extension-type="hours_12">
-              <i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Extend by +12 hours
-            </button>
-            <button type="button" class="booking-extension-option-btn" data-extension-type="night_1">
-              <i class="fa-regular fa-moon" aria-hidden="true"></i> Extend by +1 night
-            </button>
-          </div>
-
-          <div id="extensionLoading" class="booking-extension-loading" hidden>
-            <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
-            <span>Checking room availability...</span>
-          </div>
-
-          <div id="extensionStatusAlert" class="booking-payment-alert" role="alert" hidden></div>
-
-          <div id="extensionHoldCountdown" class="booking-extension-countdown" role="status" hidden></div>
-
-          <div id="extensionQuoteCard" class="booking-extension-quote" hidden>
-            <div class="booking-extension-quote-top">
-              <strong id="extensionQuoteTitle"></strong>
-              <span id="extensionQuoteNewEnd"></span>
-            </div>
-            <div class="booking-extension-calc-box">
-              <span id="extensionQuoteRuleLabel" class="booking-extension-rule-pill" hidden></span>
-              <p id="extensionQuoteFormula" class="booking-extension-formula" hidden></p>
-            </div>
-            <div id="extensionRoomChangeWarning" class="booking-extension-notice" hidden></div>
-            <div class="booking-extension-fare">
-              <div><span>Original room rate</span><strong id="extensionQuoteRoomRate"></strong></div>
-              <div><span>Selected extension</span><strong id="extensionQuoteDuration"></strong></div>
-              <div id="extensionQuoteBaseRow" hidden><span>Calculated extension charge</span><strong id="extensionQuoteBase"></strong></div>
-              <div id="extensionQuoteDiscountRow" class="booking-discount-line" hidden><span id="extensionQuoteDiscountLabel">Discount</span><strong id="extensionQuoteDiscount"></strong></div>
-              <div><span>Extension charge (after discount)</span><strong id="extensionQuoteSubtotal"></strong></div>
-              <div><span id="extensionQuoteGstLabel">GST</span><strong id="extensionQuoteGst"></strong></div>
-              <div class="booking-extension-total"><span>Total payable amount</span><strong id="extensionQuoteTotal"></strong></div>
-            </div>
-            <button type="button" id="extensionPayBtn" class="booking-submit-btn booking-pay-btn">
-              <span>Pay &amp; Extend</span>
-              <i class="fa-solid fa-lock" aria-hidden="true"></i>
-            </button>
-          </div>
-
-          <div id="extensionFallbackCard" class="booking-extension-fallback" hidden>
-            <p id="extensionFallbackMessage" class="booking-extension-fallback-msg"></p>
-            <div id="extensionPartialBox" class="booking-extension-partial" hidden>
-              <strong id="extensionPartialMessage"></strong>
-              <span id="extensionPartialPrice"></span>
-              <button type="button" id="extensionAcceptPartialBtn" class="booking-extension-partial-btn">
-                Accept partial extension &amp; pay
+        <!-- 4. Extend your stay -->
+        <% if (showExtendSection) { %>
+          <section
+            id="bookingExtensionBox"
+            class="sp-bd-card sp-bd-extend-card"
+            data-booking-id="<%= booking._id %>"
+            data-active-hold-expires-at="<%= currentExtensionHold?.expiresAt ? new Date(currentExtensionHold.expiresAt).toISOString() : '' %>"
+            aria-labelledby="bookingExtensionHeading"
+          >
+            <div class="sp-bd-card-head">
+              <div>
+                <h2 id="bookingExtensionHeading" class="sp-bd-section-title">Extend your stay</h2>
+                <p class="sp-bd-section-sub">Check live availability and price before confirming</p>
+              </div>
+              <button
+                type="button"
+                class="sp-bd-modal-close-btn"
+                data-close-quick-modal="bookingExtensionBox"
+                aria-label="Close Extend stay"
+                hidden
+              >
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
               </button>
             </div>
-            <a id="extensionNearbyLink" href="/listings" class="booking-detail-outline-btn booking-extension-nearby-link" hidden>
-              View available nearby stays
-            </a>
-          </div>
-        </section>
-      <% } %>
 
-      <%
-        const guestRoster = Array.isArray(booking.guestDetails) && booking.guestDetails.length
-          ? booking.guestDetails
-          : [{ name: booking.guestName, category: "adult", isPrimary: true, age: null, gender: "" }];
-        const smartCounts = booking.guestCounts || { adults: booking.guests || 1, children: 0, infants: 0 };
-        const completionInfo = typeof guestCompletion !== "undefined" && guestCompletion
-          ? guestCompletion
-          : {
-              totalExpected: booking.guests || 1,
-              namedCount: guestRoster.length,
-              missingCount: Math.max(0, (booking.guests || 1) - guestRoster.length),
-              isRosterComplete: guestRoster.length >= (booking.guests || 1),
-              statusLabel: `${guestRoster.length}/${booking.guests || 1} guests added`,
-            };
-        const leadChange = booking.leadGuestChange || { status: "none" };
-      %>
-      <% if (status === "confirmed" && paymentStatus === "paid") { %>
-        <section id="guestManagementSection" class="booking-checkin-card booking-guest-mgmt-card" aria-labelledby="manageGuestsHeading">
-          <div class="booking-extension-head">
-            <div>
-              <span class="section-kicker">Guest roster</span>
-              <h2 id="manageGuestsHeading">Manage Guests</h2>
+            <div class="sp-bd-extend-options">
+              <button
+                type="button"
+                class="sp-bd-extend-option"
+                data-extension-type="hours_6"
+                aria-label="Extend by +6 hours"
+              >
+                <span class="sp-bd-extend-opt-label"><span class="visually-hidden">Extend by </span>+6 hours</span>
+                <span class="sp-bd-extend-opt-price" data-extension-price-slot="hours_6">Check price</span>
+              </button>
+              <button
+                type="button"
+                class="sp-bd-extend-option"
+                data-extension-type="hours_12"
+                aria-label="Extend by +12 hours"
+              >
+                <span class="sp-bd-extend-opt-label"><span class="visually-hidden">Extend by </span>+12 hours</span>
+                <span class="sp-bd-extend-opt-price" data-extension-price-slot="hours_12">Check price</span>
+              </button>
+              <button
+                type="button"
+                class="sp-bd-extend-option"
+                data-extension-type="night_1"
+                aria-label="Extend by +1 night"
+              >
+                <span class="sp-bd-extend-opt-label"><span class="visually-hidden">Extend by </span>+1 night</span>
+                <span class="sp-bd-extend-opt-price" data-extension-price-slot="night_1">Check price</span>
+              </button>
             </div>
-            <span class="booking-checkin-state-pill <%= completionInfo.isRosterComplete ? 'is-unlocked' : 'is-locked' %>">
-              <%= completionInfo.statusLabel %>
-            </span>
+
+            <div id="extensionLoading" class="sp-bd-loading-row" role="status" hidden>
+              <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+              <span>Checking room availability and live price...</span>
+            </div>
+
+            <div id="extensionStatusAlert" class="booking-payment-alert" role="alert" hidden></div>
+            <div id="extensionHoldCountdown" class="booking-extension-countdown" role="status" hidden></div>
+
+            <div id="extensionQuoteCard" class="sp-bd-extend-quote" hidden>
+              <div class="sp-bd-extend-quote-top">
+                <strong id="extensionQuoteTitle"></strong>
+                <span id="extensionQuoteNewEnd"></span>
+              </div>
+              <div class="booking-extension-calc-box">
+                <span id="extensionQuoteRuleLabel" class="booking-extension-rule-pill" hidden></span>
+                <p id="extensionQuoteFormula" class="booking-extension-formula" hidden></p>
+              </div>
+              <div id="extensionRoomChangeWarning" class="booking-extension-notice" hidden></div>
+              <div class="sp-bd-fare-list">
+                <div><span>Original room rate</span><strong id="extensionQuoteRoomRate"></strong></div>
+                <div><span>Selected extension</span><strong id="extensionQuoteDuration"></strong></div>
+                <div id="extensionQuoteBaseRow" hidden><span>Calculated extension charge</span><strong id="extensionQuoteBase"></strong></div>
+                <div id="extensionQuoteDiscountRow" class="booking-discount-line" hidden><span id="extensionQuoteDiscountLabel">Discount</span><strong id="extensionQuoteDiscount"></strong></div>
+                <div><span>Extension charge (after discount)</span><strong id="extensionQuoteSubtotal"></strong></div>
+                <div><span id="extensionQuoteGstLabel">GST</span><strong id="extensionQuoteGst"></strong></div>
+                <div class="sp-bd-fare-total"><span>Total payable</span><strong id="extensionQuoteTotal"></strong></div>
+              </div>
+              <button type="button" id="extensionPayBtn" class="sp-bd-btn sp-bd-btn-dark sp-bd-btn-full">
+                <span>Pay &amp; Extend</span>
+                <i class="fa-solid fa-lock" aria-hidden="true"></i>
+              </button>
+            </div>
+
+            <div id="extensionFallbackCard" class="sp-bd-extend-fallback" hidden>
+              <p id="extensionFallbackMessage" class="sp-bd-fallback-msg"></p>
+              <div id="extensionPartialBox" class="booking-extension-partial" hidden>
+                <strong id="extensionPartialMessage"></strong>
+                <span id="extensionPartialPrice"></span>
+                <button type="button" id="extensionAcceptPartialBtn" class="sp-bd-btn sp-bd-btn-outline sp-bd-btn-full">
+                  Accept partial extension &amp; pay
+                </button>
+              </div>
+              <a id="extensionNearbyLink" href="/listings" class="sp-bd-btn sp-bd-btn-outline sp-bd-btn-full" hidden>
+                View available nearby stays
+              </a>
+            </div>
+          </section>
+        <% } %>
+
+        <!-- 5. Guests -->
+        <section id="guestManagementSection" class="sp-bd-card sp-bd-guests-card" aria-labelledby="manageGuestsHeading">
+          <div class="sp-bd-card-head">
+            <div>
+              <h2 id="manageGuestsHeading" class="sp-bd-section-title">Guests</h2>
+              <p class="sp-bd-section-sub">
+                <%= smartCounts.adults || 1 %> <%= (smartCounts.adults || 1) === 1 ? 'Adult' : 'Adults' %><% if ((smartCounts.children || 0) > 0) { %> &middot; <%= smartCounts.children %> <%= smartCounts.children === 1 ? 'Child' : 'Children' %><% } %><% if ((smartCounts.infants || 0) > 0) { %> &middot; <%= smartCounts.infants %> <%= smartCounts.infants === 1 ? 'Infant' : 'Infants' %><% } %>
+              </p>
+            </div>
+            <div class="sp-bd-card-head-right">
+              <span class="sp-bd-pass-pill <%= completionInfo.isRosterComplete ? 'is-unlocked' : 'is-locked' %>">
+                <%= completionInfo.statusLabel %>
+              </span>
+              <button
+                type="button"
+                class="sp-bd-modal-close-btn"
+                data-close-quick-modal="guestManagementSection"
+                aria-label="Close Manage guests"
+                hidden
+              >
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+              </button>
+            </div>
           </div>
 
-          <p class="booking-extension-sub">
-            Breakdown: <strong><%= smartCounts.adults || 1 %> <%= (smartCounts.adults || 1) === 1 ? 'Adult' : 'Adults' %></strong><% if ((smartCounts.children || 0) > 0) { %> &middot; <strong><%= smartCounts.children %> <%= smartCounts.children === 1 ? 'Child' : 'Children' %></strong><% } %><% if ((smartCounts.infants || 0) > 0) { %> &middot; <strong><%= smartCounts.infants %> <%= smartCounts.infants === 1 ? 'Infant' : 'Infants' %></strong><% } %> &middot; ID check is completed directly by the host at check-in.
-          </p>
-
-          <ul class="guest-roster-list">
+          <ul class="sp-bd-guest-list">
             <% guestRoster.forEach((gItem, idx) => { %>
-              <li class="guest-roster-item">
-                <div>
-                  <strong><%= gItem.name %></strong>
-                  <span class="guest-role-badge <%= gItem.isPrimary || idx === 0 ? 'is-primary' : '' %>">
-                    <%= gItem.isPrimary || idx === 0 ? 'Lead Guest' : (gItem.category || 'adult') %>
-                  </span>
-                  <small>
-                    <% const metaBits = [gItem.age !== null && gItem.age !== undefined && gItem.age !== '' ? `${gItem.age} yrs` : null, gItem.gender || null, gItem.nationality || null].filter(Boolean); %>
+              <li class="sp-bd-guest-row">
+                <div class="sp-bd-guest-info">
+                  <div class="sp-bd-guest-name-line">
+                    <strong><%= gItem.name %></strong>
+                    <span class="sp-bd-guest-role <%= gItem.isPrimary || idx === 0 ? 'is-primary' : '' %>">
+                      <%= gItem.isPrimary || idx === 0 ? 'Lead Guest' : (gItem.category || 'adult') %>
+                    </span>
+                  </div>
+                  <small class="sp-bd-guest-meta">
+                    <% const metaBits = [gItem.age !== null && gItem.age !== undefined && gItem.age !== '' ? `${gItem.age} yrs` : null, gItem.gender ? (guestGenderLabels[gItem.gender] || gItem.gender) : null, gItem.nationality || null].filter(Boolean); %>
                     <%= metaBits.length ? metaBits.join(' · ') : 'Optional details omitted' %>
                   </small>
                 </div>
-                <% if (!isListingHost && idx > 0) { %>
+                <% if (!isListingHost && status === "confirmed" && paymentStatus === "paid" && !isCompletedStay && idx > 0) { %>
                   <form method="POST" action="/bookings/<%= booking._id %>/guests/<%= idx %>/remove">
-                    <button type="submit" class="decline-booking-btn guest-remove-btn">Remove</button>
+                    <button type="submit" class="sp-bd-text-danger-btn">Remove</button>
                   </form>
                 <% } %>
               </li>
             <% }) %>
           </ul>
 
-          <% if (!isListingHost && completionInfo.missingCount > 0) { %>
-            <form method="POST" action="/bookings/<%= booking._id %>/guests" class="guest-mgmt-form">
-              <div class="guest-mgmt-form-title">
-                <strong>Add accompanying guest</strong>
-                <small><%= completionInfo.missingCount %> remaining slot<%= completionInfo.missingCount === 1 ? '' : 's' %></small>
-              </div>
-              <div class="host-cal-row-2">
-                <div class="new-field">
-                  <label for="addGuestName">Full name</label>
-                  <input id="addGuestName" type="text" name="name" class="form-control" required minlength="2" maxlength="80" placeholder="Accompanying guest name">
-                </div>
-                <div class="new-field">
-                  <label for="addGuestCategory">Category</label>
-                  <select id="addGuestCategory" name="category" class="form-select">
-                    <option value="adult">Adult</option>
-                    <option value="child">Child (2–12)</option>
-                    <option value="infant">Infant (&lt;2)</option>
-                  </select>
-                </div>
-                <div class="new-field">
-                  <label for="addGuestAge">Age (optional)</label>
-                  <input id="addGuestAge" type="number" name="age" min="0" max="120" class="form-control" placeholder="Optional">
-                </div>
-                <div class="new-field">
-                  <label for="addGuestNationality">Nationality (optional)</label>
-                  <input id="addGuestNationality" type="text" name="nationality" class="form-control" value="Indian" maxlength="60">
-                </div>
-              </div>
-              <button type="submit" class="confirm-booking-btn">Add Guest</button>
-            </form>
-          <% } %>
+          <p class="sp-bd-id-note">
+            <i class="fa-regular fa-id-card" aria-hidden="true"></i>
+            <span>ID check is completed directly by the host at check-in.</span>
+          </p>
 
-          <details class="booking-availability-box booking-availability-compact booking-detail-accordion">
-            <summary class="booking-availability-header">
-              <span><i class="fa-solid fa-user-pen" aria-hidden="true"></i> Lead Guest Change</span>
-              <span class="booking-availability-count"><%= leadChange.status && leadChange.status !== 'none' ? leadChange.status.replace('_', ' ') : 'Optional' %></span>
-              <i class="fa-solid fa-chevron-down booking-availability-chevron" aria-hidden="true"></i>
-            </summary>
-            <div class="guest-lead-change-body">
-              <% if (leadChange.status === 'pending_approval') { %>
-                <p class="guest-lead-pending-note">
-                  Pending host approval: transfer primary guest to <strong><%= leadChange.requestedName %></strong> (<%= leadChange.requestedPhone %>, <%= leadChange.requestedEmail %>).
-                  <% if (leadChange.reason) { %><br><small>Reason: <%= leadChange.reason %></small><% } %>
-                </p>
-                <% if (isListingHost) { %>
-                  <div class="host-id-review-actions">
-                    <form method="POST" action="/bookings/<%= booking._id %>/lead-guest/decision">
+          <dl class="sp-bd-guest-requests-dl">
+            <% if (bookingGuestNames.length) { %>
+              <div>
+                <dt>Guest names</dt>
+                <dd><%= bookingGuestNames.join(", ") %></dd>
+              </div>
+            <% } %>
+            <% if (guestDemographics) { %>
+              <div>
+                <dt>Age &amp; gender</dt>
+                <dd><%= guestDemographics %></dd>
+              </div>
+            <% } %>
+            <% if (booking.guestEmail || booking.guestPhone) { %>
+              <% if (booking.guestEmail) { %>
+                <div>
+                  <dt>Email</dt>
+                  <dd><%= booking.guestEmail %></dd>
+                </div>
+              <% } %>
+              <% if (booking.guestPhone) { %>
+                <div>
+                  <dt>Phone</dt>
+                  <dd><%= booking.guestPhone %></dd>
+                </div>
+              <% } %>
+            <% } else if (booking.hostContactHiddenReason) { %>
+              <div>
+                <dt>Contact</dt>
+                <dd><%= booking.hostContactHiddenReason %></dd>
+              </div>
+            <% } %>
+            <% if (booking.arrivalTime) { %>
+              <div>
+                <dt>Estimated arrival</dt>
+                <dd><%= booking.arrivalTime %></dd>
+              </div>
+            <% } %>
+            <% if (hasTimingReq) { %>
+              <div>
+                <dt>Timing request</dt>
+                <dd>
+                  <%= [tr.earlyCheckInRequested ? 'Early check-in' : '', tr.lateCheckOutRequested ? 'Late check-out' : ''].filter(Boolean).join(' & ') %>
+                  &middot;
+                  <span class="host-verify-pill <%= tr.status === 'approved' ? 'is-verified' : tr.status === 'declined' ? 'is-missing' : 'is-pending' %>">
+                    <%= tr.status === 'approved' ? 'Approved by host' : tr.status === 'declined' ? 'Declined' : 'Pending host approval' %>
+                  </span>
+                  <% if (tr.hostNote) { %>
+                    <small class="d-block text-muted mt-1"><%= tr.hostNote %></small>
+                  <% } %>
+                </dd>
+              </div>
+            <% } %>
+            <% if (booking.specialRequests) { %>
+              <div>
+                <dt>Special requests</dt>
+                <dd><%= booking.specialRequests %><% if (!hasTimingReq) { %> <small class="text-muted">(Pending host confirmation)</small><% } %></dd>
+              </div>
+            <% } %>
+            <% if (isListingHost && hasTimingReq && tr.status === 'pending') { %>
+              <div>
+                <dt>Host action</dt>
+                <dd>
+                  <div class="d-flex gap-2 flex-wrap">
+                    <form method="POST" action="/host/bookings/<%= booking._id %>/timing-request/decision">
                       <input type="hidden" name="decision" value="approved">
-                      <button type="submit" class="confirm-booking-btn">Approve Lead Transfer</button>
+                      <input type="hidden" name="redirectTo" value="/bookings/<%= booking._id %>">
+                      <button type="submit" class="confirm-booking-btn">Approve request</button>
                     </form>
-                    <form method="POST" action="/bookings/<%= booking._id %>/lead-guest/decision">
-                      <input type="hidden" name="decision" value="rejected">
+                    <form method="POST" action="/host/bookings/<%= booking._id %>/timing-request/decision">
+                      <input type="hidden" name="decision" value="declined">
+                      <input type="hidden" name="redirectTo" value="/bookings/<%= booking._id %>">
                       <button type="submit" class="decline-booking-btn">Decline</button>
                     </form>
                   </div>
-                <% } %>
-              <% } else if (!isListingHost) { %>
-                <form method="POST" action="/bookings/<%= booking._id %>/lead-guest/request" class="guest-mgmt-form">
-                  <div class="host-cal-row-2">
-                    <div class="new-field">
-                      <label for="leadReqName">New Lead Guest Name</label>
-                      <input id="leadReqName" type="text" name="requestedName" class="form-control" required minlength="2" maxlength="80">
-                    </div>
-                    <div class="new-field">
-                      <label for="leadReqPhone">New Mobile Number</label>
-                      <input id="leadReqPhone" type="tel" name="requestedPhone" class="form-control" required pattern="^\d{10}$" maxlength="10">
-                    </div>
-                    <div class="new-field">
-                      <label for="leadReqEmail">New Email</label>
-                      <input id="leadReqEmail" type="email" name="requestedEmail" class="form-control" required>
-                    </div>
-                    <div class="new-field">
-                      <label for="leadReqReason">Reason (optional)</label>
-                      <input id="leadReqReason" type="text" name="reason" class="form-control" maxlength="300" placeholder="e.g. Friend checking in first">
-                    </div>
-                  </div>
-                  <label class="guest-transfer-ack">
-                    <input type="checkbox" name="confirmTransfer" value="true" required>
-                    <span>I authorize transferring primary check-in credentials and responsibility to this guest (subject to host approval).</span>
-                  </label>
-                  <button type="submit" class="confirm-booking-btn">Request Lead Guest Change</button>
-                </form>
-              <% } else { %>
-                <p class="booking-extension-sub">No active lead guest change request.</p>
-              <% } %>
-            </div>
-          </details>
+                </dd>
+              </div>
+            <% } %>
+          </dl>
 
-          <% if (Array.isArray(booking.guestAuditLog) && booking.guestAuditLog.length) { %>
-            <details class="booking-availability-box booking-availability-compact booking-detail-accordion">
-              <summary class="booking-availability-header">
-                <span><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Guest activity log</span>
-                <span class="booking-availability-count"><%= booking.guestAuditLog.length %> events</span>
-                <i class="fa-solid fa-chevron-down booking-availability-chevron" aria-hidden="true"></i>
+          <% if (status === "confirmed" && paymentStatus === "paid" && !isCompletedStay) { %>
+            <details id="manageGuestsDisclosure" class="sp-bd-manage-guests">
+              <summary class="sp-bd-btn sp-bd-btn-outline sp-bd-manage-trigger">
+                <span>Manage guests</span>
+                <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
               </summary>
-              <ul class="guest-audit-list">
-                <% booking.guestAuditLog.slice().reverse().slice(0, 10).forEach((evt) => { %>
-                  <li>
-                    <strong><%= evt.summary %></strong>
-                    <small><%= evt.actorRole %> &middot; <%= new Date(evt.at).toLocaleString("en-IN") %></small>
-                  </li>
-                <% }) %>
-              </ul>
+
+              <div class="sp-bd-manage-body">
+                <% if (!isListingHost && completionInfo.missingCount > 0) { %>
+                  <form method="POST" action="/bookings/<%= booking._id %>/guests" class="sp-bd-subform">
+                    <div class="sp-bd-subform-head">
+                      <strong>Add accompanying guest</strong>
+                      <small><%= completionInfo.missingCount %> remaining slot<%= completionInfo.missingCount === 1 ? '' : 's' %></small>
+                    </div>
+                    <div class="sp-bd-form-grid">
+                      <div class="sp-bd-field">
+                        <label for="addGuestName">Full name</label>
+                        <input id="addGuestName" type="text" name="name" class="sp-bd-input" required minlength="2" maxlength="80" placeholder="Accompanying guest name">
+                      </div>
+                      <div class="sp-bd-field">
+                        <label for="addGuestCategory">Category</label>
+                        <select id="addGuestCategory" name="category" class="sp-bd-input">
+                          <option value="adult">Adult</option>
+                          <option value="child">Child (2–12)</option>
+                          <option value="infant">Infant (&lt;2)</option>
+                        </select>
+                      </div>
+                      <div class="sp-bd-field">
+                        <label for="addGuestAge">Age (optional)</label>
+                        <input id="addGuestAge" type="number" name="age" min="0" max="120" class="sp-bd-input" placeholder="Optional">
+                      </div>
+                      <div class="sp-bd-field">
+                        <label for="addGuestNationality">Nationality (optional)</label>
+                        <input id="addGuestNationality" type="text" name="nationality" class="sp-bd-input" value="Indian" maxlength="60">
+                      </div>
+                    </div>
+                    <button type="submit" class="sp-bd-btn sp-bd-btn-dark">Add guest</button>
+                  </form>
+                <% } %>
+
+                <div class="sp-bd-subform">
+                  <div class="sp-bd-subform-head">
+                    <strong>Lead guest change</strong>
+                    <small><%= leadChange.status && leadChange.status !== 'none' ? leadChange.status.replace('_', ' ') : 'Optional' %></small>
+                  </div>
+                  <% if (leadChange.status === 'pending_approval') { %>
+                    <p class="sp-bd-note-copy">
+                      Pending host approval: transfer primary guest to <strong><%= leadChange.requestedName %></strong> (<%= leadChange.requestedPhone %>, <%= leadChange.requestedEmail %>).
+                      <% if (leadChange.reason) { %><br><small>Reason: <%= leadChange.reason %></small><% } %>
+                    </p>
+                    <% if (isListingHost) { %>
+                      <div class="host-id-review-actions">
+                        <form method="POST" action="/bookings/<%= booking._id %>/lead-guest/decision">
+                          <input type="hidden" name="decision" value="approved">
+                          <button type="submit" class="confirm-booking-btn">Approve transfer</button>
+                        </form>
+                        <form method="POST" action="/bookings/<%= booking._id %>/lead-guest/decision">
+                          <input type="hidden" name="decision" value="rejected">
+                          <button type="submit" class="decline-booking-btn">Decline</button>
+                        </form>
+                      </div>
+                    <% } %>
+                  <% } else if (!isListingHost) { %>
+                    <form method="POST" action="/bookings/<%= booking._id %>/lead-guest/request" class="sp-bd-lead-form">
+                      <div class="sp-bd-form-grid">
+                        <div class="sp-bd-field">
+                          <label for="leadReqName">New lead guest name</label>
+                          <input id="leadReqName" type="text" name="requestedName" class="sp-bd-input" required minlength="2" maxlength="80">
+                        </div>
+                        <div class="sp-bd-field">
+                          <label for="leadReqPhone">New mobile number</label>
+                          <input id="leadReqPhone" type="tel" name="requestedPhone" class="sp-bd-input" required pattern="^\d{10}$" maxlength="10">
+                        </div>
+                        <div class="sp-bd-field">
+                          <label for="leadReqEmail">New email</label>
+                          <input id="leadReqEmail" type="email" name="requestedEmail" class="sp-bd-input" required>
+                        </div>
+                        <div class="sp-bd-field">
+                          <label for="leadReqReason">Reason (optional)</label>
+                          <input id="leadReqReason" type="text" name="reason" class="sp-bd-input" maxlength="300" placeholder="e.g. Friend checking in first">
+                        </div>
+                      </div>
+                      <label class="guest-transfer-ack">
+                        <input type="checkbox" name="confirmTransfer" value="true" required>
+                        <span>I authorize transferring primary check-in credentials and responsibility to this guest (subject to host approval).</span>
+                      </label>
+                      <button type="submit" class="sp-bd-btn sp-bd-btn-outline">Request lead guest change</button>
+                    </form>
+                  <% } else { %>
+                    <p class="sp-bd-note-copy">No active lead guest change request.</p>
+                  <% } %>
+                </div>
+
+                <% if (Array.isArray(booking.guestAuditLog) && booking.guestAuditLog.length) { %>
+                  <div class="sp-bd-subform">
+                    <div class="sp-bd-subform-head">
+                      <strong>Guest activity log</strong>
+                      <small><%= booking.guestAuditLog.length %> events</small>
+                    </div>
+                    <ul class="guest-audit-list">
+                      <% booking.guestAuditLog.slice().reverse().slice(0, 10).forEach((evt) => { %>
+                        <li>
+                          <strong><%= evt.summary %></strong>
+                          <small><%= evt.actorRole %> &middot; <%= new Date(evt.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) %></small>
+                        </li>
+                      <% }) %>
+                    </ul>
+                  </div>
+                <% } %>
+              </div>
             </details>
           <% } %>
         </section>
-      <% } %>
+      </div>
 
-      <section class="booking-listing-summary booking-detail-listing-card">
-        <% if (listing) { %>
-          <div class="booking-detail-listing-head">
+      <!-- 6. Right Column (Sticky on >= 1024px): Payment -->
+      <aside class="sp-bd-right-col" aria-labelledby="bdPaymentTitle">
+        <section class="sp-bd-card sp-bd-payment-card">
+          <div class="sp-bd-card-head">
+            <h2 id="bdPaymentTitle" class="sp-bd-section-title">Payment</h2>
+            <span class="sp-bd-pay-pill is-<%= paymentStatus %>">
+              <%= paymentStatus === "paid" ? "Paid" : paymentStatus === "refunded" ? "Refunded" : "Pending" %>
+            </span>
+          </div>
+
+          <div class="sp-bd-fare-list">
+            <% if (quote.discountAmount > 0) { %>
+              <div>
+                <span>Base stay (<%= durationLabel %>)</span>
+                <strong>&#8377; <%= Number(quote.baseSubtotal).toLocaleString("en-IN") %></strong>
+              </div>
+              <div class="booking-discount-line">
+                <span><%= quote.discountLabel || `Long-stay discount (${quote.discountPercent}%)` %></span>
+                <strong>- &#8377; <%= Number(quote.discountAmount).toLocaleString("en-IN") %></strong>
+              </div>
+            <% } %>
+            <div>
+              <span><%= fareLineLabel %></span>
+              <strong>&#8377; <%= subtotal.toLocaleString("en-IN") %></strong>
+            </div>
+            <div>
+              <span><%= quote.gstLabel || "GST" %></span>
+              <strong>&#8377; <%= gstAmount.toLocaleString("en-IN") %></strong>
+            </div>
+            <% if (Array.isArray(booking.extensions) && booking.extensions.length) { %>
+              <% booking.extensions.forEach((ext, extIdx) => { %>
+                <div>
+                  <span>
+                    Extension <%= booking.extensions.length > 1 ? `#${extIdx + 1} ` : '' %>(+<%= ext.durationLabel || 'extended' %>)
+                  </span>
+                  <strong>&#8377; <%= Number(ext.amount || 0).toLocaleString("en-IN") %></strong>
+                </div>
+              <% }) %>
+            <% } %>
+
+            <% if (paymentStatus === "refunded") { %>
+              <div>
+                <span>Total paid</span>
+                <strong>&#8377; <%= Number(booking.totalAmount).toLocaleString("en-IN") %></strong>
+              </div>
+              <% if (cancellationFee > 0) { %>
+                <div>
+                  <span>Cancellation fee</span>
+                  <strong>- &#8377; <%= cancellationFee.toLocaleString("en-IN") %></strong>
+                </div>
+              <% } %>
+              <div class="sp-bd-fare-total">
+                <span>Refund amount</span>
+                <strong>&#8377; <%= refundAmount.toLocaleString("en-IN") %></strong>
+              </div>
+            <% } else { %>
+              <div class="sp-bd-fare-total">
+                <span><%= paymentStatus === "paid" ? "Total paid" : "Total amount" %></span>
+                <strong>&#8377; <%= Number(booking.totalAmount).toLocaleString("en-IN") %></strong>
+              </div>
+            <% } %>
+          </div>
+
+          <div class="sp-bd-payment-method-row">
+            <span>Payment method</span>
+            <strong><%= paymentStatus === "paid" ? "Razorpay" : paymentStatus === "refunded" ? "Razorpay refund" : "Razorpay checkout" %></strong>
+          </div>
+
+          <% if (showPayBtn) { %>
+            <div class="sp-bd-pay-action-block">
+              <% if (booking.lastPaymentFailure?.reason) { %>
+                <div id="paymentStatusAlert" class="booking-payment-alert is-error" role="alert">
+                  Last payment attempt failed: <%= booking.lastPaymentFailure.reason %>
+                </div>
+              <% } else { %>
+                <div id="paymentStatusAlert" class="booking-payment-alert" role="alert" hidden></div>
+              <% } %>
+              <button
+                type="button"
+                id="rzpPayBtn"
+                class="sp-bd-btn sp-bd-btn-dark sp-bd-btn-full"
+                data-booking-id="<%= booking._id %>"
+              >
+                <span>Pay &#8377; <%= Number(booking.totalAmount).toLocaleString("en-IN") %></span>
+                <i class="fa-solid fa-lock" aria-hidden="true"></i>
+              </button>
+            </div>
+          <% } %>
+
+          <% if (showReceiptBtn) { %>
+            <a href="/bookings/<%= booking._id %>/receipt" class="sp-bd-btn sp-bd-btn-outline sp-bd-btn-full">
+              <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+              <span>Download receipt</span>
+            </a>
+          <% } %>
+
+          <details class="sp-bd-ref-disclosure">
+            <summary class="sp-bd-ref-summary">
+              <span>Payment reference</span>
+              <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+            </summary>
+            <dl class="sp-bd-ref-dl">
+              <div>
+                <dt>Booking ID</dt>
+                <dd><code>#<%= bookingRef %></code></dd>
+              </div>
+              <div>
+                <dt>Payment status</dt>
+                <dd><%= paymentStatus === "paid" ? "Paid" : paymentStatus === "refunded" ? "Refunded" : "Unpaid" %></dd>
+              </div>
+              <% if (booking.razorpayPaymentId) { %>
+                <div>
+                  <dt>Payment ID</dt>
+                  <dd><code><%= booking.razorpayPaymentId %></code></dd>
+                </div>
+              <% } %>
+              <% if (booking.razorpayOrderId) { %>
+                <div>
+                  <dt>Order ID</dt>
+                  <dd><code><%= booking.razorpayOrderId %></code></dd>
+                </div>
+              <% } %>
+              <% if (booking.refundId) { %>
+                <div>
+                  <dt>Refund ID</dt>
+                  <dd><code><%= booking.refundId %></code></dd>
+                </div>
+              <% } %>
+              <% if (status === "confirmed") { %>
+                <div>
+                  <dt>Confirmed on</dt>
+                  <dd><%= confirmedOnLabel %></dd>
+                </div>
+              <% } %>
+              <div>
+                <dt>Booked on</dt>
+                <dd><%= bookedOnLabel %></dd>
+              </div>
+            </dl>
+          </details>
+        </section>
+      </aside>
+    </div>
+
+    <!-- 7. Property Card (Full Width) -->
+    <section class="sp-bd-card sp-bd-property-card" aria-labelledby="bdPropertyTitle">
+      <% if (listing) { %>
+        <div class="sp-bd-property-inner">
+          <div class="sp-bd-property-media">
             <% if (galleryImages[0]?.url) { %>
               <img
                 src="<%= galleryImages[0].url %>"
                 alt="<%= listing.title %>"
-                class="booking-listing-image"
+                class="sp-bd-property-img"
               />
+            <% } else { %>
+              <div class="sp-bd-property-placeholder" aria-hidden="true">
+                <i class="fa-regular fa-building"></i>
+              </div>
             <% } %>
-            <div class="booking-listing-copy">
-              <span class="listing-badge"><%= listing.category || "Stay" %></span>
-              <h2><%= listing.title %></h2>
-              <p class="booking-detail-location">
-                <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
-                <span><%= listing.location %>, <%= listing.country %></span>
-              </p>
-              <p class="booking-host">
-                <i class="fa-solid fa-user" aria-hidden="true"></i>
-                <span>Hosted by <strong><%= listing.owner?.username || "StayPoint host" %></strong></span>
-              </p>
-              <% if (listing.hostPhone || listing.hostEmail) { %>
-                <div class="show-owner-contacts">
-                  <% if (listing.hostPhone) { %>
-                    <a href="tel:<%= listing.hostPhone %>" class="show-owner-contact-pill"><i class="fa-solid fa-phone" aria-hidden="true"></i> <%= listing.hostPhone %></a>
-                  <% } %>
-                  <% if (listing.hostEmail) { %>
-                    <a href="mailto:<%= listing.hostEmail %>" class="show-owner-contact-pill"><i class="fa-regular fa-envelope" aria-hidden="true"></i> <%= listing.hostEmail %></a>
-                  <% } %>
-                </div>
-              <% } %>
-            </div>
           </div>
-          <% if (listing.description) { %>
-            <details class="booking-availability-box booking-availability-compact booking-detail-accordion">
-              <summary class="booking-availability-header">
-                <span><i class="fa-regular fa-file-lines" aria-hidden="true"></i> About this property</span>
-                <i class="fa-solid fa-chevron-down booking-availability-chevron" aria-hidden="true"></i>
-              </summary>
-              <p class="booking-detail-description booking-detail-accordion-body"><%= listing.description %></p>
-            </details>
-          <% } %>
-          <div class="booking-detail-listing-actions">
-            <a href="/listings/<%= listing.slug || listing._id %>" class="booking-detail-outline-btn">
-              <span>View property listing</span>
+
+          <div class="sp-bd-property-copy">
+            <% if (listing.category) { %>
+              <span class="sp-bd-category-chip"><%= listing.category %></span>
+            <% } %>
+            <h2 id="bdPropertyTitle" class="sp-bd-property-title"><%= listing.title %></h2>
+            <p class="sp-bd-property-host">
+              Hosted by <strong><%= listing.owner?.username || "StayPoint host" %></strong>
+            </p>
+            <% if (listing.description) { %>
+              <p class="sp-bd-property-desc"><%= listing.description %></p>
+            <% } %>
+          </div>
+
+          <div class="sp-bd-property-cta">
+            <a href="/listings/<%= listing.slug || listing._id %>" class="sp-bd-btn sp-bd-btn-outline">
+              <span>View property</span>
               <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
             </a>
           </div>
-        <% } else { %>
-          <div class="booking-detail-listing-head">
-            <div class="booking-listing-copy">
-              <span class="listing-badge">Unavailable</span>
-              <h2>This listing is no longer available</h2>
-              <p>The host removed this property listing, but your reservation details remain saved here.</p>
-            </div>
+        </div>
+      <% } else { %>
+        <div class="sp-bd-property-inner is-unavailable">
+          <div class="sp-bd-property-copy">
+            <span class="sp-bd-category-chip">Unavailable</span>
+            <h2 id="bdPropertyTitle" class="sp-bd-property-title">This property is no longer listed</h2>
+            <p class="sp-bd-property-desc">The host removed this property listing, but your reservation records remain saved.</p>
           </div>
-        <% } %>
-      </section>
-    </div>
-
-    <!-- Right Column: Dates, Fare Breakdown, and Collapsible Reference Accordions -->
-    <aside class="booking-form-card booking-detail-info-card">
-      <div class="booking-panel-heading">
-        <div>
-          <span class="section-kicker">Reservation &amp; Fare</span>
-          <h2>Stay &amp; payment summary</h2>
-        </div>
-        <span class="booking-detail-status-pill booking-status-<%= status %>">
-          <%= statusPillLabel %>
-        </span>
-      </div>
-
-      <div class="booking-detail-dates-box">
-        <div class="booking-detail-date-col">
-          <small>Check-in</small>
-          <strong><%= checkInLong %></strong>
-          <span><%= checkInShort %></span>
-        </div>
-        <div class="booking-detail-date-col">
-          <small>Check-out</small>
-          <strong><%= checkOutLong %></strong>
-          <span><%= checkOutShort %></span>
-        </div>
-      </div>
-
-      <% if (showPayBtn) { %>
-        <div class="booking-payment-actions">
-          <% if (booking.lastPaymentFailure?.reason) { %>
-            <div id="paymentStatusAlert" class="booking-payment-alert is-error" role="alert">
-              Last payment attempt failed: <%= booking.lastPaymentFailure.reason %>
-            </div>
-          <% } else { %>
-            <div id="paymentStatusAlert" class="booking-payment-alert" role="alert" hidden></div>
-          <% } %>
-          <button
-            type="button"
-            id="rzpPayBtn"
-            class="booking-submit-btn booking-detail-primary-link booking-pay-btn"
-            data-booking-id="<%= booking._id %>"
-          >
-            <span>Pay &#8377; <%= Number(booking.totalAmount).toLocaleString("en-IN") %> via Razorpay</span>
-            <i class="fa-solid fa-lock" aria-hidden="true"></i>
-          </button>
         </div>
       <% } %>
+    </section>
 
-      <div class="booking-detail-fare-box">
-        <div class="booking-detail-fare-head">
-          <span>Price breakdown</span>
-          <span class="booking-pay-badge booking-pay-badge-<%= paymentStatus %>">
-            <%= paymentStatus === "paid" ? "Paid via Razorpay" : paymentStatus === "refunded" ? "Refunded" : "Payment pending" %>
-          </span>
-        </div>
-        <div class="booking-price-summary">
-          <% if (quote.discountAmount > 0) { %>
-            <div>
-              <span>Base stay (<%= durationLabel %>)</span>
-              <strong>&#8377; <%= Number(quote.baseSubtotal).toLocaleString("en-IN") %></strong>
-            </div>
-            <div class="booking-discount-line">
-              <span><%= quote.discountLabel || `Long-stay discount (${quote.discountPercent}%)` %></span>
-              <strong>- &#8377; <%= Number(quote.discountAmount).toLocaleString("en-IN") %></strong>
-            </div>
-          <% } %>
-          <% const bookedRoomsCount = Math.max(1, Number(booking.roomsBooked) || 1); %>
-          <% if (listingNightly > 0) { %>
-            <div>
-              <span>&#8377; <%= listingNightly.toLocaleString("en-IN") %>/night &middot; <%= bookedRoomsCount %> <%= bookedRoomsCount === 1 ? "room" : "rooms" %> &middot; <%= durationLabel %></span>
-              <strong>&#8377; <%= subtotal.toLocaleString("en-IN") %></strong>
-            </div>
-          <% } else { %>
-            <div>
-              <span>Stay subtotal (<%= bookedRoomsCount %> <%= bookedRoomsCount === 1 ? "room" : "rooms" %> &middot; <%= durationLabel %>)</span>
-              <strong>&#8377; <%= subtotal.toLocaleString("en-IN") %></strong>
-            </div>
-          <% } %>
-          <div>
-            <span><%= quote.gstLabel || "GST" %></span>
-            <strong>&#8377; <%= gstAmount.toLocaleString("en-IN") %></strong>
-          </div>
-          <% if (Array.isArray(booking.extensions) && booking.extensions.length) { %>
-            <% booking.extensions.forEach((ext, extIdx) => { %>
-              <div class="booking-extension-applied-note">
-                <span>
-                  Incl. Extension <%= booking.extensions.length > 1 ? `#${extIdx + 1} ` : '' %>(+<%= ext.durationLabel || 'extended' %><%= ext.pricingRuleLabel ? ` · ${ext.pricingRuleLabel}` : '' %>)
-                </span>
-                <strong>&#8377; <%= Number(ext.amount || 0).toLocaleString("en-IN") %></strong>
-              </div>
-            <% }) %>
-          <% } %>
-          <% if (paymentStatus === "refunded") { %>
-            <div>
-              <span>Total paid</span>
-              <strong>&#8377; <%= Number(booking.totalAmount).toLocaleString("en-IN") %></strong>
-            </div>
-            <% if (cancellationFee > 0) { %>
-              <div>
-                <span>Cancellation charge</span>
-                <strong>- &#8377; <%= cancellationFee.toLocaleString("en-IN") %></strong>
-              </div>
-            <% } %>
-            <div class="booking-total">
-              <span>Refund amount</span>
-              <strong>&#8377; <%= refundAmount.toLocaleString("en-IN") %></strong>
-            </div>
-          <% } else { %>
-            <div class="booking-total">
-              <span><%= paymentStatus === "paid" ? "Total paid" : "Total amount" %></span>
-              <strong>&#8377; <%= Number(booking.totalAmount).toLocaleString("en-IN") %></strong>
-            </div>
-          <% } %>
-        </div>
-      </div>
+    <!-- 8. Quiet Cancel Booking Link at Bottom -->
+    <div id="spBdQuickBackdrop" class="sp-bd-quick-backdrop" hidden></div>
 
-      <details class="booking-availability-box booking-availability-compact booking-detail-accordion">
-        <summary class="booking-availability-header">
-          <span><i class="fa-solid fa-users" aria-hidden="true"></i> Guest &amp; contact details</span>
-          <span class="booking-availability-count"><%= booking.guests %> <%= booking.guests === 1 ? "guest" : "guests" %></span>
-          <i class="fa-solid fa-chevron-down booking-availability-chevron" aria-hidden="true"></i>
-        </summary>
-        <dl class="booking-detail-meta-list booking-detail-accordion-dl">
-          <div>
-            <dt>Guest names</dt>
-            <dd><%= bookingGuestNames.join(", ") %></dd>
-          </div>
-          <% if (guestDemographics) { %>
-            <div>
-              <dt>Age &amp; gender</dt>
-              <dd><%= guestDemographics %></dd>
-            </div>
-          <% } %>
-          <% if (booking.guestEmail || booking.guestPhone) { %>
-            <% if (booking.guestEmail) { %>
-              <div>
-                <dt>Email</dt>
-                <dd><%= booking.guestEmail %></dd>
-              </div>
-            <% } %>
-            <% if (booking.guestPhone) { %>
-              <div>
-                <dt>Phone</dt>
-                <dd><%= booking.guestPhone %></dd>
-              </div>
-            <% } %>
-          <% } else if (booking.hostContactHiddenReason) { %>
-            <div>
-              <dt>Contact</dt>
-              <dd><%= booking.hostContactHiddenReason %></dd>
-            </div>
-          <% } %>
-          <%
-            const tr = booking.timingRequest || {};
-            const hasTimingReq = Boolean(tr.earlyCheckInRequested || tr.lateCheckOutRequested);
-            const hasAnyGuestRequest = Boolean(booking.arrivalTime || hasTimingReq || booking.specialRequests);
-          %>
-          <% if (booking.arrivalTime) { %>
-            <div>
-              <dt>Estimated arrival</dt>
-              <dd><%= booking.arrivalTime %></dd>
-            </div>
-          <% } %>
-          <% if (hasTimingReq) { %>
-            <div>
-              <dt>Timing request</dt>
-              <dd>
-                <%= [tr.earlyCheckInRequested ? 'Early check-in' : '', tr.lateCheckOutRequested ? 'Late check-out' : ''].filter(Boolean).join(' & ') %>
-                &middot;
-                <span class="host-verify-pill <%= tr.status === 'approved' ? 'is-verified' : tr.status === 'declined' ? 'is-missing' : 'is-pending' %>">
-                  <%= tr.status === 'approved' ? 'Approved by host' : tr.status === 'declined' ? 'Declined' : 'Pending host approval' %>
-                </span>
-                <% if (tr.hostNote) { %>
-                  <small class="d-block text-muted mt-1"><%= tr.hostNote %></small>
-                <% } %>
-              </dd>
-            </div>
-          <% } %>
-          <% if (booking.specialRequests) { %>
-            <div>
-              <dt>Special requests</dt>
-              <dd><%= booking.specialRequests %><% if (!hasTimingReq) { %> <small class="text-muted">(Pending host confirmation)</small><% } %></dd>
-            </div>
-          <% } %>
-          <% if (isListingHost && hasTimingReq && tr.status === 'pending') { %>
-            <div>
-              <dt>Host action</dt>
-              <dd>
-                <div class="d-flex gap-2 flex-wrap">
-                  <form method="POST" action="/host/bookings/<%= booking._id %>/timing-request/decision">
-                    <input type="hidden" name="decision" value="approved">
-                    <input type="hidden" name="redirectTo" value="/bookings/<%= booking._id %>">
-                    <button type="submit" class="confirm-booking-btn">Approve request</button>
-                  </form>
-                  <form method="POST" action="/host/bookings/<%= booking._id %>/timing-request/decision">
-                    <input type="hidden" name="decision" value="declined">
-                    <input type="hidden" name="redirectTo" value="/bookings/<%= booking._id %>">
-                    <button type="submit" class="decline-booking-btn">Decline</button>
-                  </form>
-                </div>
-              </dd>
-            </div>
-          <% } %>
-        </dl>
-      </details>
+<% if (showCancelBtn) { %>
+      <footer class="sp-bd-cancel-footer">
+        <button
+          type="button"
+          id="openCancelBookingPreview"
+          class="sp-bd-cancel-link"
+          aria-haspopup="dialog"
+          aria-controls="cancelBookingPreview"
+        >
+          Cancel booking
+        </button>
+        <p class="sp-bd-cancel-hint">
+          Changing dates? Check new availability and the refund policy first.
+        </p>
+      </footer>
+    <% } %>
 
-      <details class="booking-availability-box booking-availability-compact booking-detail-accordion">
-        <summary class="booking-availability-header">
-          <span><i class="fa-solid fa-receipt" aria-hidden="true"></i> Booking &amp; payment reference</span>
-          <span class="booking-availability-count">#<%= bookingRef %></span>
-          <i class="fa-solid fa-chevron-down booking-availability-chevron" aria-hidden="true"></i>
-        </summary>
-        <dl class="booking-detail-meta-list booking-detail-accordion-dl">
-          <div>
-            <dt>Booking status</dt>
-            <dd class="booking-status-<%= status %>">
-              <%= status === "confirmed" ? "Confirmed" : status === "declined" ? "Declined" : status === "cancelled" ? "Cancelled" : (status === "awaiting_payment" || status === "held") ? "Awaiting payment" : status === "pending" && paymentStatus === "paid" ? "Payment processing" : "Pending host confirmation" %>
-            </dd>
-          </div>
-          <div>
-            <dt>Payment status</dt>
-            <dd>
-              <span class="booking-pay-badge booking-pay-badge-<%= paymentStatus %>">
-                <%= paymentStatus === "paid" ? "Paid" : paymentStatus === "refunded" ? "Refunded" : "Unpaid" %>
-              </span>
-            </dd>
-          </div>
-          <% if (booking.razorpayPaymentId) { %>
-            <div>
-              <dt>Payment ID</dt>
-              <dd><code class="booking-id-code"><%= booking.razorpayPaymentId %></code></dd>
-            </div>
-          <% } %>
-          <% if (booking.refundId) { %>
-            <div>
-              <dt>Refund ID</dt>
-              <dd><code class="booking-id-code"><%= booking.refundId %></code></dd>
-            </div>
-          <% } %>
-          <% if (status === "confirmed") { %>
-            <div>
-              <dt>Confirmed on</dt>
-              <dd><%= confirmedOnLabel %></dd>
-            </div>
-          <% } %>
-          <div>
-            <dt>Booked on</dt>
-            <dd><%= bookedOnLabel %></dd>
-          </div>
-        </dl>
-      </details>
-
-      <div class="booking-detail-footer-links">
-        <a href="<%= isListingHost ? '/host/bookings' : '/bookings' %>" class="show-secondary-link">
-          <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-          <span><%= isListingHost ? "All guest bookings" : "Back to My bookings" %></span>
-        </a>
-        <% if (showReceiptBtn) { %>
-          <a href="/bookings/<%= booking._id %>/receipt" class="show-secondary-link">
-            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
-            <span>Receipt PDF</span>
-          </a>
-        <% } %>
-      </div>
-    </aside>
   </div>
+
+  <!-- Mobile Sticky Bottom Bar (< 640px) -->
+  <% if ((directionsUrl || hotelPhone) && !isListingHost && status !== "cancelled" && status !== "declined") { %>
+    <div class="sp-bd-mobile-bar" role="region" aria-label="Quick property actions">
+      <% if (directionsUrl) { %>
+        <a
+          href="<%= directionsUrl %>"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="sp-bd-btn sp-bd-btn-primary"
+        >
+          <i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i>
+          <span>Get directions</span>
+        </a>
+      <% } %>
+      <% if (hotelPhone) { %>
+        <a href="tel:<%= hotelPhone %>" class="sp-bd-btn sp-bd-btn-outline">
+          <i class="fa-solid fa-phone" aria-hidden="true"></i>
+          <span>Call hotel</span>
+        </a>
+      <% } %>
+    </div>
+  <% } %>
 </main>
+
+<div id="spBdQuickBackdrop" class="sp-bd-quick-backdrop" hidden></div>
+
 <% if (showCancelBtn) { %>
   <%
     const cancelDialogData = {
@@ -925,3 +1159,87 @@
 <% if (typeof canExtendBooking !== "undefined" && canExtendBooking) { %>
   <script src="/js/bookingExtension.js?v=2"></script>
 <% } %>
+<script>
+  (() => {
+    const backdrop = document.getElementById("spBdQuickBackdrop");
+    const manageBtn = document.getElementById("summaryManageGuestsBtn");
+    const manageSection = document.getElementById("guestManagementSection");
+    const manageDetails = document.getElementById("manageGuestsDisclosure");
+    const extendBtn = document.getElementById("summaryExtendStayBtn");
+    const extendBox = document.getElementById("bookingExtensionBox");
+
+    let activeModalSection = null;
+    let activeTriggerBtn = null;
+
+    function closeQuickModal({ restoreFocus = false } = {}) {
+      if (!activeModalSection) return;
+      const closeBtn = activeModalSection.querySelector("[data-close-quick-modal]");
+      if (closeBtn) closeBtn.hidden = true;
+      activeModalSection.classList.remove("is-modal-open");
+      activeModalSection.removeAttribute("role");
+      activeModalSection.removeAttribute("aria-modal");
+      if (activeTriggerBtn) {
+        activeTriggerBtn.setAttribute("aria-expanded", "false");
+        activeTriggerBtn.classList.remove("is-active");
+      }
+      if (backdrop) backdrop.hidden = true;
+      document.body.classList.remove("sp-bd-modal-lock");
+      const prevBtn = activeTriggerBtn;
+      activeModalSection = null;
+      activeTriggerBtn = null;
+      if (restoreFocus && prevBtn) prevBtn.focus();
+    }
+
+    function openQuickModal(sectionEl, triggerBtn, focusEl) {
+      if (!sectionEl) return;
+      if (activeModalSection === sectionEl) {
+        closeQuickModal({ restoreFocus: true });
+        return;
+      }
+      closeQuickModal();
+      const closeBtn = sectionEl.querySelector("[data-close-quick-modal]");
+      if (closeBtn) closeBtn.hidden = false;
+      sectionEl.classList.add("is-modal-open");
+      sectionEl.setAttribute("role", "dialog");
+      sectionEl.setAttribute("aria-modal", "true");
+      if (triggerBtn) {
+        triggerBtn.setAttribute("aria-expanded", "true");
+        triggerBtn.classList.add("is-active");
+      }
+      if (backdrop) backdrop.hidden = false;
+      document.body.classList.add("sp-bd-modal-lock");
+      activeModalSection = sectionEl;
+      activeTriggerBtn = triggerBtn || null;
+      const target = focusEl || closeBtn || sectionEl;
+      target?.focus({ preventScroll: true });
+    }
+
+    document.querySelectorAll("[data-close-quick-modal]").forEach((btn) => {
+      btn.addEventListener("click", () => closeQuickModal({ restoreFocus: true }));
+    });
+    backdrop?.addEventListener("click", () => closeQuickModal({ restoreFocus: true }));
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && activeModalSection) {
+        closeQuickModal({ restoreFocus: true });
+      }
+    });
+
+    if (manageBtn && manageSection) {
+      manageBtn.addEventListener("click", () => {
+        if (manageDetails && activeModalSection !== manageSection) {
+          manageDetails.open = true;
+        }
+        const firstField = manageDetails?.querySelector("input, select, summary");
+        openQuickModal(manageSection, manageBtn, firstField);
+      });
+    }
+
+    if (extendBtn && extendBox) {
+      extendBtn.setAttribute("aria-expanded", "false");
+      extendBtn.addEventListener("click", () => {
+        const firstOpt = extendBox.querySelector("[data-extension-type]");
+        openQuickModal(extendBox, extendBtn, firstOpt);
+      });
+    }
+  })();
+</script>

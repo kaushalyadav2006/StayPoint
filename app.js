@@ -268,6 +268,14 @@ app.use((req, res, next) => {
 // error handler (ONLY ONE)
 app.use((err, req, res, next) => {
   let { statusCode = 500, message = "Something went wrong" } = err;
+  const wantsJson =
+    req.xhr ||
+    (typeof req.get === "function" &&
+      String(req.get("Accept") || "").includes("application/json")) ||
+    req.is?.("application/json");
+  if (wantsJson) {
+    return res.status(statusCode).json({ ok: false, message });
+  }
   res.status(statusCode).render("listings/error.ejs", { message });
 });
 
