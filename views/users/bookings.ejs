@@ -94,7 +94,12 @@
                   <span class="booking-created"><%= bookingStatus === 'confirmed' ? 'Confirmed ' + (booking.confirmedAt || booking.updatedAt || booking.createdAt).toLocaleDateString('en-IN') : 'Booked ' + booking.createdAt.toLocaleDateString('en-IN') %></span>
                 </div>
                 <h2><a href="/bookings/<%= booking._id %>"><%= booking.listing.title %></a></h2>
-                <p class="booking-history-location"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <%= booking.listing.location %>, <%= booking.listing.country %></p>
+                <p class="booking-history-location">
+                  <i class="fa-solid fa-location-dot" aria-hidden="true"></i> <%= booking.listing.location %>, <%= booking.listing.country %>
+                  <% if (booking.bookingForSomeoneElse && booking.guestName) { %>
+                    <span class="sp-booking-badge-thirdparty">Booked for <%= booking.guestName %></span>
+                  <% } %>
+                </p>
               </div>
             </div>
             <div class="booking-history-main">

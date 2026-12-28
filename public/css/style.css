@@ -15524,6 +15524,131 @@ body:has(.sp-redesign-page) {
     margin: 0 0 0.4rem;
   }
 }
+.sp-existing-stays-banner {
+  background: var(--sp-bg);
+  border: 1px solid var(--sp-line-soft);
+  border-radius: 14px;
+  padding: 0.75rem 0.85rem;
+  display: grid;
+  gap: 0.45rem;
+}
+.sp-existing-stays-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  color: var(--sp-ink);
+  strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-weight: 700;
+  }
+  i {
+    color: var(--sp-pink);
+  }
+}
+.sp-existing-stays-view-all {
+  color: var(--sp-pink);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  &:hover {
+    text-decoration: underline;
+  }
+}
+.sp-existing-stays-list {
+  display: grid;
+  gap: 0.35rem;
+}
+.sp-existing-stays-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.79rem;
+  color: var(--sp-soft);
+  a {
+    color: var(--sp-pink);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+}
+.sp-existing-stays-hint {
+  margin: 0.1rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.38;
+  color: var(--sp-soft);
+}
+.sp-existing-stay-item {
+  display: grid;
+  gap: 0.25rem;
+  & + .sp-existing-stay-item {
+    margin-top: 0.55rem;
+    padding-top: 0.55rem;
+    border-top: 1px dashed var(--sp-line-soft);
+  }
+}
+.sp-someone-else-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.sp-someone-else-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--sp-ink);
+  cursor: pointer;
+  user-select: none;
+  input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--sp-pink);
+    cursor: pointer;
+  }
+}
+.sp-someone-else-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.76rem;
+  color: var(--sp-soft);
+  margin-top: 0.15rem;
+}
+.sp-conflict-someone-else-btn {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sp-booking-badge-thirdparty {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: 0.35rem;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.73rem;
+  font-weight: 700;
+  background: #fff1f2;
+  color: #be123c;
+  border: 1px solid #fecdd3;
+}
+html.dark-mode .sp-booking-badge-thirdparty {
+  background: rgba(225, 29, 72, 0.16);
+  color: #fda4af;
+  border-color: rgba(253, 164, 175, 0.28);
+}
 .sp-existing-mini {
   display: flex;
   justify-content: space-between;

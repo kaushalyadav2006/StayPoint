@@ -396,6 +396,9 @@ function buildBookingConfirmationEmailContent(booking) {
     : formatIstDisplayDate(booking.checkOut);
   const paymentId = booking.razorpayPaymentId || "N/A";
   const guestName = booking.guestName || booking.guest?.username || "Guest";
+  const isThirdParty = Boolean(booking.bookingForSomeoneElse);
+  const bookerName = booking.guest?.username || guestName;
+  const recipientDisplayName = isThirdParty ? bookerName : guestName;
   const guestDetails = getBookingGuestDetails(booking);
   const isConfirmed = booking.status === "confirmed";
 
@@ -404,11 +407,17 @@ function buildBookingConfirmationEmailContent(booking) {
     : `StayPoint Payment Receipt #${bookingRef} – ${listingName}`;
 
   const text = [
-    `Hi ${guestName},`,
+    `Hi ${recipientDisplayName},`,
     "",
     isConfirmed
       ? "Your payment was successful and your StayPoint booking is confirmed."
       : "Your payment was successful and your StayPoint booking request has been sent.",
+    ...(isThirdParty
+      ? [
+          `Booked for (Staying guest): ${guestName}`,
+          "Note: The staying guest must present an original Government ID at check-in.",
+        ]
+      : []),
     "",
     `Listing: ${listingName}`,
     `Location: ${propertyLocation}`,
@@ -443,8 +452,8 @@ function buildBookingConfirmationEmailContent(booking) {
       ? "Booking & Payment Confirmed"
       : "Payment Received — Booking Request Sent",
     intro: isConfirmed
-      ? `Hi ${guestName}, your stay is confirmed because rooms were available. Your payment receipt is attached.`
-      : `Hi ${guestName}, thank you for booking with StayPoint. Your payment receipt is attached.`,
+      ? `Hi ${recipientDisplayName}, your stay${isThirdParty ? ` for ${guestName}` : ""} is confirmed because rooms were available. Your payment receipt is attached.`
+      : `Hi ${recipientDisplayName}, thank you for booking with StayPoint. Your payment receipt is attached.`,
     listingName,
     propertyLocation,
     mapUrl,
@@ -455,9 +464,12 @@ function buildBookingConfirmationEmailContent(booking) {
     statusColor: isConfirmed ? "#167a56" : "#ff385c",
     ctaLabel: "View booking details",
     ctaUrl: `${STAYPOINT_BASE_URL}/bookings/${encodeURIComponent(bookingIdStr)}`,
-    footerNote: "Your payment receipt PDF is attached to this email.",
+    footerNote: isThirdParty
+      ? "Booked for someone else. The staying guest must present an original Government ID at check-in. Your payment receipt PDF is attached."
+      : "Your payment receipt PDF is attached to this email.",
     metaRows: [
       ["Booking ID", bookingIdStr],
+      ...(isThirdParty ? [["Booked for", guestName]] : []),
       ["Check-in", checkInLabel],
       ["Check-out", checkOutLabel],
       ["Razorpay Payment ID", paymentId],
@@ -519,11 +531,12 @@ function buildHostNewBookingEmailContent(booking) {
     : formatIstDisplayDate(booking.checkOut);
   const hostName = listing.owner?.username || "Host";
   const guestName = booking.guestName || booking.guest?.username || "Guest";
+  const isThirdParty = Boolean(booking.bookingForSomeoneElse);
   const guestDetails = getBookingGuestDetails(booking);
   const isConfirmed = booking.status === "confirmed";
   const contactShare = getHostContactShareStatus(booking);
   const guestContactSummary = contactShare.allowed
-    ? `${booking.guestEmail || "-"} · ${booking.guestPhone || "-"}`
+    ? `${booking.guestEmail || "No email"} · ${booking.guestPhone || "-"}`
     : contactShare.reason;
 
   const subject = isConfirmed
@@ -540,7 +553,8 @@ function buildHostNewBookingEmailContent(booking) {
     `Location: ${propertyLocation}`,
     ...(mapUrl ? [`Map: ${mapUrl}`] : []),
     `Booking ID: ${bookingIdStr}`,
-    `Guest: ${guestName} (${guestContactSummary})`,
+    `${isThirdParty ? "Staying Guest" : "Guest"}: ${guestName} (${guestContactSummary})`,
+    ...(isThirdParty ? [`Booked by: @${booking.guest?.username || "guest"} (for someone else)`] : []),
     "Guest details:",
     ...guestDetails.map(
       (guest) => `Guest ${guest.number}: ${formatGuestDetailsForEmail(guest)}`,
@@ -570,7 +584,8 @@ function buildHostNewBookingEmailContent(booking) {
     ctaUrl: `${STAYPOINT_BASE_URL}/host/bookings`,
     metaRows: [
       ["Booking ID", bookingIdStr],
-      ["Guest", guestName],
+      [isThirdParty ? "Staying Guest" : "Guest", guestName],
+      ...(isThirdParty ? [["Booked by", `@${booking.guest?.username || "guest"} (for someone else)`]] : []),
       ["Guest Contact", guestContactSummary],
       ["Check-in", checkInLabel],
       ["Check-out", checkOutLabel],
@@ -780,9 +795,9 @@ async function sendBookingConfirmationEmail(bookingIdOrDoc) {
     return { sent: false, alreadySentOrUnpaid: true };
   }
 
-  const recipient =
+  const bookerRecipient =
     String(claimedBooking.guest?.email || claimedBooking.guestEmail || "").trim();
-  if (!recipient) {
+  if (!bookerRecipient) {
     await Booking.findByIdAndUpdate(bookingId, {
       $set: { confirmationEmailSent: false },
       $unset: { confirmationEmailSentAt: 1 },
@@ -795,8 +810,8 @@ async function sendBookingConfirmationEmail(bookingIdOrDoc) {
       buildBookingConfirmationEmailContent(claimedBooking);
     const pdfBuffer = await generatePaymentReceiptPdf(claimedBooking);
 
-    return await deliverMail({
-      to: recipient,
+    const primaryResult = await deliverMail({
+      to: bookerRecipient,
       subject,
       text,
       html,
@@ -808,6 +823,24 @@ async function sendBookingConfirmationEmail(bookingIdOrDoc) {
         },
       ],
     });
+
+    const optionalGuestCopy = String(claimedBooking.guestEmail || "").trim().toLowerCase();
+    if (
+      claimedBooking.bookingForSomeoneElse &&
+      optionalGuestCopy &&
+      optionalGuestCopy !== bookerRecipient.toLowerCase()
+    ) {
+      await deliverMail({
+        to: optionalGuestCopy,
+        subject,
+        text,
+        html,
+      }).catch((err) => {
+        console.warn("Optional third-party guest email delivery failed:", err?.message || err);
+      });
+    }
+
+    return primaryResult;
   } catch (err) {
     // Roll back lock so a transient mail error can be retried cleanly.
     await Booking.findByIdAndUpdate(bookingId, {

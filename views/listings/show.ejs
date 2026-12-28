@@ -169,6 +169,41 @@
           <p class="sp-muted-copy">Sign in to choose your stay length, check live availability, and reserve securely via Razorpay.</p>
           <a href="/listings/<%= listing.slug %>/book" class="sp-pink-pill-btn booking-cta">Sign in to Continue</a>
         <% } else { %>
+            <%
+              const activeUserListingStays = Array.isArray(typeof userListingBookings !== 'undefined' ? userListingBookings : null)
+                ? userListingBookings
+                : (typeof userListingBooking !== 'undefined' && userListingBooking ? [userListingBooking] : []);
+              const visibleExistingStays = activeUserListingStays.slice(0, 2);
+            %>
+            <% if (activeUserListingStays.length) { %>
+              <div class="sp-existing-stays-banner" role="status">
+                <div class="sp-existing-stays-head">
+                  <strong>
+                    <i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
+                    <%= activeUserListingStays.length === 1 ? 'Your upcoming stay here' : `Your upcoming stays here (${activeUserListingStays.length})` %>
+                  </strong>
+                  <% if (activeUserListingStays.length > 2) { %>
+                    <a href="/bookings" class="sp-existing-stays-view-all">View all</a>
+                  <% } %>
+                </div>
+                <div class="sp-existing-stays-list">
+                  <% visibleExistingStays.forEach((stay) => { %>
+                    <% const stayStatus = stay.status || 'pending'; %>
+                    <div class="sp-existing-stays-row">
+                      <span>
+                        <%= new Date(stay.checkIn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) %> &ndash; <%= new Date(stay.checkOut).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) %>
+                        &middot; <em><%= stayStatus %></em>
+                        <% if (stay.bookingForSomeoneElse && stay.guestName) { %>
+                          &middot; For <%= stay.guestName %>
+                        <% } %>
+                      </span>
+                      <a href="/bookings/<%= stay._id %>">View #<%= String(stay._id).slice(-6).toUpperCase() %></a>
+                    </div>
+                  <% }) %>
+                </div>
+                <p class="sp-existing-stays-hint">Dates badalni hain? Cancel karne se pehle nayi dates ki availability aur refund policy check karein.</p>
+              </div>
+            <% } %>
             <form
             id="bookingForm"
             action="/listings/<%= listing._id %>/bookings"
@@ -355,6 +390,13 @@
 
             <div id="bookingConflictAlert" class="booking-conflict-alert" role="alert" hidden></div>
 
+            <div id="bookingForSomeoneElseWrap" class="sp-someone-else-wrap">
+              <label class="sp-someone-else-toggle">
+                <input id="bookingForSomeoneElse" name="booking[bookingForSomeoneElse]" type="checkbox" value="true">
+                <span>I&rsquo;m booking for someone else</span>
+              </label>
+            </div>
+
             <!-- Live fare breakdown (updates cleanly once dates are chosen) -->
             <div
               id="bookingEstimate"
@@ -375,18 +417,22 @@
             <div id="primaryGuestSection" class="sp-primary-guest-fields" hidden>
               <div class="sp-field">
                 <label id="guestNameLabel" for="guestName">Full Name <span class="required-star" aria-hidden="true">*</span></label>
-                <input id="guestName" name="booking[guestName]" type="text" class="sp-control" required minlength="2" maxlength="80" value="<%= currUser.fullName || currUser.username || '' %>" autocomplete="name" placeholder="Primary guest name">
+                <input id="guestName" name="booking[guestName]" type="text" class="sp-control" required minlength="2" maxlength="80" value="<%= currUser.fullName || currUser.username || '' %>" data-self-value="<%= currUser.fullName || currUser.username || '' %>" autocomplete="name" placeholder="Primary guest name">
               </div>
               <div class="sp-date-pair">
                 <div class="sp-field">
-                  <label for="guestPhone">Mobile <span class="required-star" aria-hidden="true">*</span></label>
-                  <input id="guestPhone" name="booking[guestPhone]" type="tel" class="sp-control" inputmode="numeric" required minlength="10" maxlength="10" pattern="^\d{10}$" value="<%= currUser.phone || '' %>" autocomplete="tel-national" placeholder="10-digit">
+                  <label id="guestPhoneLabel" for="guestPhone">Mobile <span class="required-star" aria-hidden="true">*</span></label>
+                  <input id="guestPhone" name="booking[guestPhone]" type="tel" class="sp-control" inputmode="tel" required minlength="10" maxlength="16" value="<%= currUser.phone || '' %>" data-self-value="<%= currUser.phone || '' %>" autocomplete="tel-national" placeholder="10-digit">
                 </div>
                 <div class="sp-field">
-                  <label for="guestEmail">Email <span class="required-star" aria-hidden="true">*</span></label>
-                  <input id="guestEmail" name="booking[guestEmail]" type="email" class="sp-control" required pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$" value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
+                  <label id="guestEmailLabel" for="guestEmail">Email <span id="guestEmailReqStar" class="required-star" aria-hidden="true">*</span></label>
+                  <input id="guestEmail" name="booking[guestEmail]" type="email" class="sp-control" required pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$" value="<%= currUser.email || '' %>" data-self-value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
                 </div>
               </div>
+              <small id="someoneElseCheckInNote" class="sp-someone-else-note" hidden>
+                <i class="fa-regular fa-id-card" aria-hidden="true"></i>
+                Staying guest must present an original Government ID at check-in.
+              </small>
 
               <details class="sp-requests-disclosure">
                 <summary class="sp-requests-summary">
@@ -448,49 +494,64 @@
               <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
             </summary>
             <div class="sp-info-body">
-              <% if (typeof userListingBooking !== 'undefined' && userListingBooking) { %>
-                <% const userBookingStatus = userListingBooking.status || 'pending'; %>
+              <% if (activeUserListingStays.length) { %>
                 <div class="sp-info-subblock">
-                  <strong>Your existing booking</strong>
-                  <div class="sp-existing-mini">
-                    <span>
-                      <%= new Date(userListingBooking.checkIn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) %> – <%= new Date(userListingBooking.checkOut).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) %>
-                      &middot; <em><%= userBookingStatus %></em>
-                    </span>
-                    <a href="/bookings/<%= userListingBooking._id %>">View #<%= String(userListingBooking._id).slice(-6).toUpperCase() %></a>
-                  </div>
-                  <% if (typeof canCancelUserListingBooking !== 'undefined' && canCancelUserListingBooking) { %>
-                    <%
-                      const ulbPaid = userListingBooking.paymentStatus === "paid";
-                      const ulbQuote = typeof priceQuote === "function" ? priceQuote({ ...userListingBooking, listing }) : null;
-                      const ulbPreview = ulbPaid && typeof computeGuestCancellationDetails === "function"
-                        ? computeGuestCancellationDetails({ ...userListingBooking, listing })
-                        : null;
-                      const ulbPayload = {
-                        title: listing.title || "StayPoint booking",
-                        location: [listing.location, listing.country].filter(Boolean).join(", "),
-                        refLabel: `Booking #${String(userListingBooking._id).slice(-8).toUpperCase()}`,
-                        imageUrl: galleryImages[0]?.url || "",
-                        checkInLabel: new Date(userListingBooking.checkIn).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }),
-                        checkOutLabel: new Date(userListingBooking.checkOut).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }),
-                        durationLabel: ulbQuote?.durationLabel || "Stay",
-                        guestsLabel: `${userListingBooking.guests || 1} ${Number(userListingBooking.guests || 1) === 1 ? "guest" : "guests"}`,
-                        isPaid: ulbPaid,
-                        totalAmount: Number(userListingBooking.totalAmount || 0),
-                        preview: ulbPreview,
-                        cancelAction: `/bookings/${userListingBooking._id}/cancel`,
-                        redirectTo: `/listings/${listing.slug}`,
-                      };
-                    %>
-                    <form method="POST" action="/bookings/<%= userListingBooking._id %>/cancel" class="mt-1">
-                      <input type="hidden" name="redirectTo" value="/listings/<%= listing.slug %>">
-                      <button
-                        type="submit"
-                        class="sp-text-danger-btn"
-                        data-open-cancel-preview
-                        data-cancel-preview='<%- JSON.stringify(ulbPayload).replace(/'/g, "&#39;") %>'
-                      >Cancel existing booking</button>
-                    </form>
+                  <strong><%= activeUserListingStays.length === 1 ? 'Existing stay at this property' : `Existing stays at this property (${activeUserListingStays.length})` %></strong>
+                  <% visibleExistingStays.forEach((ulbItem) => { %>
+                    <% const userBookingStatus = ulbItem.status || 'pending'; %>
+                    <div class="sp-existing-stay-item">
+                      <div class="sp-existing-mini">
+                        <span>
+                          <%= new Date(ulbItem.checkIn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) %> &ndash; <%= new Date(ulbItem.checkOut).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) %>
+                          &middot; <em><%= userBookingStatus %></em>
+                          <% if (ulbItem.bookingForSomeoneElse && ulbItem.guestName) { %>
+                            &middot; For <%= ulbItem.guestName %>
+                          <% } %>
+                        </span>
+                        <a href="/bookings/<%= ulbItem._id %>">View #<%= String(ulbItem._id).slice(-6).toUpperCase() %></a>
+                      </div>
+                      <%
+                        const canCancelThisStay = typeof canGuestCancelBooking === "function"
+                          ? canGuestCancelBooking(ulbItem)
+                          : (userListingBooking && String(ulbItem._id) === String(userListingBooking._id) && Boolean(canCancelUserListingBooking));
+                      %>
+                      <% if (canCancelThisStay) { %>
+                        <%
+                          const ulbPaid = ulbItem.paymentStatus === "paid";
+                          const ulbQuote = typeof priceQuote === "function" ? priceQuote({ ...ulbItem, listing }) : null;
+                          const ulbPreview = ulbPaid && typeof computeGuestCancellationDetails === "function"
+                            ? computeGuestCancellationDetails({ ...ulbItem, listing })
+                            : null;
+                          const ulbPayload = {
+                            title: listing.title || "StayPoint booking",
+                            location: [listing.location, listing.country].filter(Boolean).join(", "),
+                            refLabel: `Booking #${String(ulbItem._id).slice(-8).toUpperCase()}`,
+                            imageUrl: galleryImages[0]?.url || "",
+                            checkInLabel: new Date(ulbItem.checkIn).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }),
+                            checkOutLabel: new Date(ulbItem.checkOut).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }),
+                            durationLabel: ulbQuote?.durationLabel || "Stay",
+                            guestsLabel: `${ulbItem.guests || 1} ${Number(ulbItem.guests || 1) === 1 ? "guest" : "guests"}`,
+                            isPaid: ulbPaid,
+                            totalAmount: Number(ulbItem.totalAmount || 0),
+                            preview: ulbPreview,
+                            cancelAction: `/bookings/${ulbItem._id}/cancel`,
+                            redirectTo: `/listings/${listing.slug}`,
+                          };
+                        %>
+                        <form method="POST" action="/bookings/<%= ulbItem._id %>/cancel" class="mt-1">
+                          <input type="hidden" name="redirectTo" value="/listings/<%= listing.slug %>">
+                          <button
+                            type="submit"
+                            class="sp-text-danger-btn"
+                            data-open-cancel-preview
+                            data-cancel-preview='<%- JSON.stringify(ulbPayload).replace(/'/g, "&#39;") %>'
+                          >Cancel booking #<%= String(ulbItem._id).slice(-6).toUpperCase() %></button>
+                        </form>
+                      <% } %>
+                    </div>
+                  <% }) %>
+                  <% if (activeUserListingStays.length > 2) { %>
+                    <a href="/bookings" class="sp-existing-stays-view-all mt-1">View all (<%= activeUserListingStays.length %>)</a>
                   <% } %>
                 </div>
               <% } %>
