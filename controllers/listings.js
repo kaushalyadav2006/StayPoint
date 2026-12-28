@@ -8,6 +8,7 @@ const { isHostUser } = require("../middleware.js");
 const {
   getListingAvailability,
   getUserUpcomingBookedRanges,
+  getUserActiveBookingsForListing,
   getUserActiveBookingForListing,
   canGuestCancelBooking,
   getTodayIst,
@@ -443,13 +444,13 @@ module.exports.showListing = async (req, res) => {
   ]);
   const publicReviews = sanitizeReviewsForPublic(listing.reviews || [], req.user?._id);
   const now = new Date();
-  const [availability, userBookedRanges, userListingBooking, eligibleReviewBooking] =
+  const [availability, userBookedRanges, userListingBookings, eligibleReviewBooking] =
     await Promise.all([
       getListingAvailability(listing._id, listing.totalRooms),
       req.user ? getUserUpcomingBookedRanges(req.user._id) : Promise.resolve([]),
       req.user
-        ? getUserActiveBookingForListing(listing._id, req.user._id)
-        : Promise.resolve(null),
+        ? getUserActiveBookingsForListing(listing._id, req.user._id)
+        : Promise.resolve([]),
       req.user
         ? Booking.findOne({
             listing: listing._id,
@@ -481,6 +482,7 @@ module.exports.showListing = async (req, res) => {
       })
     : priceQuote({ listing, nights: 1 });
 
+  const userListingBooking = userListingBookings[0] || null;
   res.render("listings/show.ejs", {
     listing,
     reviews: publicReviews,
@@ -489,6 +491,7 @@ module.exports.showListing = async (req, res) => {
     blockedRanges: availability.blockedRanges || [],
     totalRooms: availability.totalRooms,
     userBookedRanges,
+    userListingBookings,
     userListingBooking,
     canCancelUserListingBooking: canGuestCancelBooking(userListingBooking),
     canLeaveVerifiedReview: Boolean(eligibleReviewBooking),

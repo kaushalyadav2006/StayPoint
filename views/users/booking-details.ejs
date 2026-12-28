@@ -173,6 +173,9 @@
         <span class="booking-priority-guests">
           <i class="fa-solid fa-user-group" aria-hidden="true"></i> <%= booking.guests %> <%= booking.guests === 1 ? "guest" : "guests" %>
         </span>
+        <% if (booking.bookingForSomeoneElse && booking.guestName) { %>
+          <span class="sp-booking-badge-thirdparty">Booked for <%= booking.guestName %></span>
+        <% } %>
       </div>
       <h1><%= listing?.title || "StayPoint Reservation" %></h1>
       <p class="booking-priority-sub">
@@ -196,16 +199,19 @@
         </a>
       <% } %>
       <% if (showCancelBtn) { %>
-        <button
-          type="button"
-          id="openCancelBookingPreview"
-          class="cancel-booking-btn"
-          aria-haspopup="dialog"
-          aria-controls="cancelBookingPreview"
-        >
-          <i class="fa-solid fa-ban" aria-hidden="true"></i>
-          Cancel
-        </button>
+        <div class="booking-cancel-action-wrap">
+          <button
+            type="button"
+            id="openCancelBookingPreview"
+            class="cancel-booking-btn"
+            aria-haspopup="dialog"
+            aria-controls="cancelBookingPreview"
+          >
+            <i class="fa-solid fa-ban" aria-hidden="true"></i>
+            Cancel
+          </button>
+          <span class="booking-change-dates-hint">Changing dates? Check new availability and the refund policy first.</span>
+        </div>
       <% } %>
     </div>
   </section>

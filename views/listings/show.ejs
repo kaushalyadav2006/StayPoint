@@ -36,6 +36,38 @@
     ? availabilityRanges
     : activeBookedRanges.map((r) => ({ ...r, isSoldOut: true, totalRooms: roomsCount, remainingRooms: 0 }));
   const activeUserBookedRanges = Array.isArray(typeof userBookedRanges !== 'undefined' ? userBookedRanges : null) ? userBookedRanges : [];
+  const defaultStayLengthOptions = [
+    { value: "standard_night", label: "Standard night · 2 PM to 11 AM" },
+    { value: "day_use_3", label: "Day use (3h) · 11 AM to 2 PM" },
+    { value: "day_use_6", label: "Day use (6h) · 11 AM to 5 PM" },
+    { value: "half_day_12", label: "Half day (12h) · 9 AM to 9 PM" },
+    { value: "custom", label: "Custom times" },
+  ];
+  const rawStayLengths = Array.isArray(listing.stayLengthOptions) && listing.stayLengthOptions.length
+    ? defaultStayLengthOptions.filter((opt) => listing.stayLengthOptions.includes(opt.value))
+    : defaultStayLengthOptions;
+  const stayLengthOptions = rawStayLengths.length ? rawStayLengths : [defaultStayLengthOptions[0]];
+  const formatCompactStayDates = (startRaw, endRaw) => {
+    const startD = new Date(startRaw);
+    const endD = new Date(endRaw);
+    if (Number.isNaN(startD.getTime()) || Number.isNaN(endD.getTime())) return "";
+    const sDay = startD.toLocaleDateString("en-IN", { day: "numeric", timeZone: "Asia/Kolkata" });
+    const sMon = startD.toLocaleDateString("en-IN", { month: "short", timeZone: "Asia/Kolkata" });
+    const eDay = endD.toLocaleDateString("en-IN", { day: "numeric", timeZone: "Asia/Kolkata" });
+    const eMon = endD.toLocaleDateString("en-IN", { month: "short", timeZone: "Asia/Kolkata" });
+    return sMon === eMon ? `${sDay}–${eDay} ${sMon}` : `${sDay} ${sMon}–${eDay} ${eMon}`;
+  };
+  const formatCompactIstClock = (hhmm) => {
+    const m = /^(\d{2}):(\d{2})$/.exec(String(hhmm || "").trim());
+    if (!m) return hhmm || "";
+    const h24 = Number(m[1]);
+    const mins = Number(m[2]);
+    const period = h24 >= 12 ? "PM" : "AM";
+    const h12 = h24 % 12 || 12;
+    return mins === 0 ? `${h12} ${period}` : `${h12}:${String(mins).padStart(2, "0")} ${period}`;
+  };
+  const initialStartClock = formatCompactIstClock(initialInterval.startTime || "14:00");
+  const initialEndClock = formatCompactIstClock(initialInterval.endTime || "11:00");
 %>
 
 <main class="listing-show-page sp-redesign-page" data-recent-listing-id="<%= String(listing._id) %>">
@@ -93,11 +125,8 @@
         <div class="sp-card-price-head">
           <div class="sp-price-line">
             <span class="sp-price-amount">&#8377;<%= totalPrice.toLocaleString("en-IN") %></span>
-            <span class="sp-price-unit">/ night</span>
+            <span class="sp-price-unit">/ night &middot; <%= nightlyQuote.gstRate > 0 ? "incl. GST" : "GST exempt" %></span>
           </div>
-          <span class="sp-tax-caption">
-            <%= nightlyQuote.gstRate > 0 ? `Base ₹${basePrice.toLocaleString("en-IN")} + ₹${gstAmount.toLocaleString("en-IN")} ${nightlyQuote.gstLabel}` : `Base ₹${basePrice.toLocaleString("en-IN")} · ${nightlyQuote.gstLabel || "GST exempt"}` %>
-          </span>
         </div>
 
         <% if (isOwner) { %>
@@ -124,10 +153,9 @@
             <div><strong>Rate unavailable</strong><small>Bookings are paused until the host sets a nightly rate.</small></div>
           </div>
         <% } else if (!currUser) { %>
-          <!-- Availability calendar & scheduled slots disclosure -->
-          <details class="sp-availability-disclosure">
+          <details id="calendarDisclosure" class="sp-availability-disclosure">
             <summary class="sp-availability-link">
-              View availability (<%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %>)
+              Check availability (<%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %>)
             </summary>
             <div class="sp-guests-menu sp-calendar-menu">
               <div class="show-cal-legend">
@@ -146,7 +174,7 @@
               ></div>
               <% if (activeAvailabilityRanges.length) { %>
                 <div class="sp-scheduled-slots-block">
-                  <strong>Scheduled slots (<%= activeAvailabilityRanges.length %>)</strong>
+                  <strong>Scheduled dates (<%= activeAvailabilityRanges.length %>)</strong>
                   <div class="booked-dates-list mt-1">
                     <% activeAvailabilityRanges.forEach((range) => { %>
                       <% if (range.isSoldOut) { %>
@@ -166,9 +194,56 @@
               <% } %>
             </div>
           </details>
-          <p class="sp-muted-copy">Sign in to choose your stay length, check live availability, and reserve securely via Razorpay.</p>
-          <a href="/listings/<%= listing.slug %>/book" class="sp-pink-pill-btn booking-cta">Sign in to Continue</a>
+          <p class="sp-stay-times-line">Check-in <%= initialStartClock %> &middot; Check-out <%= initialEndClock %></p>
+          <a href="/listings/<%= listing.slug %>/book" class="sp-pink-pill-btn booking-cta">Sign in to reserve</a>
+          <details class="sp-info-disclosure">
+            <summary class="sp-info-summary">
+              <span>Price &amp; booking info</span>
+              <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+            </summary>
+            <div class="sp-info-body">
+              <div class="sp-info-subblock">
+                <strong>Nightly rate &amp; GST</strong>
+                <p>
+                  <%= nightlyQuote.gstRate > 0 ? `Base ₹${basePrice.toLocaleString("en-IN")} + ₹${gstAmount.toLocaleString("en-IN")} ${nightlyQuote.gstLabel} per night` : `Base ₹${basePrice.toLocaleString("en-IN")} · ${nightlyQuote.gstLabel || "GST exempt"}` %>
+                </p>
+              </div>
+              <% if (discountBadges.length) { %>
+                <div class="sp-info-subblock">
+                  <strong>Available stay discounts</strong>
+                  <div class="show-discount-ribbons">
+                    <% discountBadges.forEach((badge) => { %>
+                      <span class="listing-discount-pill"><%= badge %></span>
+                    <% }) %>
+                  </div>
+                </div>
+              <% } %>
+              <div class="sp-info-subblock">
+                <strong>Room hold &amp; refund policy</strong>
+                <p>Rooms are held atomically for 15 minutes during payment. Full refund if room capacity becomes unavailable.</p>
+                <%- include("_booking-cancellation-policy.ejs") %>
+              </div>
+            </div>
+          </details>
         <% } else { %>
+            <%
+              const activeUserListingStays = Array.isArray(typeof userListingBookings !== 'undefined' ? userListingBookings : null)
+                ? userListingBookings
+                : (typeof userListingBooking !== 'undefined' && userListingBooking ? [userListingBooking] : []);
+              const nearestStay = activeUserListingStays[0] || null;
+              const extraStaysCount = Math.max(0, activeUserListingStays.length - 1);
+            %>
+            <% if (nearestStay) { %>
+              <div class="sp-existing-stay-line" role="status">
+                <span>
+                  You&rsquo;re staying <%= formatCompactStayDates(nearestStay.checkIn, nearestStay.checkOut) %>
+                  <% if (extraStaysCount > 0) { %>
+                    <a href="/bookings" class="sp-existing-more">+<%= extraStaysCount %> more</a>
+                  <% } %>
+                </span>
+                <a href="/bookings/<%= nearestStay._id %>" class="sp-existing-view-link">View</a>
+              </div>
+            <% } %>
             <form
             id="bookingForm"
             action="/listings/<%= listing._id %>/bookings"
@@ -183,22 +258,8 @@
             data-user-booked-ranges="<%= JSON.stringify(activeUserBookedRanges) %>"
             novalidate
           >
-            <!-- Stay length dropdown -->
-            <div class="sp-stay-length-block">
-              <div class="sp-field">
-                <label for="stayLengthSelect">Stay length</label>
-                <select id="stayLengthSelect" class="sp-control sp-select-control">
-                  <option value="standard_night" selected>Standard night &middot; 2 PM to 11 AM</option>
-                  <option value="day_use_3">Day use (3h) &middot; 11 AM to 2 PM</option>
-                  <option value="day_use_6">Day use (6h) &middot; 11 AM to 5 PM</option>
-                  <option value="half_day_12">Half day (12h) &middot; 9 AM to 9 PM</option>
-                  <option value="custom">Custom times</option>
-                </select>
-              </div>
-            </div>
-
-            <!-- Check-in and check-out split bordered box -->
-            <div class="sp-dates-split-wrap">
+            <!-- 3. Grouped box: Check-in, Check-out, Guests -->
+            <div class="sp-grouped-picker-box">
               <div class="sp-dates-split-box">
                 <div class="sp-date-half" data-date-trigger="checkIn">
                   <label for="checkIn">Check-in</label>
@@ -212,61 +273,126 @@
                 </div>
               </div>
 
-              <!-- Availability calendar & scheduled slots disclosure -->
-              <details class="sp-availability-disclosure">
-                <summary class="sp-availability-link">
-                  View availability (<%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %>)
-                </summary>
-                <div class="sp-guests-menu sp-calendar-menu">
-                  <div class="show-cal-legend">
-                    <span class="cal-leg-item"><i class="cal-dot is-available" aria-hidden="true"></i> Available</span>
-                    <span class="cal-leg-item"><i class="cal-dot is-booked" aria-hidden="true"></i> Booked</span>
-                    <span class="cal-leg-item"><i class="cal-dot is-blocked" aria-hidden="true"></i> Blocked</span>
-                    <span class="cal-leg-item"><i class="cal-dot is-held" aria-hidden="true"></i> Held</span>
+              <!-- Guests dropdown (Adults + Children count toward rooms x maxGuestsPerRoom; Infants under 2 free & not included in limit) -->
+              <details id="guestsDropdown" class="sp-guests-dropdown sp-grouped-guests">
+                <summary class="sp-guests-trigger">
+                  <label for="guests">Guests</label>
+                  <div class="sp-guests-summary-right">
+                    <span id="guestSummaryText">1 adult</span>
+                    <input id="guests" name="booking[guests]" type="number" class="sp-guest-total-badge" required min="1" max="<%= maxGuestsLimit + 20 %>" value="1" readonly tabindex="-1" aria-label="Total guests">
+                    <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
                   </div>
+                </summary>
+                <div class="sp-guests-menu">
                   <div
-                    id="showVisualCalendar"
-                    class="show-visual-calendar"
-                    data-availability-ranges='<%- JSON.stringify(activeAvailabilityRanges).replace(/'/g, "&#39;") %>'
-                    data-total-rooms="<%= roomsCount %>"
-                    data-checkin-input="checkIn"
-                    data-checkout-input="checkOut"
-                  ></div>
-                  <% if (activeAvailabilityRanges.length) { %>
-                    <div class="sp-scheduled-slots-block">
-                      <strong>Scheduled slots (<%= activeAvailabilityRanges.length %>)</strong>
-                      <div class="booked-dates-list mt-1">
-                        <% activeAvailabilityRanges.forEach((range) => { %>
-                          <% if (range.isSoldOut) { %>
-                            <span class="booked-date-pill is-sold-out">
-                              <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
-                              <small><%= range.status === 'blocked' ? 'Blocked' : roomsCount > 1 ? 'Sold out' : (range.status === 'confirmed' ? 'Confirmed' : range.status === 'held' ? 'Held' : 'Pending') %></small>
-                            </span>
-                          <% } else if (roomsCount > 1) { %>
-                            <span class="booked-date-pill is-partial">
-                              <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
-                              <small><%= range.remainingRooms %> of <%= range.totalRooms %> left</small>
-                            </span>
-                          <% } %>
-                        <% }) %>
+                    class="smart-guest-counter"
+                    data-max-guests="<%= maxGuestsLimit %>"
+                    data-max-guests-per-room="<%= perRoomMaxGuests %>"
+                    aria-label="Guest breakdown"
+                  >
+                    <select id="roomsBooked" name="booking[roomsBooked]" hidden aria-hidden="true">
+                      <% for (let r = 1; r <= roomsCount; r += 1) { %>
+                        <option value="<%= r %>"><%= r %> <%= r === 1 ? 'room' : 'rooms' %></option>
+                      <% } %>
+                    </select>
+                    <input id="adultsInput" name="booking[adults]" type="hidden" value="1">
+                    <input id="childrenInput" name="booking[children]" type="hidden" value="0">
+                    <input id="infantsInput" name="booking[infants]" type="hidden" value="0">
+                    <div class="smart-guest-row">
+                      <div><strong>Adults</strong><small>Age 13+</small></div>
+                      <div class="smart-stepper">
+                        <button type="button" class="smart-step-btn" data-guest-step="adults" data-delta="-1" aria-label="Decrease adults">&minus;</button>
+                        <span id="adultsCountDisplay">1</span>
+                        <button type="button" class="smart-step-btn" data-guest-step="adults" data-delta="1" aria-label="Increase adults">+</button>
                       </div>
                     </div>
-                  <% } %>
+                    <div class="smart-guest-row">
+                      <div><strong>Children</strong><small>Ages 2&ndash;12</small></div>
+                      <div class="smart-stepper">
+                        <button type="button" class="smart-step-btn" data-guest-step="children" data-delta="-1" aria-label="Decrease children">&minus;</button>
+                        <span id="childrenCountDisplay">0</span>
+                        <button type="button" class="smart-step-btn" data-guest-step="children" data-delta="1" aria-label="Increase children">+</button>
+                      </div>
+                    </div>
+                    <div class="smart-guest-row">
+                      <div><strong>Infants</strong><small>Under 2</small></div>
+                      <div class="smart-stepper">
+                        <button type="button" class="smart-step-btn" data-guest-step="infants" data-delta="-1" aria-label="Decrease infants">&minus;</button>
+                        <span id="infantsCountDisplay">0</span>
+                        <button type="button" class="smart-step-btn" data-guest-step="infants" data-delta="1" aria-label="Increase infants">+</button>
+                      </div>
+                    </div>
+                    <small id="guestLimitNote" class="sp-max-guests-note">
+                      This place has a maximum of <%= perRoomMaxGuests %> <%= perRoomMaxGuests === 1 ? 'guest' : 'guests' %> for 1 room, not including infants.
+                    </small>
+                    <div class="sp-guests-menu-footer">
+                      <button type="button" id="closeGuestsMenuBtn" class="sp-guests-close-btn">Close</button>
+                    </div>
+                  </div>
                 </div>
               </details>
             </div>
 
-            <!-- Listing check-in/check-out times shown as text (editable only in Custom times) -->
-            <div id="stayTimeSummary" class="sp-time-summary-row" aria-live="polite">
-              <div class="sp-time-summary-cell">
-                <small>Check-in time</small>
-                <strong id="checkInTimeText">2:00 PM</strong>
+            <!-- Interactive availability calendar (opened by Check-in/Check-out or Select dates) -->
+            <details id="calendarDisclosure" class="sp-calendar-panel">
+              <summary class="sp-visually-hidden-summary">Availability calendar</summary>
+              <div class="sp-guests-menu sp-calendar-menu">
+                <div class="sp-calendar-panel-head">
+                  <strong>Select dates &middot; <%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %> total</strong>
+                  <button type="button" id="closeCalendarBtn" class="sp-guests-close-btn" aria-label="Close calendar">Done</button>
+                </div>
+                <div class="show-cal-legend">
+                  <span class="cal-leg-item"><i class="cal-dot is-available" aria-hidden="true"></i> Available</span>
+                  <span class="cal-leg-item"><i class="cal-dot is-booked" aria-hidden="true"></i> Booked</span>
+                  <span class="cal-leg-item"><i class="cal-dot is-blocked" aria-hidden="true"></i> Blocked</span>
+                  <span class="cal-leg-item"><i class="cal-dot is-held" aria-hidden="true"></i> Held</span>
+                </div>
+                <div
+                  id="showVisualCalendar"
+                  class="show-visual-calendar"
+                  data-availability-ranges='<%- JSON.stringify(activeAvailabilityRanges).replace(/'/g, "&#39;") %>'
+                  data-total-rooms="<%= roomsCount %>"
+                  data-checkin-input="checkIn"
+                  data-checkout-input="checkOut"
+                ></div>
+                <% if (activeAvailabilityRanges.length) { %>
+                  <div class="sp-scheduled-slots-block">
+                    <strong>Scheduled dates (<%= activeAvailabilityRanges.length %>)</strong>
+                    <div class="booked-dates-list mt-1">
+                      <% activeAvailabilityRanges.forEach((range) => { %>
+                        <% if (range.isSoldOut) { %>
+                          <span class="booked-date-pill is-sold-out">
+                            <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
+                            <small><%= range.status === 'blocked' ? 'Blocked' : roomsCount > 1 ? 'Sold out' : (range.status === 'confirmed' ? 'Confirmed' : range.status === 'held' ? 'Held' : 'Pending') %></small>
+                          </span>
+                        <% } else if (roomsCount > 1) { %>
+                          <span class="booked-date-pill is-partial">
+                            <strong><%= range.startLabel %> &ndash; <%= range.endLabel %></strong>
+                            <small><%= range.remainingRooms %> of <%= range.totalRooms %> left</small>
+                          </span>
+                        <% } %>
+                      <% }) %>
+                    </div>
+                  </div>
+                <% } %>
               </div>
-              <div class="sp-time-summary-cell">
-                <small>Check-out time</small>
-                <strong id="checkOutTimeText">11:00 AM</strong>
+            </details>
+
+            <!-- 4. Small muted text: real check-in/check-out times -->
+            <p id="stayTimesLine" class="sp-stay-times-line">
+              Check-in <span id="checkInTimeText"><%= initialStartClock %></span> &middot; Check-out <span id="checkOutTimeText"><%= initialEndClock %></span>
+            </p>
+
+            <% if (stayLengthOptions.length > 1) { %>
+              <div class="sp-stay-length-inline">
+                <label for="stayLengthSelect">Stay length</label>
+                <select id="stayLengthSelect" class="sp-control sp-select-control">
+                  <% stayLengthOptions.forEach((opt, idx) => { %>
+                    <option value="<%= opt.value %>" <%= idx === 0 ? 'selected' : '' %>><%= opt.label %></option>
+                  <% }) %>
+                </select>
               </div>
-            </div>
+            <% } %>
 
             <div id="customTimeFields" class="sp-date-pair" hidden>
               <div class="sp-field">
@@ -279,72 +405,7 @@
               </div>
             </div>
 
-            <!-- Rooms selector (dynamically limited by availability for selected dates) -->
-            <!-- <div class="sp-rooms-row">
-              <div class="sp-rooms-label-wrap">
-                <label for="roomsBooked">Rooms</label>
-                <small id="roomsAvailabilityHint" class="sp-rooms-avail-hint"><%= roomsCount %> <%= roomsCount === 1 ? 'room' : 'rooms' %> total</small>
-              </div>
-              <select id="roomsBooked" name="booking[roomsBooked]" class="sp-control sp-select-control sp-rooms-select" aria-label="Number of rooms">
-                <% for (let r = 1; r <= roomsCount; r += 1) { %>
-                  <option value="<%= r %>"><%= r %> <%= r === 1 ? 'room' : 'rooms' %></option>
-                <% } %>
-              </select>
-            </div> -->
-
-            <!-- Guests dropdown (Adults + Children count toward rooms x maxGuestsPerRoom; Infants under 2 free & not included in limit) -->
-            <details id="guestsDropdown" class="sp-guests-dropdown">
-              <summary class="sp-guests-trigger">
-                <label for="guests">Guests</label>
-                <div class="sp-guests-summary-right">
-                  <span id="guestSummaryText">1 adult</span>
-                  <input id="guests" name="booking[guests]" type="number" class="sp-guest-total-badge" required min="1" max="<%= maxGuestsLimit + 20 %>" value="1" readonly tabindex="-1" aria-label="Total guests">
-                  <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-                </div>
-              </summary>
-              <div class="sp-guests-menu">
-                <div
-                  class="smart-guest-counter"
-                  data-max-guests="<%= maxGuestsLimit %>"
-                  data-max-guests-per-room="<%= perRoomMaxGuests %>"
-                  aria-label="Guest breakdown"
-                >
-                  <input id="adultsInput" name="booking[adults]" type="hidden" value="1">
-                  <input id="childrenInput" name="booking[children]" type="hidden" value="0">
-                  <input id="infantsInput" name="booking[infants]" type="hidden" value="0">
-                  <div class="smart-guest-row">
-                    <div><strong>Adults</strong><small>Age 13+</small></div>
-                    <div class="smart-stepper">
-                      <button type="button" class="smart-step-btn" data-guest-step="adults" data-delta="-1" aria-label="Decrease adults">&minus;</button>
-                      <span id="adultsCountDisplay">1</span>
-                      <button type="button" class="smart-step-btn" data-guest-step="adults" data-delta="1" aria-label="Increase adults">+</button>
-                    </div>
-                  </div>
-                  <div class="smart-guest-row">
-                    <div><strong>Children</strong><small>Ages 2&ndash;12</small></div>
-                    <div class="smart-stepper">
-                      <button type="button" class="smart-step-btn" data-guest-step="children" data-delta="-1" aria-label="Decrease children">&minus;</button>
-                      <span id="childrenCountDisplay">0</span>
-                      <button type="button" class="smart-step-btn" data-guest-step="children" data-delta="1" aria-label="Increase children">+</button>
-                    </div>
-                  </div>
-                  <div class="smart-guest-row">
-                    <div><strong>Infants</strong><small>Under 2</small></div>
-                    <div class="smart-stepper">
-                      <button type="button" class="smart-step-btn" data-guest-step="infants" data-delta="-1" aria-label="Decrease infants">&minus;</button>
-                      <span id="infantsCountDisplay">0</span>
-                      <button type="button" class="smart-step-btn" data-guest-step="infants" data-delta="1" aria-label="Increase infants">+</button>
-                    </div>
-                  </div>
-                  <small id="guestLimitNote" class="sp-max-guests-note">
-                    This place has a maximum of <%= perRoomMaxGuests %> <%= perRoomMaxGuests === 1 ? 'guest' : 'guests' %> for 1 room, not including infants.
-                  </small>
-                  <div class="sp-guests-menu-footer">
-                    <button type="button" id="closeGuestsMenuBtn" class="sp-guests-close-btn">Close</button>
-                  </div>
-                </div>
-              </div>
-            </details>
+            <p id="roomsLeftNotice" class="sp-rooms-left-notice" role="status" hidden></p>
 
             <div id="guestCapacityAlert" class="booking-capacity-help" role="alert" hidden>
               <span id="guestCapacityAlertMsg"></span>
@@ -355,38 +416,32 @@
 
             <div id="bookingConflictAlert" class="booking-conflict-alert" role="alert" hidden></div>
 
-            <!-- Live fare breakdown (updates cleanly once dates are chosen) -->
-            <div
-              id="bookingEstimate"
-              class="sp-estimate-box"
-              data-nightly-price="<%= basePrice %>"
-              data-discounts='<%- JSON.stringify(listingDiscounts).replace(/'/g, "&#39;") %>'
-              data-guest-pricing='<%- JSON.stringify(listingGuestPricing).replace(/'/g, "&#39;") %>'
-              hidden
-            >
-              <div id="bookingEstimateDiscountRow" class="booking-discount-line" hidden><span id="bookingEstimateDiscountLabel">Discount</span><strong id="bookingEstimateDiscount"></strong></div>
-              <div id="bookingEstimateGuestFeeRow" hidden><span id="bookingEstimateGuestFeeLabel">Child / Infant charges</span><strong id="bookingEstimateGuestFee"></strong></div>
-              <div><span id="bookingEstimateNights"></span><strong id="bookingEstimateSubtotal"></strong></div>
-              <div><span id="bookingEstimateGstLabel"><%= nightlyQuote.gstLabel || "GST" %></span><strong id="bookingEstimateGst"></strong></div>
-              <div class="sp-estimate-total"><span>Total</span><strong id="bookingEstimateTotal"></strong></div>
-            </div>
-
-            <!-- Primary guest details (shown once valid dates are available) -->
+            <!-- Primary guest details (shown once valid dates are chosen or continuing for someone else) -->
             <div id="primaryGuestSection" class="sp-primary-guest-fields" hidden>
+              <div id="bookingForSomeoneElseWrap" class="sp-someone-else-wrap">
+                <label class="sp-someone-else-toggle">
+                  <input id="bookingForSomeoneElse" name="booking[bookingForSomeoneElse]" type="checkbox" value="true">
+                  <span>I&rsquo;m booking for someone else</span>
+                </label>
+              </div>
               <div class="sp-field">
                 <label id="guestNameLabel" for="guestName">Full Name <span class="required-star" aria-hidden="true">*</span></label>
-                <input id="guestName" name="booking[guestName]" type="text" class="sp-control" required minlength="2" maxlength="80" value="<%= currUser.fullName || currUser.username || '' %>" autocomplete="name" placeholder="Primary guest name">
+                <input id="guestName" name="booking[guestName]" type="text" class="sp-control" required minlength="2" maxlength="80" value="<%= currUser.fullName || currUser.username || '' %>" data-self-value="<%= currUser.fullName || currUser.username || '' %>" autocomplete="name" placeholder="Primary guest name">
               </div>
               <div class="sp-date-pair">
                 <div class="sp-field">
-                  <label for="guestPhone">Mobile <span class="required-star" aria-hidden="true">*</span></label>
-                  <input id="guestPhone" name="booking[guestPhone]" type="tel" class="sp-control" inputmode="numeric" required minlength="10" maxlength="10" pattern="^\d{10}$" value="<%= currUser.phone || '' %>" autocomplete="tel-national" placeholder="10-digit">
+                  <label id="guestPhoneLabel" for="guestPhone">Mobile <span class="required-star" aria-hidden="true">*</span></label>
+                  <input id="guestPhone" name="booking[guestPhone]" type="tel" class="sp-control" inputmode="tel" required minlength="10" maxlength="16" value="<%= currUser.phone || '' %>" data-self-value="<%= currUser.phone || '' %>" autocomplete="tel-national" placeholder="10-digit">
                 </div>
                 <div class="sp-field">
-                  <label for="guestEmail">Email <span class="required-star" aria-hidden="true">*</span></label>
-                  <input id="guestEmail" name="booking[guestEmail]" type="email" class="sp-control" required pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$" value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
+                  <label id="guestEmailLabel" for="guestEmail">Email <span id="guestEmailReqStar" class="required-star" aria-hidden="true">*</span></label>
+                  <input id="guestEmail" name="booking[guestEmail]" type="email" class="sp-control" required pattern="^[^\s@]+@[^\s@]+\.[^\s@]{2,}$" value="<%= currUser.email || '' %>" data-self-value="<%= currUser.email || '' %>" autocomplete="email" placeholder="you@example.com">
                 </div>
               </div>
+              <small id="someoneElseCheckInNote" class="sp-someone-else-note" hidden>
+                <i class="fa-regular fa-id-card" aria-hidden="true"></i>
+                Staying guest must present an original Government ID at check-in.
+              </small>
 
               <details class="sp-requests-disclosure">
                 <summary class="sp-requests-summary">
@@ -432,8 +487,25 @@
               </details>
             </div>
 
+            <!-- Live fare breakdown & Total above Reserve button (shown after dates are picked) -->
+            <div
+              id="bookingEstimate"
+              class="sp-estimate-box"
+              data-nightly-price="<%= basePrice %>"
+              data-discounts='<%- JSON.stringify(listingDiscounts).replace(/'/g, "&#39;") %>'
+              data-guest-pricing='<%- JSON.stringify(listingGuestPricing).replace(/'/g, "&#39;") %>'
+              hidden
+            >
+              <div id="bookingEstimateDiscountRow" class="booking-discount-line" hidden><span id="bookingEstimateDiscountLabel">Discount</span><strong id="bookingEstimateDiscount"></strong></div>
+              <div id="bookingEstimateGuestFeeRow" hidden><span id="bookingEstimateGuestFeeLabel">Child / Infant charges</span><strong id="bookingEstimateGuestFee"></strong></div>
+              <div><span id="bookingEstimateNights"></span><strong id="bookingEstimateSubtotal"></strong></div>
+              <div><span id="bookingEstimateGstLabel"><%= nightlyQuote.gstLabel || "GST" %></span><strong id="bookingEstimateGst"></strong></div>
+              <div class="sp-estimate-total"><span>Total</span><strong id="bookingEstimateTotal"></strong></div>
+            </div>
+
             <div id="bookingPaymentAlert" class="booking-payment-alert" role="alert" hidden></div>
 
+            <!-- 5. Primary button -->
             <button id="bookingContinueBtn" class="sp-pink-pill-btn" type="submit">
               Select dates
             </button>
@@ -441,56 +513,77 @@
 
           <%- include("_booking-review-dialog.ejs") %>
 
-          <!-- Collapsed section: Discounts and booking info -->
+          <!-- 6. Collapsed section: Price & booking info -->
           <details class="sp-info-disclosure">
             <summary class="sp-info-summary">
-              <span>Discounts and booking info</span>
+              <span>Price &amp; booking info</span>
               <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
             </summary>
             <div class="sp-info-body">
-              <% if (typeof userListingBooking !== 'undefined' && userListingBooking) { %>
-                <% const userBookingStatus = userListingBooking.status || 'pending'; %>
+              <div class="sp-info-subblock">
+                <strong>Nightly rate &amp; GST</strong>
+                <p>
+                  <%= nightlyQuote.gstRate > 0 ? `Base ₹${basePrice.toLocaleString("en-IN")} + ₹${gstAmount.toLocaleString("en-IN")} ${nightlyQuote.gstLabel} per night` : `Base ₹${basePrice.toLocaleString("en-IN")} · ${nightlyQuote.gstLabel || "GST exempt"}` %>
+                </p>
+              </div>
+              <% if (activeUserListingStays.length) { %>
                 <div class="sp-info-subblock">
-                  <strong>Your existing booking</strong>
-                  <div class="sp-existing-mini">
-                    <span>
-                      <%= new Date(userListingBooking.checkIn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) %> – <%= new Date(userListingBooking.checkOut).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) %>
-                      &middot; <em><%= userBookingStatus %></em>
-                    </span>
-                    <a href="/bookings/<%= userListingBooking._id %>">View #<%= String(userListingBooking._id).slice(-6).toUpperCase() %></a>
-                  </div>
-                  <% if (typeof canCancelUserListingBooking !== 'undefined' && canCancelUserListingBooking) { %>
-                    <%
-                      const ulbPaid = userListingBooking.paymentStatus === "paid";
-                      const ulbQuote = typeof priceQuote === "function" ? priceQuote({ ...userListingBooking, listing }) : null;
-                      const ulbPreview = ulbPaid && typeof computeGuestCancellationDetails === "function"
-                        ? computeGuestCancellationDetails({ ...userListingBooking, listing })
-                        : null;
-                      const ulbPayload = {
-                        title: listing.title || "StayPoint booking",
-                        location: [listing.location, listing.country].filter(Boolean).join(", "),
-                        refLabel: `Booking #${String(userListingBooking._id).slice(-8).toUpperCase()}`,
-                        imageUrl: galleryImages[0]?.url || "",
-                        checkInLabel: new Date(userListingBooking.checkIn).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }),
-                        checkOutLabel: new Date(userListingBooking.checkOut).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }),
-                        durationLabel: ulbQuote?.durationLabel || "Stay",
-                        guestsLabel: `${userListingBooking.guests || 1} ${Number(userListingBooking.guests || 1) === 1 ? "guest" : "guests"}`,
-                        isPaid: ulbPaid,
-                        totalAmount: Number(userListingBooking.totalAmount || 0),
-                        preview: ulbPreview,
-                        cancelAction: `/bookings/${userListingBooking._id}/cancel`,
-                        redirectTo: `/listings/${listing.slug}`,
-                      };
-                    %>
-                    <form method="POST" action="/bookings/<%= userListingBooking._id %>/cancel" class="mt-1">
-                      <input type="hidden" name="redirectTo" value="/listings/<%= listing.slug %>">
-                      <button
-                        type="submit"
-                        class="sp-text-danger-btn"
-                        data-open-cancel-preview
-                        data-cancel-preview='<%- JSON.stringify(ulbPayload).replace(/'/g, "&#39;") %>'
-                      >Cancel existing booking</button>
-                    </form>
+                  <strong><%= activeUserListingStays.length === 1 ? 'Your existing booking' : `Your existing bookings (${activeUserListingStays.length})` %></strong>
+                  <% activeUserListingStays.slice(0, 3).forEach((ulbItem) => { %>
+                    <% const userBookingStatus = ulbItem.status || 'pending'; %>
+                    <div class="sp-existing-stay-item">
+                      <div class="sp-existing-mini">
+                        <span>
+                          <%= new Date(ulbItem.checkIn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) %> &ndash; <%= new Date(ulbItem.checkOut).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) %>
+                          &middot; <em><%= userBookingStatus %></em>
+                          <% if (ulbItem.bookingForSomeoneElse && ulbItem.guestName) { %>
+                            &middot; For <%= ulbItem.guestName %>
+                          <% } %>
+                        </span>
+                        <a href="/bookings/<%= ulbItem._id %>">View</a>
+                      </div>
+                      <%
+                        const canCancelThisStay = typeof canGuestCancelBooking === "function"
+                          ? canGuestCancelBooking(ulbItem)
+                          : (userListingBooking && String(ulbItem._id) === String(userListingBooking._id) && Boolean(canCancelUserListingBooking));
+                      %>
+                      <% if (canCancelThisStay) { %>
+                        <%
+                          const ulbPaid = ulbItem.paymentStatus === "paid";
+                          const ulbQuote = typeof priceQuote === "function" ? priceQuote({ ...ulbItem, listing }) : null;
+                          const ulbPreview = ulbPaid && typeof computeGuestCancellationDetails === "function"
+                            ? computeGuestCancellationDetails({ ...ulbItem, listing })
+                            : null;
+                          const ulbPayload = {
+                            title: listing.title || "StayPoint booking",
+                            location: [listing.location, listing.country].filter(Boolean).join(", "),
+                            refLabel: `Booking #${String(ulbItem._id).slice(-8).toUpperCase()}`,
+                            imageUrl: galleryImages[0]?.url || "",
+                            checkInLabel: new Date(ulbItem.checkIn).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }),
+                            checkOutLabel: new Date(ulbItem.checkOut).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }),
+                            durationLabel: ulbQuote?.durationLabel || "Stay",
+                            guestsLabel: `${ulbItem.guests || 1} ${Number(ulbItem.guests || 1) === 1 ? "guest" : "guests"}`,
+                            isPaid: ulbPaid,
+                            totalAmount: Number(ulbItem.totalAmount || 0),
+                            preview: ulbPreview,
+                            cancelAction: `/bookings/${ulbItem._id}/cancel`,
+                            redirectTo: `/listings/${listing.slug}`,
+                          };
+                        %>
+                        <form method="POST" action="/bookings/<%= ulbItem._id %>/cancel" class="mt-1">
+                          <input type="hidden" name="redirectTo" value="/listings/<%= listing.slug %>">
+                          <button
+                            type="submit"
+                            class="sp-text-danger-btn"
+                            data-open-cancel-preview
+                            data-cancel-preview='<%- JSON.stringify(ulbPayload).replace(/'/g, "&#39;") %>'
+                          >Cancel booking</button>
+                        </form>
+                      <% } %>
+                    </div>
+                  <% }) %>
+                  <% if (activeUserListingStays.length > 3) { %>
+                    <a href="/bookings" class="sp-existing-view-link mt-1">View all (<%= activeUserListingStays.length %>)</a>
                   <% } %>
                 </div>
               <% } %>

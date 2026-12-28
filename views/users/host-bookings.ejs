@@ -208,6 +208,9 @@
                   </span>
                   <div class="host-guest-text">
                     <strong><%= booking.guestName %></strong>
+                    <% if (booking.bookingForSomeoneElse) { %>
+                      <span class="sp-booking-badge-thirdparty">Booked for guest</span>
+                    <% } %>
                     <small>Booked by @<%= booking.guest?.username || 'guest' %></small>
                     <%
                       const hCounts = booking.guestCounts || { adults: booking.guests || 1, children: 0, infants: 0 };

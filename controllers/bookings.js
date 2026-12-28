@@ -56,6 +56,9 @@ const DEFAULT_CHECKOUT_HOUR_IST = 11;
 const IST_TIMEZONE = "Asia/Kolkata";
 const IST_OFFSET_MS = 330 * 60 * 1000;
 const HOLD_DURATION_MS = 15 * 60 * 1000;
+const MAX_OVERLAPPING_ACCOUNT_BOOKINGS = 3;
+const THIRD_PARTY_GENERIC_CONFLICT_MSG =
+  "Unable to complete a booking for someone else with these guest contact details and dates. Check the guest details or choose different dates.";
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE_10_DIGIT_REGEX = /^\d{10}$/;
 const GUEST_GENDERS = new Set([
@@ -63,6 +66,44 @@ const GUEST_GENDERS = new Set([
   "female",
   "prefer-not-to-say",
 ]);
+
+function normalizePhoneForBooking(rawValue) {
+  let cleaned = String(rawValue || "")
+    .trim()
+    .replace(/[\s\-().]/g, "");
+  if (!cleaned) return "";
+  if (cleaned.startsWith("+")) {
+    cleaned = cleaned.slice(1);
+  }
+  if (/^91\d{10}$/.test(cleaned)) {
+    cleaned = cleaned.slice(2);
+  } else if (/^0\d{10}$/.test(cleaned)) {
+    cleaned = cleaned.slice(1);
+  }
+  return cleaned;
+}
+
+function buildPhoneQueryVariants(normalizedPhone) {
+  const digits = normalizePhoneForBooking(normalizedPhone);
+  if (!PHONE_10_DIGIT_REGEX.test(digits)) return [];
+  return Array.from(
+    new Set([digits, `91${digits}`, `+91${digits}`, `0${digits}`]),
+  );
+}
+
+function normalizeEmailForBooking(rawValue) {
+  return String(rawValue || "").trim().toLowerCase();
+}
+
+function parseBookingForSomeoneElseFlag(rawValue) {
+  return (
+    rawValue === true ||
+    rawValue === "true" ||
+    rawValue === "on" ||
+    rawValue === "1" ||
+    rawValue === 1
+  );
+}
 
 function normalizeBookingGuestNames({ guestName, guestNames } = {}, guestCount) {
   const submittedNames =
@@ -672,6 +713,9 @@ async function checkBookingAvailability({
   startTime,
   endTime,
   roomsRequested = 1,
+  bookingForSomeoneElse = false,
+  guestPhone = "",
+  guestEmail = "",
   excludeBookingId,
   excludeExtensionHoldId,
   statusFilter,
@@ -696,6 +740,7 @@ async function checkBookingAvailability({
 
   await expireStaleExtensionHolds(listing._id, now);
 
+  const isThirdParty = Boolean(bookingForSomeoneElse);
   const activeFilter = statusFilter || buildActiveInventoryFilter(now);
   const baseOverlapQuery = {
     $and: [
@@ -717,15 +762,36 @@ async function checkBookingAvailability({
     activeHoldFilter._id = { $ne: excludeExtensionHoldId };
   }
 
-  const [guestConflict, guestHoldConflict, inventory] = await Promise.all([
-    guestId
-      ? Booking.findOne({ ...baseOverlapQuery, guest: guestId }).select("_id")
+  const [
+    selfBookingConflict,
+    guestHoldMatches,
+    accountOverlapCount,
+    bookerUser,
+    inventory,
+  ] = await Promise.all([
+    guestId && !isThirdParty
+      ? Booking.findOne({
+          ...baseOverlapQuery,
+          guest: guestId,
+          bookingForSomeoneElse: { $ne: true },
+        }).select("_id")
       : null,
-    guestId
-      ? BookingExtensionHold.findOne({
+    guestId && !isThirdParty
+      ? BookingExtensionHold.find({
           ...activeHoldFilter,
           guestId,
-        }).select("_id")
+        })
+          .select("_id bookingId")
+          .lean()
+      : [],
+    guestId
+      ? Booking.countDocuments({
+          ...baseOverlapQuery,
+          guest: guestId,
+        })
+      : 0,
+    guestId && isThirdParty
+      ? User.findById(guestId).select("email phone").lean()
       : null,
     getListingActiveInventory({
       listingId: listing._id,
@@ -737,6 +803,22 @@ async function checkBookingAvailability({
       statusFilter: activeFilter,
     }),
   ]);
+
+  let hasSelfExtensionHoldConflict = false;
+  if (!isThirdParty && Array.isArray(guestHoldMatches) && guestHoldMatches.length) {
+    const extBookingIds = guestHoldMatches
+      .map((h) => h.bookingId)
+      .filter(Boolean);
+    if (extBookingIds.length) {
+      hasSelfExtensionHoldConflict = Boolean(
+        await Booking.exists({
+          _id: { $in: extBookingIds },
+          bookingForSomeoneElse: { $ne: true },
+        }),
+      );
+    }
+  }
+
   const totalRooms = getListingCapacity(listing);
   const remainingRooms = getRemainingRoomCapacity(
     inventory.intervals,
@@ -744,13 +826,69 @@ async function checkBookingAvailability({
     interval.startAt,
     interval.endAt,
   );
-  if (guestConflict || guestHoldConflict) {
+
+  if (guestId && accountOverlapCount >= MAX_OVERLAPPING_ACCOUNT_BOOKINGS) {
+    return {
+      available: false,
+      reason: "account-overlap-limit",
+      totalRooms,
+      remainingRooms,
+    };
+  }
+
+  if (!isThirdParty && (selfBookingConflict || hasSelfExtensionHoldConflict)) {
     return {
       available: false,
       reason: "guest-overlap",
       totalRooms,
       remainingRooms,
     };
+  }
+
+  if (isThirdParty) {
+    const normalizedPhone = normalizePhoneForBooking(guestPhone);
+    const normalizedEmail = normalizeEmailForBooking(guestEmail);
+    const bookerPhone = normalizePhoneForBooking(bookerUser?.phone);
+    const bookerEmail = normalizeEmailForBooking(bookerUser?.email);
+
+    const matchesBookerPhone = Boolean(
+      normalizedPhone && bookerPhone && normalizedPhone === bookerPhone,
+    );
+    const matchesBookerEmail = Boolean(
+      normalizedEmail && bookerEmail && normalizedEmail === bookerEmail,
+    );
+    if (matchesBookerPhone || matchesBookerEmail) {
+      return {
+        available: false,
+        reason: "third-party-conflict",
+        totalRooms,
+        remainingRooms,
+      };
+    }
+
+    const contactClauses = [];
+    const phoneVariants = buildPhoneQueryVariants(normalizedPhone);
+    if (phoneVariants.length) {
+      contactClauses.push({ guestPhone: { $in: phoneVariants } });
+    }
+    if (normalizedEmail) {
+      contactClauses.push({ guestEmail: normalizedEmail });
+    }
+
+    if (contactClauses.length) {
+      const contactOverlap = await Booking.findOne({
+        ...baseOverlapQuery,
+        $or: contactClauses,
+      }).select("_id");
+      if (contactOverlap) {
+        return {
+          available: false,
+          reason: "third-party-conflict",
+          totalRooms,
+          remainingRooms,
+        };
+      }
+    }
   }
 
   const neededRooms = Math.max(1, Math.floor(Number(roomsRequested) || 1));
@@ -813,6 +951,7 @@ async function getUserUpcomingBookedRanges(userId) {
   const now = new Date();
   const bookings = await Booking.find({
     guest: userId,
+    bookingForSomeoneElse: { $ne: true },
     $and: [buildActiveInventoryFilter(now), buildIntervalEndAfterFilter(now)],
   })
     .select("checkIn checkOut startAt endAt status")
@@ -821,16 +960,16 @@ async function getUserUpcomingBookedRanges(userId) {
   return serializeBookedRanges(bookings);
 }
 
-async function getUserActiveBookingForListing(listingId, userId) {
+async function getUserActiveBookingsForListing(listingId, userId) {
   if (
     !userId ||
     !mongoose.isValidObjectId(listingId) ||
     !mongoose.isValidObjectId(userId)
   ) {
-    return null;
+    return [];
   }
   const now = new Date();
-  return Booking.findOne({
+  return Booking.find({
     listing: listingId,
     guest: userId,
     $and: [
@@ -838,8 +977,13 @@ async function getUserActiveBookingForListing(listingId, userId) {
       buildIntervalEndAfterFilter(now),
     ],
   })
-    .sort({ startAt: 1, checkIn: 1, createdAt: -1 })
+    .sort({ startAt: 1, checkIn: 1, createdAt: 1 })
     .lean();
+}
+
+async function getUserActiveBookingForListing(listingId, userId) {
+  const bookings = await getUserActiveBookingsForListing(listingId, userId);
+  return bookings[0] || null;
 }
 
 module.exports.INACTIVE_BOOKING_STATUSES = INACTIVE_BOOKING_STATUSES;
@@ -860,6 +1004,7 @@ module.exports.hasAvailableRoomCapacity = hasAvailableRoomCapacity;
 module.exports.getListingAvailability = getListingAvailability;
 module.exports.getUpcomingBookedRanges = getUpcomingBookedRanges;
 module.exports.getUserUpcomingBookedRanges = getUserUpcomingBookedRanges;
+module.exports.getUserActiveBookingsForListing = getUserActiveBookingsForListing;
 module.exports.getUserActiveBookingForListing = getUserActiveBookingForListing;
 module.exports.canGuestCancelBooking = canGuestCancelBooking;
 module.exports.canHostDeclineBooking = canHostDeclineBooking;
@@ -1117,6 +1262,25 @@ async function releaseListingBookingLock(listingId, lockToken) {
   });
 }
 
+function formatBookingAvailabilityMessage(availability, { quoteContext = false } = {}) {
+  if (!availability) return "Selected dates are unavailable.";
+  if (availability.reason === "account-overlap-limit") {
+    return `You have reached the maximum of ${MAX_OVERLAPPING_ACCOUNT_BOOKINGS} active bookings allowed for overlapping dates.`;
+  }
+  if (availability.reason === "third-party-conflict") {
+    return THIRD_PARTY_GENERIC_CONFLICT_MSG;
+  }
+  if (availability.reason === "guest-overlap") {
+    return "You already have a booking on these dates. Book for someone else →";
+  }
+  if (availability.remainingRooms > 0) {
+    return `Only ${availability.remainingRooms} ${availability.remainingRooms === 1 ? "room is" : "rooms are"} available for the selected dates.`;
+  }
+  return quoteContext
+    ? "Sold out for the selected dates and times."
+    : "Sorry, all rooms for this property are currently held or booked for the selected interval.";
+}
+
 async function acquireRoomHold({
   listingId,
   userId,
@@ -1148,6 +1312,9 @@ async function acquireRoomHold({
       startAt: data.startAt,
       endAt: data.endAt,
       roomsRequested: data.roomsBooked,
+      bookingForSomeoneElse: Boolean(data.bookingForSomeoneElse),
+      guestPhone: data.guestPhone,
+      guestEmail: data.guestEmail,
       excludeBookingId: existingBookingId,
       statusFilter: buildActiveInventoryFilter(now),
       now,
@@ -1157,12 +1324,7 @@ async function acquireRoomHold({
       return {
         ok: false,
         statusCode: 409,
-        message:
-          availability.reason === "guest-overlap"
-            ? "You already have an active booking or hold during these dates."
-            : availability.remainingRooms > 0
-              ? `Only ${availability.remainingRooms} ${availability.remainingRooms === 1 ? "room is" : "rooms are"} available for the selected dates.`
-              : "Sorry, all rooms for this property are currently held or booked for the selected interval.",
+        message: formatBookingAvailabilityMessage(availability, { quoteContext: true }),
         redirectUrl: `/listings/${listingId}#booking`,
         listing,
         data,
@@ -1186,6 +1348,7 @@ async function acquireRoomHold({
             guestDetails: data.guestDetails,
             guestEmail: data.guestEmail,
             guestPhone: data.guestPhone,
+            bookingForSomeoneElse: Boolean(data.bookingForSomeoneElse),
             checkIn: data.checkIn,
             checkOut: data.checkOut,
             startAt: data.startAt,
@@ -1235,6 +1398,7 @@ async function acquireRoomHold({
         guestDetails: data.guestDetails,
         guestEmail: data.guestEmail,
         guestPhone: data.guestPhone,
+        bookingForSomeoneElse: Boolean(data.bookingForSomeoneElse),
         checkIn: data.checkIn,
         checkOut: data.checkOut,
         startAt: data.startAt,
@@ -1352,6 +1516,9 @@ async function finalizePaidBooking(booking) {
           startAt: currentBooking.startAt,
           endAt: currentBooking.endAt,
           roomsRequested: Math.max(1, Number(currentBooking.roomsBooked) || 1),
+          bookingForSomeoneElse: Boolean(currentBooking.bookingForSomeoneElse),
+          guestPhone: currentBooking.guestPhone || "",
+          guestEmail: currentBooking.guestEmail || "",
           excludeBookingId: currentBooking._id,
           statusFilter: buildActiveInventoryFilter(now, { includePending: false }),
           now,
@@ -1503,42 +1670,66 @@ module.exports.updateBookingStatus = async (req, res) => {
   }
 
   if (status === "confirmed") {
-    const totalRooms = getListingCapacity(booking.listing);
-    const now = new Date();
-    const targetStart = resolveBookingStartAt(booking);
-    const targetEnd = resolveBookingEndAt(booking);
-    await expireStaleExtensionHolds(booking.listing._id, now);
-    const inventory = await getListingActiveInventory({
-      listingId: booking.listing._id,
-      startAt: targetStart,
-      endAt: targetEnd,
-      now,
-      excludeBookingId: booking._id,
-    });
+    const listingId = booking.listing._id;
+    const { lockToken } = await acquireListingBookingLock(listingId);
+    try {
+      const freshBooking = await Booking.findById(booking._id).populate("listing");
+      if (!freshBooking || !freshBooking.listing) {
+        req.flash("error", "Booking not found.");
+        return res.redirect(redirectTarget);
+      }
+      if (freshBooking.status === "cancelled") {
+        req.flash("error", "This booking was already cancelled by the guest.");
+        return res.redirect(redirectTarget);
+      }
+      if (freshBooking.paymentStatus === "paid") {
+        req.flash("error", "Paid bookings are confirmed automatically when rooms are available.");
+        return res.redirect(redirectTarget);
+      }
 
-    const peakConfirmed = getPeakConcurrentBookings(
-      inventory.intervals,
-      targetStart,
-      targetEnd,
-    );
+      const totalRooms = getListingCapacity(freshBooking.listing);
+      const requestedRooms = Math.max(1, Math.floor(Number(freshBooking.roomsBooked) || 1));
+      const now = new Date();
+      const targetStart = resolveBookingStartAt(freshBooking);
+      const targetEnd = resolveBookingEndAt(freshBooking);
+      await expireStaleListingHolds(listingId, now);
+      await expireStaleExtensionHolds(listingId, now);
+      const inventory = await getListingActiveInventory({
+        listingId,
+        startAt: targetStart,
+        endAt: targetEnd,
+        now,
+        includePending: false,
+        excludeBookingId: freshBooking._id,
+      });
 
-    if (peakConfirmed >= totalRooms) {
-      req.flash(
-        "error",
-        "Cannot confirm: all rooms are already confirmed or blocked for these dates.",
+      const peakConfirmed = getPeakConcurrentBookings(
+        inventory.intervals,
+        targetStart,
+        targetEnd,
       );
-      return res.redirect(redirectTarget);
-    }
-  }
 
-  booking.status = status;
-  if (status === "confirmed") {
-    booking.confirmedAt = new Date();
-    const creds = ensureBookingCheckInCredentials(booking);
-    booking.checkInSecret = creds.checkInSecret;
-    booking.checkInPinHash = creds.checkInPinHash;
+      if (peakConfirmed + requestedRooms > totalRooms) {
+        req.flash(
+          "error",
+          "Cannot confirm: all rooms are already confirmed, held, or blocked for these dates.",
+        );
+        return res.redirect(redirectTarget);
+      }
+
+      freshBooking.status = "confirmed";
+      freshBooking.confirmedAt = new Date();
+      const creds = ensureBookingCheckInCredentials(freshBooking);
+      freshBooking.checkInSecret = creds.checkInSecret;
+      freshBooking.checkInPinHash = creds.checkInPinHash;
+      await freshBooking.save();
+    } finally {
+      await releaseListingBookingLock(listingId, lockToken);
+    }
+  } else {
+    booking.status = status;
+    await booking.save();
   }
-  await booking.save();
   await mailerService.sendBookingStatusUpdateEmail(booking._id, {
     eventType: status,
   });
@@ -1559,6 +1750,7 @@ async function validateBookingCreationInput({
     guestGenders,
     guestEmail,
     guestPhone,
+    bookingForSomeoneElse: rawBookingForSomeoneElse,
     checkIn,
     checkOut,
     startAt,
@@ -1736,8 +1928,19 @@ async function validateBookingCreationInput({
     ];
   }
 
-  const normalizedGuestEmail = String(guestEmail || "").trim().toLowerCase();
-  if (!EMAIL_REGEX.test(normalizedGuestEmail)) {
+  const bookingForSomeoneElse = parseBookingForSomeoneElseFlag(
+    rawBookingForSomeoneElse,
+  );
+  const normalizedGuestEmail = normalizeEmailForBooking(guestEmail);
+  if (!bookingForSomeoneElse && !normalizedGuestEmail) {
+    return {
+      ok: false,
+      statusCode: 400,
+      message: "Enter a valid email address.",
+      redirectUrl: `/listings/${listingId}#booking`,
+    };
+  }
+  if (normalizedGuestEmail && !EMAIL_REGEX.test(normalizedGuestEmail)) {
     return {
       ok: false,
       statusCode: 400,
@@ -1746,7 +1949,7 @@ async function validateBookingCreationInput({
     };
   }
 
-  const normalizedGuestPhone = String(guestPhone || "").trim();
+  const normalizedGuestPhone = normalizePhoneForBooking(guestPhone);
   if (!PHONE_10_DIGIT_REGEX.test(normalizedGuestPhone)) {
     return {
       ok: false,
@@ -1800,6 +2003,7 @@ async function validateBookingCreationInput({
     guestDetails: normalizedGuestDetails,
     guestEmail: normalizedGuestEmail,
     guestPhone: normalizedGuestPhone,
+    bookingForSomeoneElse,
     checkIn: startDate,
     checkOut: endDate,
     startAt: interval.startAt,
@@ -1837,18 +2041,16 @@ async function validateBookingCreationInput({
       startAt: interval.startAt,
       endAt: interval.endAt,
       roomsRequested: requestedRooms,
+      bookingForSomeoneElse,
+      guestPhone: normalizedGuestPhone,
+      guestEmail: normalizedGuestEmail,
     });
 
     if (!availability.available) {
       return {
         ok: false,
         statusCode: 409,
-        message:
-          availability.reason === "guest-overlap"
-            ? "You already have an active booking during these dates."
-            : availability.remainingRooms > 0
-              ? `Only ${availability.remainingRooms} ${availability.remainingRooms === 1 ? "room is" : "rooms are"} available for the selected dates.`
-              : "Sorry, all rooms for this property are fully booked for the selected dates.",
+        message: formatBookingAvailabilityMessage(availability),
         redirectUrl: `/listings/${listingId}#booking`,
         listing,
         data,
@@ -1927,6 +2129,11 @@ module.exports.createPreBookingPaymentOrder = async (req, res) => {
         startAt: data.startAt.toISOString(),
         endAt: data.endAt.toISOString(),
         guests: String(data.guests),
+        roomsBooked: String(data.roomsBooked),
+        bookingForSomeoneElse: data.bookingForSomeoneElse ? "1" : "0",
+        guestName: String(data.guestName || "").slice(0, 80),
+        guestPhone: String(data.guestPhone || ""),
+        guestEmail: String(data.guestEmail || "").slice(0, 120),
         totalAmount: String(data.totalAmount),
       },
     });
@@ -1964,6 +2171,7 @@ module.exports.createPreBookingPaymentOrder = async (req, res) => {
     guestGenders: data.guestDetails.map(({ gender }) => gender),
     guestEmail: data.guestEmail,
     guestPhone: data.guestPhone,
+    bookingForSomeoneElse: Boolean(data.bookingForSomeoneElse),
     checkIn: formatIsoIstDate(data.checkIn),
     checkOut: formatIsoIstDate(data.checkOut),
     startAt: data.startAt.toISOString(),
@@ -2161,6 +2369,7 @@ module.exports.verifyPreBookingPayment = async (req, res) => {
         guestDetails: data.guestDetails,
         guestEmail: data.guestEmail,
         guestPhone: data.guestPhone,
+        bookingForSomeoneElse: Boolean(data.bookingForSomeoneElse),
         checkIn: data.checkIn,
         checkOut: data.checkOut,
         startAt: data.startAt,
@@ -2301,6 +2510,7 @@ module.exports.createBooking = async (req, res) => {
     guestDetails: data.guestDetails,
     guestEmail: data.guestEmail,
     guestPhone: data.guestPhone,
+    bookingForSomeoneElse: Boolean(data.bookingForSomeoneElse),
     checkIn: data.checkIn,
     checkOut: data.checkOut,
     startAt: data.startAt,
@@ -2498,6 +2708,8 @@ module.exports.createBookingPaymentOrder = async (req, res) => {
           (booking.guestDetails || []).map((g) => g.gender),
         guestEmail: incomingChanges.guestEmail ?? booking.guestEmail,
         guestPhone: incomingChanges.guestPhone ?? booking.guestPhone,
+        bookingForSomeoneElse:
+          incomingChanges.bookingForSomeoneElse ?? booking.bookingForSomeoneElse,
         checkIn: incomingChanges.checkIn ?? booking.checkIn,
         checkOut: incomingChanges.checkOut ?? booking.checkOut,
         startTime: incomingChanges.startTime,
@@ -3017,6 +3229,9 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
         }
         return res.json({ ok: true, alreadyReconciled: true, event: eventName });
       }
+      const webhookIsThirdParty = parseBookingForSomeoneElseFlag(
+        notes.bookingForSomeoneElse,
+      );
       const [guestUser, check] = await Promise.all([
         User.findById(notes.guestId).select("username email phone").lean(),
         validateBookingCreationInput({
@@ -3024,13 +3239,21 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
           userId: new mongoose.Types.ObjectId(notes.guestId),
           skipAvailabilityCheck: true,
           bookingPayload: {
-            guestName: guestUserFallbackName(paymentEntity),
-            guestEmail: paymentEntity.email || "",
-            guestPhone: normalizeWebhookPhone(paymentEntity.contact),
+            bookingForSomeoneElse: webhookIsThirdParty,
+            guestName: webhookIsThirdParty
+              ? notes.guestName || guestUserFallbackName(paymentEntity)
+              : guestUserFallbackName(paymentEntity),
+            guestEmail: webhookIsThirdParty
+              ? notes.guestEmail || ""
+              : paymentEntity.email || "",
+            guestPhone: webhookIsThirdParty
+              ? notes.guestPhone || normalizeWebhookPhone(paymentEntity.contact)
+              : normalizeWebhookPhone(paymentEntity.contact),
             checkIn: notes.checkIn,
             checkOut: notes.checkOut,
             startAt: notes.startAt,
             endAt: notes.endAt,
+            roomsBooked: notes.roomsBooked || "1",
             guests: notes.guests || "1",
           },
         }),
@@ -3040,16 +3263,24 @@ module.exports.handleRazorpayWebhook = async (req, res) => {
         const created = await Booking.create({
           listing: check.listing._id,
           guest: guestUser._id,
-          guestName: guestUser.username || check.data.guestName || "Guest",
+          guestName: webhookIsThirdParty
+            ? check.data.guestName
+            : guestUser.username || check.data.guestName || "Guest",
           guestNames: check.data.guestNames,
           guestDetails: check.data.guestDetails,
-          guestEmail: (guestUser.email || check.data.guestEmail || "").toLowerCase(),
-          guestPhone: guestUser.phone || check.data.guestPhone || "0000000000",
+          guestEmail: webhookIsThirdParty
+            ? check.data.guestEmail
+            : (guestUser.email || check.data.guestEmail || "").toLowerCase(),
+          guestPhone: webhookIsThirdParty
+            ? check.data.guestPhone
+            : guestUser.phone || check.data.guestPhone || "0000000000",
+          bookingForSomeoneElse: webhookIsThirdParty,
           checkIn: check.data.checkIn,
           checkOut: check.data.checkOut,
           startAt: check.data.startAt,
           endAt: check.data.endAt,
           guests: check.data.guests,
+          roomsBooked: check.data.roomsBooked,
           subtotal: check.data.subtotal,
           baseSubtotal: check.data.baseSubtotal,
           discountPercent: check.data.discountPercent,
@@ -5367,6 +5598,9 @@ module.exports.getListingBookingQuote = async (req, res) => {
   const childrenCount = smartCounts ? smartCounts.children : 0;
   const infantsCount = smartCounts ? smartCounts.infants : 0;
 
+  const bookingForSomeoneElse = parseBookingForSomeoneElseFlag(
+    rawSource.bookingForSomeoneElse,
+  );
   const now = new Date();
   await expireStaleListingHolds(listing._id, now);
   const availability = await checkBookingAvailability({
@@ -5377,6 +5611,9 @@ module.exports.getListingBookingQuote = async (req, res) => {
     startAt: interval.startAt,
     endAt: interval.endAt,
     roomsRequested: requestedRooms,
+    bookingForSomeoneElse,
+    guestPhone: rawSource.guestPhone || "",
+    guestEmail: rawSource.guestEmail || "",
     now,
   });
 
@@ -5407,12 +5644,7 @@ module.exports.getListingBookingQuote = async (req, res) => {
       message = `Maximum ${guestLimitCheck.maxGuestsForRooms} ${guestLimitCheck.maxGuestsForRooms === 1 ? "guest" : "guests"} allowed (${requestedRooms} ${requestedRooms === 1 ? "room" : "rooms"} × ${guestLimitCheck.perRoom} per room).`;
     }
   } else if (!availability.available) {
-    message =
-      availability.reason === "guest-overlap"
-        ? "You already have an active booking or hold during these dates."
-        : availability.remainingRooms > 0
-          ? `Only ${availability.remainingRooms} ${availability.remainingRooms === 1 ? "room is" : "rooms are"} available for the selected dates.`
-          : "Sold out for the selected dates and times.";
+    message = formatBookingAvailabilityMessage(availability, { quoteContext: true });
   }
 
   return res.json({

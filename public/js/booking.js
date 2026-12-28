@@ -27,7 +27,44 @@ const guestAgeValueCache = new Map();
 const guestGenderValueCache = new Map();
 const guestEmailInput = document.getElementById("guestEmail");
 const guestPhoneInput = document.getElementById("guestPhone");
+const bookingForSomeoneElseCheckbox = document.getElementById("bookingForSomeoneElse");
+const guestNameLabel = document.getElementById("guestNameLabel");
+const guestPhoneLabel = document.getElementById("guestPhoneLabel");
+const guestEmailLabel = document.getElementById("guestEmailLabel");
+const guestEmailReqStar = document.getElementById("guestEmailReqStar");
+const someoneElseCheckInNote = document.getElementById("someoneElseCheckInNote");
+const calendarDisclosure = document.getElementById("calendarDisclosure");
+const closeCalendarBtn = document.getElementById("closeCalendarBtn");
+const roomsLeftNotice = document.getElementById("roomsLeftNotice");
 const defaultCheckOutMin = checkOutInput?.min;
+
+function isBookingForSomeoneElse() {
+  return Boolean(bookingForSomeoneElseCheckbox?.checked);
+}
+
+function normalizePhoneClient(rawValue) {
+  let cleaned = String(rawValue || "")
+    .trim()
+    .replace(/[\s\-().]/g, "");
+  if (!cleaned) return "";
+  if (cleaned.startsWith("+")) cleaned = cleaned.slice(1);
+  if (/^91\d{10}$/.test(cleaned)) cleaned = cleaned.slice(2);
+  else if (/^0\d{10}$/.test(cleaned)) cleaned = cleaned.slice(1);
+  return cleaned;
+}
+
+function openBookingCalendar() {
+  if (guestsDropdown) guestsDropdown.open = false;
+  if (calendarDisclosure) {
+    calendarDisclosure.open = true;
+    const targetDay =
+      calendarDisclosure.querySelector(".svcal-day:not([disabled])") ||
+      closeCalendarBtn;
+    targetDay?.focus();
+    return true;
+  }
+  return false;
+}
 
 const estimateBox = document.getElementById("bookingEstimate");
 const estimateNights = document.getElementById("bookingEstimateNights");
@@ -59,11 +96,9 @@ const conflictAlert = document.getElementById("bookingConflictAlert");
 const liveAvailabilityPill = document.getElementById("liveAvailabilityPill");
 const stayLengthSelect = document.getElementById("stayLengthSelect");
 const customTimeFields = document.getElementById("customTimeFields");
-const stayTimeSummary = document.getElementById("stayTimeSummary");
 const checkInTimeText = document.getElementById("checkInTimeText");
 const checkOutTimeText = document.getElementById("checkOutTimeText");
 const roomsBookedSelect = document.getElementById("roomsBooked");
-const roomsAvailabilityHint = document.getElementById("roomsAvailabilityHint");
 const arrivalTimeInput = document.getElementById("arrivalTime");
 const earlyCheckInCheckbox = document.getElementById("earlyCheckInRequested");
 const lateCheckOutCheckbox = document.getElementById("lateCheckOutRequested");
@@ -196,16 +231,32 @@ function setLiveAvailabilityStatus(state, text) {
   liveAvailabilityPill.textContent = text;
 }
 
-function setConflictState(message) {
+function setConflictState(message, { showSomeoneElseAction = false } = {}) {
   if (conflictAlert) {
     conflictAlert.textContent = "";
     if (message) {
       const icon = document.createElement("i");
       icon.className = "fa-solid fa-triangle-exclamation";
       icon.setAttribute("aria-hidden", "true");
+      const cleanMsg = showSomeoneElseAction
+        ? String(message).replace(/\s*Book for someone else\s*→\s*$/i, "").trim()
+        : message;
       const text = document.createElement("span");
-      text.textContent = message;
+      text.textContent = cleanMsg;
       conflictAlert.append(icon, text);
+      if (showSomeoneElseAction && bookingForSomeoneElseCheckbox && !isBookingForSomeoneElse()) {
+        const actionBtn = document.createElement("button");
+        actionBtn.type = "button";
+        actionBtn.className = "sp-conflict-someone-else-btn";
+        actionBtn.textContent = "Book for someone else →";
+        actionBtn.addEventListener("click", () => {
+          bookingForSomeoneElseCheckbox.checked = true;
+          syncBookingForSomeoneElseUi();
+          updateBookingEstimate();
+          setTimeout(() => guestNameInput?.focus(), 0);
+        });
+        conflictAlert.append(actionBtn);
+      }
       conflictAlert.hidden = false;
       setLiveAvailabilityStatus("unavailable", "Unavailable");
     } else {
@@ -220,7 +271,7 @@ function setConflictState(message) {
 function formatRangeNotice(range, source) {
   const rangeText = `${range.startLabel || range.start} to ${range.endLabel || range.end}`;
   if (source === "user") {
-    return `You already have an active booking during ${rangeText}. Please pick non-overlapping dates.`;
+    return "You already have a booking on these dates.";
   }
   if (Number(range.totalRooms || 1) > 1) {
     return `Sold out: all ${range.totalRooms} rooms for this stay are unavailable from ${rangeText}. Please select different dates.`;
@@ -240,6 +291,10 @@ function validateEmailField() {
   if (!guestEmailInput) return true;
   const emailValue = guestEmailInput.value.trim();
   if (!emailValue) {
+    if (isBookingForSomeoneElse()) {
+      guestEmailInput.setCustomValidity("");
+      return true;
+    }
     guestEmailInput.setCustomValidity("Please enter your email address.");
     return false;
   }
@@ -253,22 +308,74 @@ function validateEmailField() {
   return true;
 }
 
-function sanitizeAndValidatePhone() {
+function sanitizeAndValidatePhone({ normalizeValue = false } = {}) {
   if (!guestPhoneInput) return true;
-  const digitsOnly = guestPhoneInput.value.replace(/\D/g, "").slice(0, 10);
-  if (guestPhoneInput.value !== digitsOnly) {
-    guestPhoneInput.value = digitsOnly;
+  const normalized = normalizePhoneClient(guestPhoneInput.value);
+  if (normalizeValue && normalized && PHONE_10_DIGIT_REGEX.test(normalized)) {
+    guestPhoneInput.value = normalized;
   }
-  if (!digitsOnly) {
+  if (!normalized) {
     guestPhoneInput.setCustomValidity("Enter phone number");
     return false;
   }
-  if (!PHONE_10_DIGIT_REGEX.test(digitsOnly)) {
-    guestPhoneInput.setCustomValidity("Enter 10 digits");
+  if (!PHONE_10_DIGIT_REGEX.test(normalized)) {
+    guestPhoneInput.setCustomValidity("Enter 10-digit mobile number");
     return false;
   }
   guestPhoneInput.setCustomValidity("");
   return true;
+}
+
+function syncBookingForSomeoneElseUi({ preserveValues = false } = {}) {
+  const active = isBookingForSomeoneElse();
+  if (guestNameLabel) {
+    guestNameLabel.innerHTML = active
+      ? 'Staying guest full name <span class="required-star" aria-hidden="true">*</span>'
+      : 'Full Name <span class="required-star" aria-hidden="true">*</span>';
+  }
+  if (guestPhoneLabel) {
+    guestPhoneLabel.innerHTML = active
+      ? 'Staying guest mobile <span class="required-star" aria-hidden="true">*</span>'
+      : 'Mobile <span class="required-star" aria-hidden="true">*</span>';
+  }
+  if (guestEmailLabel) {
+    const emailLabelPrefix = active ? "Guest email (optional) " : "Email ";
+    const textNode = guestEmailLabel.firstChild;
+    if (textNode && textNode.nodeType === Node.TEXT_NODE) {
+      textNode.textContent = emailLabelPrefix;
+    }
+  }
+  if (guestEmailReqStar) {
+    guestEmailReqStar.hidden = active;
+  }
+  if (guestEmailInput) {
+    guestEmailInput.required = !active;
+    guestEmailInput.placeholder = active
+      ? "Optional (confirmation copy)"
+      : "you@example.com";
+  }
+  if (guestNameInput) {
+    guestNameInput.placeholder = active
+      ? "Guest checking in"
+      : "Primary guest name";
+  }
+  if (someoneElseCheckInNote) {
+    someoneElseCheckInNote.hidden = !active;
+  }
+  if (!preserveValues) {
+    [guestNameInput, guestPhoneInput, guestEmailInput].forEach((input) => {
+      if (!input) return;
+      const selfVal = String(input.dataset.selfValue || "").trim();
+      const currVal = input.value.trim();
+      if (active && selfVal && currVal.toLowerCase() === selfVal.toLowerCase()) {
+        input.value = "";
+      } else if (!active && !currVal && selfVal) {
+        input.value = selfVal;
+      }
+    });
+  }
+  validateEmailField();
+  sanitizeAndValidatePhone();
 }
 
 function getGuestNameInputs() {
@@ -620,9 +727,10 @@ function validateBookingDates() {
       listingBookedRanges,
       startAtMs,
     );
-    const startUserConflict = !startListingConflict
-      ? findRangeContainingDate(userBookedRanges, startAtMs)
-      : null;
+    const startUserConflict =
+      !startListingConflict && !isBookingForSomeoneElse()
+        ? findRangeContainingDate(userBookedRanges, startAtMs)
+        : null;
     if (startListingConflict || startUserConflict) {
       const notice = formatRangeNotice(
         startListingConflict || startUserConflict,
@@ -631,7 +739,9 @@ function validateBookingDates() {
       checkInInput.setCustomValidity(notice);
       checkInInput.classList.add("is-date-conflict");
       if (checkInFeedback) checkInFeedback.textContent = notice;
-      setConflictState(notice);
+      setConflictState(notice, {
+        showSomeoneElseAction: Boolean(!startListingConflict && startUserConflict),
+      });
       return false;
     }
   }
@@ -655,9 +765,10 @@ function validateBookingDates() {
     startAtMs,
     endAtMs,
   );
-  const rangeUserConflict = !rangeListingConflict
-    ? findOverlappingRange(userBookedRanges, startAtMs, endAtMs)
-    : null;
+  const rangeUserConflict =
+    !rangeListingConflict && !isBookingForSomeoneElse()
+      ? findOverlappingRange(userBookedRanges, startAtMs, endAtMs)
+      : null;
 
   if (rangeListingConflict || rangeUserConflict) {
     const notice = formatRangeNotice(
@@ -668,7 +779,9 @@ function validateBookingDates() {
     checkInInput.classList.add("is-date-conflict");
     checkOutInput.classList.add("is-date-conflict");
     if (checkOutFeedback) checkOutFeedback.textContent = notice;
-    setConflictState(notice);
+    setConflictState(notice, {
+      showSomeoneElseAction: Boolean(!rangeListingConflict && rangeUserConflict),
+    });
     return false;
   }
 
@@ -684,10 +797,10 @@ function formatClock12h(hhmm) {
   const match = /^(\d{2}):(\d{2})$/.exec(String(hhmm || "").trim());
   if (!match) return hhmm || "—";
   const h24 = Number(match[1]);
-  const mins = match[2];
+  const mins = Number(match[2]);
   const period = h24 >= 12 ? "PM" : "AM";
   const h12 = h24 % 12 || 12;
-  return `${h12}:${mins} ${period}`;
+  return mins === 0 ? `${h12} ${period}` : `${h12}:${String(mins).padStart(2, "0")} ${period}`;
 }
 
 function syncTimeSummaryText() {
@@ -794,6 +907,7 @@ function buildCurrentQuoteKey() {
     adultsInput?.value || "1",
     childrenInput?.value || "0",
     infantsInput?.value || "0",
+    isBookingForSomeoneElse() ? "1" : "0",
   ].join("|");
 }
 
@@ -822,16 +936,6 @@ function syncRoomsSelectorCapacity(maxAvailable, totalRooms, hasDates) {
     }
     const nextVal = Math.min(previous, capped);
     roomsBookedSelect.value = String(Math.max(1, nextVal));
-  }
-
-  if (roomsAvailabilityHint) {
-    if (!hasDates) {
-      roomsAvailabilityHint.textContent = `${totalRooms} ${totalRooms === 1 ? "room" : "rooms"} total`;
-    } else if (capped <= 0) {
-      roomsAvailabilityHint.textContent = "Sold out for these dates";
-    } else {
-      roomsAvailabilityHint.textContent = `${capped} of ${totalRooms} available`;
-    }
   }
 }
 
@@ -967,6 +1071,7 @@ function applyQuoteUi(quote, areDatesValid, serverResult = null) {
   if (!hasBothDates) {
     if (primaryGuestSection) primaryGuestSection.hidden = true;
     if (estimateBox) estimateBox.hidden = true;
+    if (roomsLeftNotice) roomsLeftNotice.hidden = true;
     if (summaryEmptyPrompt) summaryEmptyPrompt.hidden = false;
     syncRoomsSelectorCapacity(totalPropertyRooms, totalPropertyRooms, false);
     renderGuestCapacityHelp();
@@ -978,6 +1083,7 @@ function applyQuoteUi(quote, areDatesValid, serverResult = null) {
   }
 
   if (serverResult && serverResult.pending) {
+    if (roomsLeftNotice) roomsLeftNotice.hidden = true;
     if (submitButton) {
       submitButton.disabled = true;
       submitButton.textContent = "Checking availability...";
@@ -992,7 +1098,9 @@ function applyQuoteUi(quote, areDatesValid, serverResult = null) {
     serverUnavailable &&
     (serverResult.reason === "over-room-limit" || serverResult.reason === "min-adult-per-room");
   if (serverUnavailable && !isGuestRuleServerError && serverResult.message) {
-    setConflictState(serverResult.message);
+    setConflictState(serverResult.message, {
+      showSomeoneElseAction: serverResult.reason === "guest-overlap",
+    });
   } else if (areDatesValid && !serverUnavailable) {
     setConflictState("");
   }
@@ -1004,6 +1112,17 @@ function applyQuoteUi(quote, areDatesValid, serverResult = null) {
     primaryGuestSection.hidden = !canReserve;
   }
 
+  if (roomsLeftNotice) {
+    const remaining = Number(serverResult?.remainingRooms);
+    if (canReserve && Number.isFinite(remaining) && remaining >= 1 && remaining <= 3) {
+      roomsLeftNotice.textContent =
+        remaining === 1 ? "Only 1 room left" : `Only ${remaining} rooms left`;
+      roomsLeftNotice.hidden = false;
+    } else {
+      roomsLeftNotice.hidden = true;
+    }
+  }
+
   if (canReserve) {
     setLiveAvailabilityStatus("available", "Available");
   } else if (!conflictAlert || conflictAlert.hidden) {
@@ -1013,7 +1132,7 @@ function applyQuoteUi(quote, areDatesValid, serverResult = null) {
   if (submitButton) {
     submitButton.disabled = !canReserve;
     submitButton.textContent = canReserve
-      ? "Review booking"
+      ? "Reserve"
       : !guestCapCheck.ok
         ? "Adjust rooms or guests"
         : "Unavailable";
@@ -1133,6 +1252,7 @@ function updateBookingEstimate() {
         adults: String(adultsInput?.value || "1"),
         children: String(childrenInput?.value || "0"),
         infants: String(infantsInput?.value || "0"),
+        bookingForSomeoneElse: isBookingForSomeoneElse() ? "1" : "0",
       });
       const res = await fetch(`/listings/${listingId}/booking-quote?${params.toString()}`, {
         headers: { Accept: "application/json" },
@@ -1269,13 +1389,23 @@ function populateBookingReview() {
       : `If you cancel today, the estimated cancellation fee is ${formatInr(cancellationFee)} and the estimated refund is ${formatInr(total - cancellationFee)}.`;
 
   renderBookingReviewGuestDetails(guestCount);
+  const reviewGuestGroupLabel = document.getElementById("reviewGuestGroupLabel");
+  if (reviewGuestGroupLabel) {
+    reviewGuestGroupLabel.textContent = isBookingForSomeoneElse()
+      ? "Staying guest & contact"
+      : "Primary guest & contact";
+  }
+  const reviewSomeoneElseBadgeRow = document.getElementById("reviewSomeoneElseBadgeRow");
+  if (reviewSomeoneElseBadgeRow) {
+    reviewSomeoneElseBadgeRow.hidden = !isBookingForSomeoneElse();
+  }
   setBookingReviewValue(
     "reviewGuestEmail",
-    guestEmailInput?.value.trim() || "—",
+    guestEmailInput?.value.trim() || (isBookingForSomeoneElse() ? "Not provided (optional)" : "—"),
   );
   setBookingReviewValue(
     "reviewGuestPhone",
-    guestPhoneInput?.value.trim() || "—",
+    normalizePhoneClient(guestPhoneInput?.value) || guestPhoneInput?.value.trim() || "—",
   );
   setBookingReviewValue(
     "reviewRoomsCount",
@@ -1367,9 +1497,17 @@ if (guestEmailInput) {
 }
 
 if (guestPhoneInput) {
-  guestPhoneInput.addEventListener("input", sanitizeAndValidatePhone);
-  guestPhoneInput.addEventListener("blur", sanitizeAndValidatePhone);
-  sanitizeAndValidatePhone();
+  guestPhoneInput.addEventListener("input", () => sanitizeAndValidatePhone());
+  guestPhoneInput.addEventListener("blur", () => sanitizeAndValidatePhone({ normalizeValue: true }));
+  sanitizeAndValidatePhone({ normalizeValue: true });
+}
+
+if (bookingForSomeoneElseCheckbox) {
+  syncBookingForSomeoneElseUi({ preserveValues: true });
+  bookingForSomeoneElseCheckbox.addEventListener("change", () => {
+    syncBookingForSomeoneElseUi();
+    updateBookingEstimate();
+  });
 }
 
 renderGuestFields();
@@ -1444,6 +1582,16 @@ closeGuestsMenuBtn?.addEventListener("click", () => {
   if (guestsDropdown) guestsDropdown.open = false;
 });
 
+closeCalendarBtn?.addEventListener("click", () => {
+  if (calendarDisclosure) calendarDisclosure.open = false;
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  if (calendarDisclosure?.open) calendarDisclosure.open = false;
+  if (guestsDropdown?.open) guestsDropdown.open = false;
+});
+
 addAnotherRoomBtn?.addEventListener("click", () => {
   if (!roomsBookedSelect) return;
   const current = getSelectedRoomsBooked();
@@ -1482,6 +1630,11 @@ if (checkInInput && checkOutInput) {
 
   document.querySelectorAll("[data-date-trigger]").forEach((half) => {
     half.addEventListener("click", (event) => {
+      if (calendarDisclosure) {
+        event.preventDefault();
+        openBookingCalendar();
+        return;
+      }
       const targetId = half.dataset.dateTrigger;
       const inputEl = targetId ? document.getElementById(targetId) : null;
       if (!inputEl) return;
@@ -1494,6 +1647,21 @@ if (checkInInput && checkOutInput) {
         } catch {}
       }
     });
+  });
+
+  document.getElementById("showVisualCalendar")?.addEventListener("click", (event) => {
+    const clickedDay = event.target?.closest?.(".svcal-day:not([disabled])");
+    if (!clickedDay) return;
+    setTimeout(() => {
+      if (
+        calendarDisclosure?.open &&
+        checkInInput.value &&
+        checkOutInput.value &&
+        checkOutInput.value >= checkInInput.value
+      ) {
+        calendarDisclosure.open = false;
+      }
+    }, 0);
   });
 
   const presetButtons = document.querySelectorAll("[data-stay-preset]");
@@ -1514,9 +1682,6 @@ if (checkInInput && checkOutInput) {
     const isCustom = value === "custom";
     if (customTimeFields) {
       customTimeFields.hidden = !isCustom;
-    }
-    if (stayTimeSummary) {
-      stayTimeSummary.hidden = isCustom;
     }
     syncTimeSummaryText();
     if (isCustom && startTimeInput && document.activeElement === stayLengthSelect) {
@@ -1597,7 +1762,7 @@ function resetBookingSubmitBtn() {
   submitButton.disabled = false;
   submitButton.textContent =
     checkInInput?.value && checkOutInput?.value
-      ? "Review booking"
+      ? "Reserve"
       : "Select dates";
 }
 
@@ -1636,11 +1801,13 @@ if (bookingForm) {
       if (!checkInInput?.value || !checkOutInput?.value) {
         event.preventDefault();
         event.stopPropagation();
-        openDatePickerFor(!checkInInput?.value ? checkInInput : checkOutInput);
+        if (!openBookingCalendar()) {
+          openDatePickerFor(!checkInInput?.value ? checkInInput : checkOutInput);
+        }
         return;
       }
       const emailValid = validateEmailField();
-      const phoneValid = sanitizeAndValidatePhone();
+      const phoneValid = sanitizeAndValidatePhone({ normalizeValue: true });
       const guestNamesValid = validateGuestNames();
       const guestDemographicsValid = validateGuestDemographics();
       const datesValid = validateBookingDates();
@@ -1746,8 +1913,9 @@ if (bookingForm) {
             (input) => input.value,
           ),
           guestGenders: getGuestGenderInputs().map((input) => input.value),
-          guestEmail: guestEmailInput?.value?.trim() || "",
-          guestPhone: guestPhoneInput?.value?.trim() || "",
+          guestEmail: guestEmailInput?.value?.trim().toLowerCase() || "",
+          guestPhone: normalizePhoneClient(guestPhoneInput?.value) || "",
+          bookingForSomeoneElse: isBookingForSomeoneElse(),
           checkIn: checkInInput?.value || "",
           checkOut: checkOutInput?.value || "",
           startTime: startTimeInput?.value || "14:00",
@@ -1763,8 +1931,9 @@ if (bookingForm) {
         }
       : {
           guestName: guestNameInput?.value?.trim() || "",
-          guestEmail: guestEmailInput?.value?.trim() || "",
-          guestPhone: guestPhoneInput?.value?.trim() || "",
+          guestEmail: guestEmailInput?.value?.trim().toLowerCase() || "",
+          guestPhone: normalizePhoneClient(guestPhoneInput?.value) || "",
+          bookingForSomeoneElse: isBookingForSomeoneElse(),
           checkIn: checkInInput?.value || "",
           checkOut: checkOutInput?.value || "",
           startTime: startTimeInput?.value || "14:00",

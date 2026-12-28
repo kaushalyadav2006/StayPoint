@@ -2263,21 +2263,22 @@ async function run() {
   assert(!newListingHtml.includes('id="gstRate"'));
   assert(!editListingHtml.includes('id="gstRate"'));
 
-  // Booking card on show.ejs uses 3h/6h/12h presets, read-only time summary, rooms selector, requests, and Select dates CTA
+  // Booking card on show.ejs uses simplified layout with 3h/6h/12h presets, muted check-in/out summary line, requests, and Select dates CTA
   const showBookingCardHtml = fs.readFileSync(
     path.join(__dirname, "..", "views/listings/show.ejs"),
     "utf8",
   );
-  assert(showBookingCardHtml.includes('value="day_use_3"'));
-  assert(showBookingCardHtml.includes('value="day_use_6"'));
-  assert(showBookingCardHtml.includes('value="half_day_12"'));
+  assert(showBookingCardHtml.includes('"day_use_3"'));
+  assert(showBookingCardHtml.includes('"day_use_6"'));
+  assert(showBookingCardHtml.includes('"half_day_12"'));
   assert(!showBookingCardHtml.includes("one_half_days_36"));
-  assert(showBookingCardHtml.includes('id="stayTimeSummary"'));
+  assert(showBookingCardHtml.includes('id="stayTimesLine"'));
   assert(showBookingCardHtml.includes('id="roomsBooked"'));
   assert(showBookingCardHtml.includes('id="arrivalTime"'));
   assert(showBookingCardHtml.includes('id="earlyCheckInRequested"'));
   assert(showBookingCardHtml.includes('id="lateCheckOutRequested"'));
   assert(showBookingCardHtml.includes('id="specialRequests"'));
+  assert(showBookingCardHtml.includes("Price &amp; booking info"));
   assert(showBookingCardHtml.includes("Select dates"));
 
   console.log("ALL SMOKE TESTS PASSED");
