@@ -80,7 +80,7 @@
                 data-dest-search="<%= `${dest.cityQuery} ${dest.title}`.toLowerCase() %>"
                 <%= dest.lat !== null && dest.lng !== null ? `data-lat="${dest.lat}" data-lng="${dest.lng}"` : "" %>
               >
-                <span class="m-dest-icon"><i class="fa-solid <%= dest.icon %>" aria-hidden="true"></i></span>
+                <span class="m-dest-icon"><i class="<%= dest.icon === 'fa-fort-awesome' ? 'fa-brands' : 'fa-solid' %> <%= dest.icon %>" aria-hidden="true"></i></span>
                 <span class="m-dest-copy">
                   <strong><%= dest.title %></strong>
                   <small><%= dest.subtitle %></small>

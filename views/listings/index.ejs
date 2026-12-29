@@ -78,24 +78,129 @@
       <%- include("../includes/profile-menu.ejs", { triggerId: "mobileProfileMenuBtn", primaryMenu: false }) %>
     </div>
 
-    <button
-      type="button"
-      id="mobileSearchTrigger"
-      class="m-search-pill-btn <%= hasMobileSearchSummary ? 'has-summary' : '' %>"
-      aria-haspopup="dialog"
-      aria-controls="mobileFullSearchModal"
-      aria-expanded="false"
-    >
-      <% if (hasMobileSearchSummary) { %>
-        <span class="m-search-pill-summary">
-          <strong class="m-search-pill-title"><%= mobileSummaryTitle %></strong>
-          <span class="m-search-pill-sub"><%= mobileSummarySub %></span>
-        </span>
-      <% } else { %>
+    <div class="m-top-search-row">
+      <button
+        type="button"
+        id="mobileSearchTrigger"
+        class="m-search-pill-btn <%= hasMobileSearchSummary ? 'has-summary' : '' %>"
+        aria-haspopup="dialog"
+        aria-controls="mobileFullSearchModal"
+        aria-expanded="false"
+      >
         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-        <span class="m-search-pill-label">Start your search</span>
+        <% if (hasMobileSearchSummary) { %>
+          <span class="m-search-pill-summary">
+            <strong class="m-search-pill-title"><%= mobileSummaryTitle %></strong>
+            <span class="m-search-pill-sub"><%= mobileSummarySub %></span>
+          </span>
+        <% } else { %>
+          <span class="m-search-pill-label">Start your search</span>
+        <% } %>
+      </button>
+      <% if (hasMobileSearchSummary) { %>
+        <a href="/listings" class="m-search-clear-link" aria-label="Clear search">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </a>
       <% } %>
-    </button>
+      <div class="m-filter-menu-wrap" id="mobileFilterMenuWrap">
+        <button
+          type="button"
+          id="mobileFilterBtn"
+          class="m-filter-trigger-btn <%= (activeCountry || (activeSort && activeSort !== 'featured')) ? 'is-filtered' : '' %>"
+          aria-label="Filter by country, sort price, and GST"
+          aria-haspopup="true"
+          aria-controls="mobileFilterModal"
+          aria-expanded="false"
+        >
+          <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+          <span class="m-filter-active-dot" aria-hidden="true"></span>
+        </button>
+
+        <div
+          id="mobileFilterModal"
+          class="m-filter-modal"
+          role="region"
+          aria-labelledby="mobileFilterTitle"
+          hidden
+        >
+          <div class="m-filter-sheet">
+            <div class="m-filter-sheet-head">
+              <h2 id="mobileFilterTitle">Filters &amp; Sort</h2>
+              <button type="button" id="mobileFilterCloseBtn" class="m-filter-close-btn" aria-label="Close filters">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+              </button>
+            </div>
+
+            <div class="m-filter-sheet-body">
+              <%
+                const sortOptionsList = [
+                  { value: 'featured', label: 'Featured' },
+                  { value: 'price-asc', label: 'Price: Low to High' },
+                  { value: 'price-desc', label: 'Price: High to Low' },
+                  { value: 'top-rated', label: 'Top Rated' },
+                  { value: 'recent', label: 'Recently Added' },
+                  { value: 'popular', label: 'Most Popular' },
+                ];
+                const activeSortLabelObj = sortOptionsList.find((o) => o.value === activeSort);
+                const activeSortLabel = activeSortLabelObj ? activeSortLabelObj.label : 'Featured';
+              %>
+              <div class="m-filter-section">
+                <span class="m-filter-label">Sort by</span>
+                <div class="m-sort-chips" role="radiogroup" aria-label="Sort stays">
+                  <% sortOptionsList.forEach((opt) => { %>
+                    <% const isOptSelected = (activeSort === opt.value) || (!activeSortLabelObj && opt.value === 'featured'); %>
+                    <button
+                      type="button"
+                      class="m-sort-chip <%= isOptSelected ? 'is-selected' : '' %>"
+                      role="radio"
+                      aria-checked="<%= isOptSelected ? 'true' : 'false' %>"
+                      data-mobile-sort="<%= opt.value %>"
+                    >
+                      <span><%= opt.label %></span>
+                    </button>
+                  <% }) %>
+                </div>
+              </div>
+
+              <div class="m-filter-section">
+                <label class="m-filter-label" for="mobileCountryFilter">Country</label>
+                <div class="m-filter-country-wrap">
+                  <i class="fa-solid fa-earth-americas" aria-hidden="true"></i>
+                  <select id="mobileCountryFilter" class="m-filter-select" aria-label="Filter stays by country">
+                    <option value="">All countries</option>
+                    <% countryList.forEach((countryOption) => { %>
+                      <option value="<%= countryOption %>" <%= activeCountry && activeCountry.toLowerCase() === countryOption.toLowerCase() ? 'selected' : '' %>><%= countryOption %></option>
+                    <% }) %>
+                  </select>
+                  <i class="fa-solid fa-chevron-down m-pill-caret" aria-hidden="true"></i>
+                </div>
+              </div>
+
+              <div class="m-filter-section">
+                <span class="m-filter-label">Price display</span>
+                <input type="checkbox" id="mobileTaxToggle" hidden>
+                <button
+                  type="button"
+                  id="mobileTaxToggleBtn"
+                  class="m-sort-chip m-gst-option-btn"
+                  role="switch"
+                  aria-checked="false"
+                >
+                  <span>All-in price with GST</span>
+                  <i class="fa-solid fa-check" aria-hidden="true"></i>
+                </button>
+                <small class="m-filter-gst-note">5% GST up to &#8377;7,500/night &middot; 18% GST above &#8377;7,500/night</small>
+              </div>
+            </div>
+
+            <div class="m-filter-sheet-foot">
+              <button type="button" id="mobileFilterResetBtn" class="m-modal-clear-btn">Reset</button>
+              <button type="button" id="mobileFilterApplyBtn" class="m-filter-done-btn">Done</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <div id="mobileCategoryChips" class="m-category-chips" role="region" aria-label="Categories">
       <button
@@ -136,14 +241,14 @@
   <!-- 3. Offer banner (rendered ONLY when a real DB discount exists) -->
   <% if (activeMobileOffer && activeMobileOffer.maxDiscountPercent > 0) { %>
     <section class="m-offer-banner" aria-label="Long-stay discount offers">
-      <div class="m-offer-copy">
-        <h2>Save on longer stays</h2>
-        <p class="m-offer-sub">Up to <%= activeMobileOffer.maxDiscountPercent %>% off multi-night &amp; weekly stays</p>
-        <a href="<%= activeMobileOffer.ctaUrl %>" class="m-offer-cta">Browse stays</a>
-      </div>
       <div class="m-offer-art" aria-hidden="true">
         <i class="fa-solid fa-house-chimney"></i>
       </div>
+      <div class="m-offer-copy">
+        <h2>Save on longer stays</h2>
+        <p class="m-offer-sub">Up to <%= activeMobileOffer.maxDiscountPercent %>% off multi-night &amp; weekly stays</p>
+      </div>
+      <a href="<%= activeMobileOffer.ctaUrl %>" class="m-offer-cta">Browse stays</a>
     </section>
   <% } %>
 
@@ -165,9 +270,12 @@
           <% const wImgs = wListing.images?.length ? wListing.images : (wListing.image?.url ? [wListing.image] : []); %>
           <% const wRatings = (wListing.reviews || []).map((r) => Number(r.rating)).filter((n) => Number.isFinite(n) && n > 0); %>
           <% const wAvg = wRatings.length ? (wRatings.reduce((s, n) => s + n, 0) / wRatings.length).toFixed(1) : null; %>
+          <% const wHref = `/listings/${wListing.slug || wListing._id}?checkIn=${encodeURIComponent(activeWeekendShowcase.checkIn)}&checkOut=${encodeURIComponent(activeWeekendShowcase.checkOut)}`; %>
           <article class="m-weekend-card">
             <div class="m-weekend-media">
-              <img src="<%= wImgs[0]?.url || '' %>" alt="<%= wListing.title %>" loading="lazy" />
+              <a href="<%= wHref %>" class="m-weekend-img-link">
+                <img src="<%= wImgs[0]?.url || '' %>" alt="<%= wListing.title %>" loading="lazy" />
+              </a>
               <button
                 class="favorite-btn m-card-heart"
                 type="button"
@@ -179,7 +287,7 @@
             </div>
             <div class="m-weekend-body">
               <div class="m-weekend-row">
-                <h3><a href="/listings/<%= wListing.slug || wListing._id %>?checkIn=<%= activeWeekendShowcase.checkIn %>&checkOut=<%= activeWeekendShowcase.checkOut %>"><%= wListing.title %></a></h3>
+                <h3><a href="<%= wHref %>"><%= wListing.title %></a></h3>
                 <span class="m-weekend-rating"><i class="fa-solid fa-star" aria-hidden="true"></i> <%= wAvg || 'New' %></span>
               </div>
               <p class="m-weekend-price"><strong>&#8377; <%= quote2Nights.totalAmount.toLocaleString("en-IN") %></strong> <span>for 2 nights<%= quote2Nights.gstRate > 0 ? ' · incl. GST' : '' %></span></p>
@@ -378,6 +486,18 @@
         </button>
 
         <div id="filters" class="horizontal-filters" role="region" aria-label="Stay categories">
+          <button
+            type="button"
+            class="filter tablet-all-chip <%= !activeCategory ? 'active' : '' %>"
+            title="Show all stays"
+            data-category=""
+            aria-pressed="<%= !activeCategory ? 'true' : 'false' %>"
+          >
+            <span class="filter-icon" aria-hidden="true">
+              <i class="fa-solid fa-grip"></i>
+            </span>
+            <p>All</p>
+          </button>
           <% filters.forEach(f => { %>
             <% const isSelected = activeCategory === f.label; %>
             <button
@@ -407,6 +527,18 @@
     </div>
   </div>
 
+  <!-- Recently viewed stays (Desktop >= 768px) -->
+  <section id="desktopRecentlyViewedSection" class="d-recent-section" aria-labelledby="dRecentHeading" hidden>
+    <div class="d-recent-head">
+      <div class="d-recent-title-wrap">
+        <i class="fa-regular fa-clock" aria-hidden="true"></i>
+        <h2 id="dRecentHeading">Recently viewed</h2>
+      </div>
+      <button type="button" id="desktopClearRecentBtn" class="d-recent-clear">Clear</button>
+    </div>
+    <div id="desktopRecentlyViewedTrack" class="d-recent-track"></div>
+  </section>
+
   <div class="listing-heading" id="explore">
     <div class="listing-heading-left">
       <div class="listing-heading-copy">
@@ -435,7 +567,7 @@
           aria-controls="featuredMenuPanel"
         >
           <i class="fa-solid fa-sliders" aria-hidden="true"></i>
-          <span id="featuredMenuLabel">Sort: <%= activeSort === 'price-asc' ? 'Price: Low to High' : activeSort === 'price-desc' ? 'Price: High to Low' : 'Featured' %></span>
+          <span id="featuredMenuLabel">Sort: <%= activeSortLabel %></span>
           <i class="fa-solid fa-chevron-down sort-menu-caret" aria-hidden="true"></i>
         </button>
 
@@ -443,12 +575,8 @@
           <div class="featured-menu-section">
             <span class="featured-menu-heading">Sort stays</span>
             <div class="featured-sort-list" role="radiogroup" aria-label="Sort stays">
-              <% [
-                { value: 'featured', label: 'Featured' },
-                { value: 'price-asc', label: 'Price: Low to High' },
-                { value: 'price-desc', label: 'Price: High to Low' }
-              ].forEach((opt) => { %>
-                <% const isOptSelected = activeSort === opt.value; %>
+              <% sortOptionsList.forEach((opt) => { %>
+                <% const isOptSelected = (activeSort === opt.value) || (!activeSortLabelObj && opt.value === 'featured'); %>
                 <button
                   type="button"
                   class="featured-sort-option <%= isOptSelected ? 'is-selected' : '' %>"
@@ -466,25 +594,25 @@
           <div class="featured-menu-divider" aria-hidden="true"></div>
 
           <div class="featured-menu-section">
-            <label class="featured-tax-row" for="flexSwitchCheckDefault">
-              <span>
-                <strong>All-in price with GST</strong>
-                <small>Show full total including applicable GST</small>
-              </span>
-              <span class="form-check form-switch">
-                <input
-                  class="form-check-input"
-                  type="checkbox"
-                  role="switch"
-                  id="flexSwitchCheckDefault"
-                  checked
-                >
-              </span>
-            </label>
+            <span class="featured-menu-heading">Price display</span>
+            <input type="checkbox" id="flexSwitchCheckDefault" hidden>
+            <div class="featured-sort-list">
+              <button
+                type="button"
+                id="desktopTaxToggleBtn"
+                class="featured-sort-option"
+                role="switch"
+                aria-checked="false"
+              >
+                <span>All-in price with GST</span>
+                <i class="fa-solid fa-check" aria-hidden="true"></i>
+              </button>
+            </div>
+            <small class="featured-menu-note">5% GST up to &#8377;7,500/night &middot; 18% GST above &#8377;7,500/night</small>
           </div>
         </div>
       </div>
-      <span id="featuredGstBadge" class="featured-gst-note">Prices include GST</span>
+      <span id="featuredGstBadge" class="featured-gst-note">Prices exclude GST</span>
     </div>
   </div>
 </section>
@@ -495,7 +623,7 @@
   <div id="emptyListingState" class="empty-state"><div class="empty-icon"><i class="fa-solid fa-compass" aria-hidden="true"></i></div><h3>No places listed right now</h3><p>We don’t have a stay in this collection yet.<%= showHostActions ? ' Explore all stays or be the first to share a place here.' : ' Try another category or destination.' %></p><div class="empty-state-actions"><a href="/listings" class="btn hero-primary">View all stays</a><% if (showHostActions) { %><a href="/listings/new" class="empty-host-link">Add a listing <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a><% } %></div></div>
 <% } %>
 
-<div id="listingResults" class="row row-cols-2 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3 g-md-4 mt-1">
+<div id="listingResults" class="row row-cols-2 row-cols-sm-2 row-cols-md-3 row-cols-lg-3 row-cols-xl-4 g-3 g-md-4 mt-1">
   <% for (let listing of allListings) { %>
     <% const galleryImages = listing.images?.length ? listing.images : (listing.image?.url ? [listing.image] : []); %>
     <% const ratingValues = (listing.reviews || []).map((r) => Number(r.rating)).filter((n) => Number.isFinite(n) && n > 0); %>
@@ -564,7 +692,7 @@
             <i class="fa-solid fa-location-dot" aria-hidden="true"></i> <%= listing.location %>, <%= listing.country %>
             <span class="listing-capacity-inline">&middot; Up to <%= maxGuestsCount %> <%= maxGuestsCount === 1 ? 'guest' : 'guests' %></span>
           </p>
-          <p class="listing-price tax-enabled">
+          <p class="listing-price">
             <strong class="price-before-tax">&#8377; <%= cardQuote.subtotal.toLocaleString("en-IN") %></strong>
             <strong class="price-after-tax">&#8377; <%= cardQuote.totalAmount.toLocaleString("en-IN") %></strong>
             <span><%= activeSearchInterval.hasInterval ? ` total · ${cardQuote.durationLabel}` : ' / night' %></span>
@@ -585,4 +713,4 @@
   <section class="host-banner"><div class="host-banner-icon"><i class="fa-solid fa-house-chimney-window" aria-hidden="true"></i></div><div><span class="section-kicker">Have a beautiful space?</span><h2>Turn your place into a StayPoint story.</h2><p>Welcome curious travelers and earn while you’re at it.</p></div><a href="/listings/new" class="btn host-btn">Start hosting <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></section>
 <% } %>
 
-<script src="/js/listings.js?v=3"></script>
+<script src="/js/listings.js?v=5"></script>

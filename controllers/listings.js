@@ -948,6 +948,8 @@ module.exports.index = async (req, res) => {
     query = query.sort({ price: 1 });
   } else if (sort === "price-desc") {
     query = query.sort({ price: -1 });
+  } else if (sort === "recent") {
+    query = query.sort({ _id: -1 });
   }
 
   const [allListings, rawCountries] = await Promise.all([
@@ -1005,6 +1007,15 @@ module.exports.index = async (req, res) => {
       : priceQuote({ listing, nights: 1 });
   }
 
+  const getReviewStats = (listing) => {
+    const valid = (Array.isArray(listing?.reviews) ? listing.reviews : [])
+      .map((r) => Number(r?.rating))
+      .filter((n) => Number.isFinite(n) && n >= 1 && n <= 5);
+    const count = valid.length;
+    const avg = count ? valid.reduce((s, n) => s + n, 0) / count : 0;
+    return { count, avg };
+  };
+
   if (sort === "price-asc") {
     filteredListings.sort(
       (a, b) =>
@@ -1017,6 +1028,47 @@ module.exports.index = async (req, res) => {
         (listingQuotes[String(b._id)]?.totalAmount || 0) -
         (listingQuotes[String(a._id)]?.totalAmount || 0),
     );
+  } else if (sort === "top-rated") {
+    filteredListings.sort((a, b) => {
+      const aStats = getReviewStats(a);
+      const bStats = getReviewStats(b);
+      const avgDiff = (bStats.count > 0 ? bStats.avg : -1) - (aStats.count > 0 ? aStats.avg : -1);
+      if (Math.abs(avgDiff) > 0.0001) return avgDiff;
+      return bStats.count - aStats.count;
+    });
+  } else if (sort === "recent") {
+    const getCreatedTime = (doc) => {
+      if (doc?.createdAt) return new Date(doc.createdAt).getTime();
+      if (doc?._id && typeof doc._id.getTimestamp === "function") {
+        return doc._id.getTimestamp().getTime();
+      }
+      return 0;
+    };
+    filteredListings.sort((a, b) => getCreatedTime(b) - getCreatedTime(a));
+  } else if (sort === "popular" && filteredListings.length > 0) {
+    const listingIds = filteredListings.map((l) => l._id);
+    const bookingCounts = await Booking.aggregate([
+      {
+        $match: {
+          listing: { $in: listingIds },
+          status: { $in: ["confirmed", "pending", "requested"] },
+        },
+      },
+      { $group: { _id: "$listing", count: { $sum: 1 } } },
+    ]);
+    const bookingsByListingId = new Map(
+      bookingCounts.map((row) => [String(row._id), Number(row.count) || 0]),
+    );
+    filteredListings.sort((a, b) => {
+      const bookingDiff =
+        (bookingsByListingId.get(String(b._id)) || 0) -
+        (bookingsByListingId.get(String(a._id)) || 0);
+      if (bookingDiff !== 0) return bookingDiff;
+      const aStats = getReviewStats(a);
+      const bStats = getReviewStats(b);
+      if (bStats.count !== aStats.count) return bStats.count - aStats.count;
+      return bStats.avg - aStats.avg;
+    });
   }
 
   if (

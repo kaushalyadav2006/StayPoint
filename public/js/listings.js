@@ -4,20 +4,22 @@ window.initListingFavorites = () => {
     if (button.dataset.favoritesReady) return;
     button.dataset.favoritesReady = "true";
     const id = button.dataset.listingId;
-    const icon = button.querySelector("i");
-    const sync = () => {
+    const syncButton = (targetBtn) => {
+      const targetIcon = targetBtn.querySelector("i");
       const isSaved = saved.has(id);
-      button.classList.toggle("saved", isSaved);
-      icon.className = isSaved ? "fa-solid fa-heart" : "fa-regular fa-heart";
-      button.setAttribute("aria-pressed", String(isSaved));
+      targetBtn.classList.toggle("saved", isSaved);
+      if (targetIcon) targetIcon.className = isSaved ? "fa-solid fa-heart" : "fa-regular fa-heart";
+      targetBtn.setAttribute("aria-pressed", String(isSaved));
     };
-    sync();
+    syncButton(button);
     button.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
       saved.has(id) ? saved.delete(id) : saved.add(id);
       localStorage.setItem("staypoint-favorites", JSON.stringify([...saved]));
-      sync();
+      document.querySelectorAll(".favorite-btn").forEach((btn) => {
+        if (btn.dataset.listingId === id) syncButton(btn);
+      });
       button.classList.remove("heart-pop");
       void button.offsetWidth;
       button.classList.add("heart-pop");
@@ -98,12 +100,56 @@ window.recordRecentlyViewedListing = () => {
 };
 
 window.initMobileHome = () => {
-  // Hydrate "Recently viewed" 140px square rail strictly from real DB listings matched with localStorage IDs
+  // Hydrate "Recently viewed" rails (mobile 140px square rail + desktop horizontal rail) strictly from real DB listings matched with localStorage IDs
   const recentSection = document.getElementById("mobileRecentlyViewedSection");
   const recentTrack = document.getElementById("mobileRecentlyViewedTrack");
+  const desktopRecentSection = document.getElementById("desktopRecentlyViewedSection");
+  const desktopRecentTrack = document.getElementById("desktopRecentlyViewedTrack");
+  const desktopClearBtn = document.getElementById("desktopClearRecentBtn");
   const catalogScript = document.getElementById("mobileListingsCatalogJson");
 
-  if (recentSection && recentTrack && catalogScript) {
+  const buildRecentCard = (item, { cardClass, mediaClass, linkClass, heartClass, catClass }) => {
+    const targetHref = item.href || `/listings/${item.id}`;
+    const card = document.createElement("article");
+    card.className = cardClass;
+
+    const media = document.createElement("div");
+    media.className = mediaClass;
+
+    const imgLink = document.createElement("a");
+    imgLink.className = linkClass;
+    imgLink.href = targetHref;
+
+    const img = document.createElement("img");
+    img.src = item.image || "";
+    img.alt = item.title || "Stay";
+    img.loading = "lazy";
+    imgLink.appendChild(img);
+    media.appendChild(imgLink);
+
+    const heartBtn = document.createElement("button");
+    heartBtn.type = "button";
+    heartBtn.className = `favorite-btn ${heartClass}`;
+    heartBtn.dataset.listingId = item.id;
+    heartBtn.setAttribute("aria-label", `Save ${item.title || "stay"}`);
+    heartBtn.innerHTML = '<i class="fa-regular fa-heart" aria-hidden="true"></i>';
+    media.appendChild(heartBtn);
+
+    const title = document.createElement("h3");
+    const link = document.createElement("a");
+    link.href = targetHref;
+    link.textContent = item.title || "";
+    title.appendChild(link);
+
+    const cat = document.createElement("p");
+    cat.className = catClass;
+    cat.textContent = item.category || "Stay";
+
+    card.append(media, title, cat);
+    return card;
+  };
+
+  if (catalogScript && (recentSection || desktopRecentSection)) {
     let catalog = [];
     let recentIds = [];
     try {
@@ -121,50 +167,67 @@ window.initMobileHome = () => {
       .filter(Boolean)
       .slice(0, 8);
 
-    if (matched.length > 0) {
-      recentTrack.innerHTML = "";
-      matched.forEach((item) => {
-        const card = document.createElement("article");
-        card.className = "m-recent-card";
+    if (recentSection && recentTrack) {
+      if (matched.length > 0) {
+        recentTrack.innerHTML = "";
+        matched.forEach((item) => {
+          recentTrack.appendChild(
+            buildRecentCard(item, {
+              cardClass: "m-recent-card",
+              mediaClass: "m-recent-media",
+              linkClass: "m-recent-img-link",
+              heartClass: "m-card-heart",
+              catClass: "m-recent-cat",
+            }),
+          );
+        });
+        recentSection.hidden = false;
+      } else {
+        recentSection.hidden = true;
+      }
+    }
 
-        const media = document.createElement("div");
-        media.className = "m-recent-media";
+    if (desktopRecentSection && desktopRecentTrack) {
+      if (matched.length > 0) {
+        desktopRecentTrack.innerHTML = "";
+        matched.forEach((item) => {
+          desktopRecentTrack.appendChild(
+            buildRecentCard(item, {
+              cardClass: "d-recent-card",
+              mediaClass: "d-recent-media",
+              linkClass: "d-recent-img-link",
+              heartClass: "d-recent-heart",
+              catClass: "d-recent-cat",
+            }),
+          );
+        });
+        desktopRecentSection.hidden = false;
+      } else {
+        desktopRecentSection.hidden = true;
+      }
+    }
 
-        const img = document.createElement("img");
-        img.src = item.image || "";
-        img.alt = item.title || "Stay";
-        img.loading = "lazy";
-        media.appendChild(img);
-
-        const heartBtn = document.createElement("button");
-        heartBtn.type = "button";
-        heartBtn.className = "favorite-btn m-card-heart";
-        heartBtn.dataset.listingId = item.id;
-        heartBtn.setAttribute("aria-label", `Save ${item.title || "stay"}`);
-        heartBtn.innerHTML = '<i class="fa-regular fa-heart" aria-hidden="true"></i>';
-        media.appendChild(heartBtn);
-
-        const title = document.createElement("h3");
-        const link = document.createElement("a");
-        link.href = item.href || `/listings/${item.id}`;
-        link.textContent = item.title || "";
-        title.appendChild(link);
-
-        const cat = document.createElement("p");
-        cat.className = "m-recent-cat";
-        cat.textContent = item.category || "Stay";
-
-        card.append(media, title, cat);
-        recentTrack.appendChild(card);
+    if (desktopClearBtn && !desktopClearBtn.dataset.clearRecentReady) {
+      desktopClearBtn.dataset.clearRecentReady = "true";
+      desktopClearBtn.addEventListener("click", () => {
+        try {
+          localStorage.removeItem("staypoint-recently-viewed");
+        } catch {
+          // Ignore storage errors
+        }
+        if (recentTrack) recentTrack.innerHTML = "";
+        if (desktopRecentTrack) desktopRecentTrack.innerHTML = "";
+        if (recentSection) recentSection.hidden = true;
+        if (desktopRecentSection) desktopRecentSection.hidden = true;
       });
-      recentSection.hidden = false;
-    } else {
-      recentSection.hidden = true;
     }
   }
 
   // Sync mobile sideways category chips with existing category filters
-  document.getElementById("mobileCategoryChips")?.addEventListener("click", (event) => {
+  const chipsEl = document.getElementById("mobileCategoryChips");
+  if (chipsEl && !chipsEl.dataset.mobileChipsReady) {
+    chipsEl.dataset.mobileChipsReady = "true";
+    chipsEl.addEventListener("click", (event) => {
     const chip = event.target.closest("[data-mobile-category]");
     if (!chip) return;
     const cat = chip.getAttribute("data-mobile-category");
@@ -191,7 +254,8 @@ window.initMobileHome = () => {
     } else {
       window.location.href = `/listings?category=${encodeURIComponent(cat)}`;
     }
-  });
+    });
+  }
 };
 
 window.clearDeletedAccountFavorites();
@@ -199,3 +263,10 @@ window.recordRecentlyViewedListing();
 window.initMobileHome();
 window.initListingFavorites();
 window.initCardGalleries();
+
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) {
+    window.initMobileHome();
+    window.initListingFavorites();
+  }
+});

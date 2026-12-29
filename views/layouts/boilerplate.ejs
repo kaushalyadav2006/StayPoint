@@ -24,9 +24,9 @@
       href="https://api.mapbox.com/mapbox-gl-js/v3.21.0/mapbox-gl.css"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/css/style.css?v=54" />
-    <link rel="stylesheet" href="/css/navbar.css?v=13" />
-    <link rel="stylesheet" href="/css/filter.css?v=3" />
+    <link rel="stylesheet" href="/css/style.css?v=74" />
+    <link rel="stylesheet" href="/css/navbar.css?v=15" />
+    <link rel="stylesheet" href="/css/filter.css?v=6" />
     <link
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"
@@ -49,6 +49,7 @@
     const isExploreActive = activePath === "/" || (activePath.startsWith("/listings") && !activePath.startsWith("/listings/wishlist") && !activePath.startsWith("/listings/new"));
     const isWishlistActive = activePath.startsWith("/listings/wishlist");
     const isTripsActive = activePath.startsWith("/bookings") || activePath.startsWith("/host/bookings");
+    const hideMobileThemeBtn = isWishlistActive || activePath.startsWith("/wishlist") || isTripsActive;
     const isProfileActive = activePath.startsWith("/profile") || activePath.startsWith("/login") || activePath.startsWith("/signup");
     const bodyClasses = [isProfilePage ? "sp-profile-route" : "", isListingsIndexPage ? "sp-explore-route" : ""].filter(Boolean).join(" ");
   %>
@@ -75,14 +76,16 @@
                 <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                 <span class="visually-hidden">Start your search</span>
               </button>
-              <button
-                type="button"
-                class="m-top-theme-btn"
-                data-mobile-theme-trigger
-                aria-label="Toggle dark mode"
-              >
-                <i class="fa-solid fa-moon" aria-hidden="true"></i>
-              </button>
+              <% if (!hideMobileThemeBtn) { %>
+                <button
+                  type="button"
+                  class="m-top-theme-btn"
+                  data-mobile-theme-trigger
+                  aria-label="Toggle dark mode"
+                >
+                  <i class="fa-solid fa-moon" aria-hidden="true"></i>
+                </button>
+              <% } %>
             </div>
           </div>
         </div>
@@ -122,8 +125,8 @@
     ></script>
     <script src="/js/bookingPricing.js?v=3"></script>
     <script src="/js/script.js"></script>
-    <script src="/js/taxInfo.js"></script>
-    <script src="/js/filterScroll.js"></script>
+    <script src="/js/taxInfo.js?v=4"></script>
+    <script src="/js/filterScroll.js?v=7"></script>
     <script src="/js/theme.js?v=2"></script>
     <% if (!isProfilePage) { %>
       <script src="/js/mobileSearch.js?v=2"></script>

@@ -706,11 +706,18 @@ html.dark-mode .header-trip-search.is-expanded {
   background: #242020;
 }
 html.dark-mode .header-trip-search:not(.is-expanded) .hero-search-field input,
-html.dark-mode .header-trip-search:not(.is-expanded) .hero-search-field input::placeholder,
-html.dark-mode .header-trip-search:not(.is-expanded) .hero-segment-text.has-value {
+html.dark-mode
+  .header-trip-search:not(.is-expanded)
+  .hero-search-field
+  input::placeholder,
+html.dark-mode
+  .header-trip-search:not(.is-expanded)
+  .hero-segment-text.has-value {
   color: #f4f4f5;
 }
-html.dark-mode .header-trip-search:not(.is-expanded) .hero-segment-text:not(.has-value) {
+html.dark-mode
+  .header-trip-search:not(.is-expanded)
+  .hero-segment-text:not(.has-value) {
   color: #a1a1aa;
 }
 .header-trip-submit:hover {
@@ -1158,6 +1165,22 @@ html.dark-mode .signup-link:hover {
 /* On the homepage, avoid stacking a duplicate header search bar over the hero search bar until scrolled past it. */
 body:has(.listings-hero) .site-navbar:not(.show-nav-search) .search-region {
   display: none !important;
+}
+@media (min-width: 768px) and (max-width: 992px) {
+  body:has(.listings-hero)
+    .site-navbar:not(.is-search-expanded)
+    .search-region {
+    display: flex !important;
+    justify-content: center;
+  }
+  .site-navbar .search-region {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 430px;
+  }
+  .nav-pill-part {
+    max-width: 110px;
+  }
 }
 @media (max-width: 1099.98px) {
   body:has(.listings-hero) .site-navbar.is-search-expanded .search-region {

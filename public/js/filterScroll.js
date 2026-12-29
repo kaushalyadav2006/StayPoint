@@ -3,6 +3,14 @@ const leftBtn = document.getElementById("scrollLeft");
 const rightBtn = document.getElementById("scrollRight");
 const countrySelect = document.getElementById("countryFilter");
 const sortSelect = document.getElementById("listingSort");
+const mobileCountrySelect = document.getElementById("mobileCountryFilter");
+const mobileFilterMenuWrap = document.getElementById("mobileFilterMenuWrap");
+const mobileFilterBtn = document.getElementById("mobileFilterBtn");
+const mobileFilterModal = document.getElementById("mobileFilterModal");
+const mobileFilterCloseBtn = document.getElementById("mobileFilterCloseBtn");
+const mobileFilterResetBtn = document.getElementById("mobileFilterResetBtn");
+const mobileFilterApplyBtn = document.getElementById("mobileFilterApplyBtn");
+const mobileSortButtons = Array.from(document.querySelectorAll("[data-mobile-sort]"));
 
 // Horizontal scroll buttons
 let updateScrollButtons = () => {};
@@ -156,17 +164,26 @@ const updateListings = async (nextState) => {
     currentResults.replaceWith(nextResults);
 
     if (countrySelect) countrySelect.value = nextState.country || "";
+    if (mobileCountrySelect) mobileCountrySelect.value = nextState.country || "";
     if (sortSelect) {
       sortSelect.value = nextState.sort || "featured";
       window.syncFeaturedMenuState?.(sortSelect.value);
     }
+    syncMobileSortState(nextState.sort || "featured");
+    window.syncMobileFilterButtonDot?.();
 
     syncClearFilter(nextState.category, nextState.q, nextState.country, nextState.guests);
     history.pushState({}, "", `/listings${query}`);
 
     document.querySelectorAll(".filter").forEach((item) => {
-      const itemCategory = item.dataset.category || item.querySelector("p")?.textContent.trim();
-      const isSelected = Boolean(nextState.category && itemCategory === nextState.category);
+      const itemCategory =
+        item.dataset.category !== undefined
+          ? item.dataset.category
+          : item.querySelector("p")?.textContent.trim() || "";
+      const isSelected =
+        itemCategory === ""
+          ? !nextState.category
+          : Boolean(nextState.category && itemCategory === nextState.category);
       item.classList.toggle("active", isSelected);
       item.setAttribute("aria-pressed", String(isSelected));
     });
@@ -221,11 +238,13 @@ document.addEventListener("click", async (event) => {
     };
   } else {
     const clickedCategory =
-      filter?.dataset.category ||
-      filter?.querySelector("p")?.textContent.trim() ||
-      badgeFilter?.dataset.filterCategory ||
-      "";
-    const toggledCategory = current.category === clickedCategory ? "" : clickedCategory;
+      filter?.dataset.category !== undefined
+        ? filter.dataset.category
+        : filter?.querySelector("p")?.textContent.trim() ||
+          badgeFilter?.dataset.filterCategory ||
+          "";
+    const toggledCategory =
+      clickedCategory === "" || current.category === clickedCategory ? "" : clickedCategory;
     nextState = {
       ...current,
       category: toggledCategory,
@@ -251,6 +270,19 @@ if (countrySelect) {
   });
 }
 
+if (mobileCountrySelect) {
+  mobileCountrySelect.addEventListener("change", async () => {
+    if (countrySelect) countrySelect.value = mobileCountrySelect.value;
+    const current = getCurrentParams();
+    const nextState = { ...current, country: mobileCountrySelect.value };
+    try {
+      await updateListings(nextState);
+    } catch {
+      window.location.href = `/listings${buildQueryString(nextState)}#explore`;
+    }
+  });
+}
+
 if (sortSelect) {
   sortSelect.addEventListener("change", async () => {
     const current = getCurrentParams();
@@ -261,6 +293,100 @@ if (sortSelect) {
       window.location.href = `/listings${buildQueryString(nextState)}#explore`;
     }
   });
+}
+
+function syncMobileSortState(sortVal) {
+  const normalized = ["featured", "price-asc", "price-desc", "top-rated", "recent", "popular"].includes(sortVal) ? sortVal : "featured";
+  mobileSortButtons.forEach((btn) => {
+    const active = btn.getAttribute("data-mobile-sort") === normalized;
+    btn.classList.toggle("is-selected", active);
+    btn.setAttribute("aria-checked", String(active));
+  });
+}
+
+window.syncMobileFilterButtonDot = () => {
+  if (!mobileFilterBtn) return;
+  const hasCountry = Boolean(countrySelect?.value || mobileCountrySelect?.value);
+  const hasSort = Boolean((sortSelect?.value || "featured") !== "featured");
+  const desktopTax = document.getElementById("flexSwitchCheckDefault");
+  const mobileTax = document.getElementById("mobileTaxToggle");
+  const hasGst = Boolean(mobileTax?.checked || desktopTax?.checked);
+  mobileFilterBtn.classList.toggle("is-filtered", hasCountry || hasSort || hasGst);
+};
+
+if (mobileFilterBtn && mobileFilterModal) {
+  const openMobileFilter = () => {
+    if (mobileCountrySelect && countrySelect) mobileCountrySelect.value = countrySelect.value || "";
+    syncMobileSortState(sortSelect?.value || "featured");
+    mobileFilterModal.hidden = false;
+    mobileFilterBtn.setAttribute("aria-expanded", "true");
+  };
+
+  const closeMobileFilter = ({ restoreFocus = false } = {}) => {
+    if (mobileFilterModal.hidden) return;
+    mobileFilterModal.hidden = true;
+    mobileFilterBtn.setAttribute("aria-expanded", "false");
+    if (restoreFocus) mobileFilterBtn.focus();
+  };
+
+  mobileFilterBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (mobileFilterModal.hidden) openMobileFilter();
+    else closeMobileFilter();
+  });
+  mobileFilterCloseBtn?.addEventListener("click", () => closeMobileFilter({ restoreFocus: true }));
+  mobileFilterApplyBtn?.addEventListener("click", () => closeMobileFilter());
+  document.addEventListener("click", (event) => {
+    if (!mobileFilterModal.hidden && !mobileFilterMenuWrap?.contains(event.target)) {
+      closeMobileFilter();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !mobileFilterModal.hidden) closeMobileFilter({ restoreFocus: true });
+  });
+
+  mobileSortButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nextSort = btn.getAttribute("data-mobile-sort") || "featured";
+      syncMobileSortState(nextSort);
+      if (sortSelect) {
+        sortSelect.value = nextSort;
+        window.syncFeaturedMenuState?.(nextSort);
+        sortSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      window.syncMobileFilterButtonDot?.();
+    });
+  });
+
+  mobileFilterResetBtn?.addEventListener("click", async () => {
+    if (mobileCountrySelect) mobileCountrySelect.value = "";
+    if (countrySelect) countrySelect.value = "";
+    if (sortSelect) {
+      sortSelect.value = "featured";
+      window.syncFeaturedMenuState?.("featured");
+    }
+    syncMobileSortState("featured");
+    const desktopTax = document.getElementById("flexSwitchCheckDefault");
+    const mobileTax = document.getElementById("mobileTaxToggle");
+    if (desktopTax && desktopTax.checked) {
+      desktopTax.checked = false;
+      desktopTax.dispatchEvent(new Event("change", { bubbles: true }));
+    } else if (mobileTax && mobileTax.checked) {
+      mobileTax.checked = false;
+      mobileTax.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    const current = getCurrentParams();
+    const nextState = { ...current, country: "", sort: "featured" };
+    try {
+      await updateListings(nextState);
+    } catch {
+      window.location.href = `/listings${buildQueryString(nextState)}#explore`;
+    }
+    closeMobileFilter();
+  });
+
+  syncMobileSortState(sortSelect?.value || "featured");
+  window.syncMobileFilterButtonDot();
 }
 
 // Keyboard horizontal scrolling when filters container has focus
@@ -284,6 +410,9 @@ const SORT_LABELS = {
   featured: "Sort: Featured",
   "price-asc": "Sort: Price: Low to High",
   "price-desc": "Sort: Price: High to Low",
+  "top-rated": "Sort: Top Rated",
+  recent: "Sort: Recently Added",
+  popular: "Sort: Most Popular",
 };
 
 window.syncFeaturedMenuState = (sortVal) => {

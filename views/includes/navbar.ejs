@@ -5,9 +5,7 @@
 
     <!-- CENTER: HEADER TRIP SEARCH (WHERE / WHEN / WHO) + MOBILE COMPACT PILL -->
     <% const navSearchQ = typeof q !== "undefined" && q ? String(q) : ""; %>
-    <% const navCleanPath = typeof currentPath === "string" ? currentPath.replace(/\/+$/, "") : ""; %>
-    <% const navIsProfile = navCleanPath.startsWith("/profile"); %>
-    <% const navIsExactProfile = navCleanPath === "/profile"; %>
+    <% const navIsProfile = typeof currentPath === "string" && currentPath.startsWith("/profile"); %>
     <% const navInterval = typeof searchInterval !== "undefined" && searchInterval ? searchInterval : { checkIn: "", checkOut: "", startTime: "14:00", endTime: "11:00" }; %>
     <% const navGuests = typeof guests !== "undefined" ? Math.max(0, Number(guests) || 0) : 0; %>
     <% const navToday = new Date(Date.now() + 330 * 60 * 1000).toISOString().split("T")[0]; %>
@@ -190,9 +188,7 @@
         <% } %>
       </div>
 
-      <% if (!navIsExactProfile) { %>
-        <%- include("./profile-menu.ejs", { triggerId: "profileMenuBtn", primaryMenu: true }) %>
-      <% } %>
+      <%- include("./profile-menu.ejs", { triggerId: "profileMenuBtn", primaryMenu: true }) %>
     </div>
   </div>
 </nav>

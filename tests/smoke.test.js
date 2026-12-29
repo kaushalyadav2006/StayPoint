@@ -1462,7 +1462,7 @@ async function run() {
       priceQuote,
     },
   );
-  assert(searchHtml.includes("listing-price tax-enabled"));
+  assert(!searchHtml.includes("listing-price tax-enabled"));
   assert(searchHtml.includes("5,250"));
   assert(searchHtml.includes("incl. GST"));
   assert(searchHtml.includes("1 day 6 hrs"));
@@ -1478,9 +1478,9 @@ async function run() {
   assert(!searchHtml.includes("Handpicked for you"));
   assert(!searchHtml.includes(">+GST<"));
   assert(searchHtml.includes("Sort: Featured"));
-  assert(searchHtml.includes("Prices include GST"));
+  assert(searchHtml.includes("Prices exclude GST"));
   assert(
-    searchHtml.includes("row-cols-2 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4"),
+    searchHtml.includes("row-cols-2 row-cols-sm-2 row-cols-md-3 row-cols-lg-3 row-cols-xl-4"),
   );
   assert(
     searchHtml.indexOf('id="filters"') < searchHtml.indexOf('id="explore"'),
