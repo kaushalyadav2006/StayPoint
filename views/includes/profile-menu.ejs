@@ -1,0 +1,87 @@
+<%
+  const menuTriggerId = typeof triggerId === "string" && triggerId ? triggerId : "profileMenuBtn";
+  const isPrimaryMenu = typeof primaryMenu !== "undefined" ? Boolean(primaryMenu) : true;
+  const menuCurrUser = typeof currUser !== "undefined" ? currUser : null;
+  const menuCanHostAccount = typeof canHostAccount !== "undefined" ? Boolean(canHostAccount) : false;
+  const menuActiveAccountMode = typeof activeAccountMode !== "undefined" && activeAccountMode ? activeAccountMode : "guest";
+%>
+<div class="dropdown profile-menu">
+  <button
+    class="nav-link profile-trigger"
+    id="<%= menuTriggerId %>"
+    type="button"
+    data-bs-toggle="dropdown"
+    data-bs-auto-close="outside"
+    aria-expanded="false"
+    aria-label="Account and appearance menu"
+  >
+    <% if (menuCurrUser) { %>
+      <span class="profile-avatar"><% if (menuCurrUser.profilePicture?.url) { %><img src="<%= menuCurrUser.profilePicture.url %>" alt="<%= menuCurrUser.username %> profile picture"><% } else { %><%= (menuCurrUser.username || "S").slice(0, 1).toUpperCase() %><% } %></span>
+    <% } else { %>
+      <span class="profile-avatar profile-avatar-guest"><i class="fa-regular fa-user" aria-hidden="true"></i></span>
+    <% } %>
+    <i class="fa-solid fa-bars profile-menu-bars" aria-hidden="true"></i>
+  </button>
+
+  <ul class="dropdown-menu dropdown-menu-end profile-dropdown" aria-labelledby="<%= menuTriggerId %>">
+    <% if (menuCurrUser) { %>
+      <li class="profile-dropdown-header"><span class="profile-avatar profile-avatar-large"><% if (menuCurrUser.profilePicture?.url) { %><img src="<%= menuCurrUser.profilePicture.url %>" alt="<%= menuCurrUser.username %> profile picture"><% } else { %><%= (menuCurrUser.username || "S").slice(0, 1).toUpperCase() %><% } %></span><span><strong><%= menuCurrUser.username %></strong><small><%= menuCurrUser.email %></small></span></li>
+      <li><hr class="dropdown-divider"></li>
+      <li><a class="dropdown-item" href="/profile"><i class="fa-regular fa-id-card" aria-hidden="true"></i><span><strong>My profile</strong><small>View your account details</small></span></a></li>
+      <% if (menuActiveAccountMode === "guest") { %>
+        <li><a class="dropdown-item" href="/bookings"><i class="fa-solid fa-suitcase-rolling" aria-hidden="true"></i><span><strong>My trips</strong><small>View upcoming and past stays</small></span></a></li>
+        <li><a class="dropdown-item" href="/listings/wishlist"><i class="fa-regular fa-heart" aria-hidden="true"></i><span><strong>Wishlist</strong><small>Places you want to visit</small></span></a></li>
+        <% if (!menuCanHostAccount) { %>
+          <li><a class="dropdown-item" href="/profile#settings-hosting"><i class="fa-solid fa-house-chimney-window" aria-hidden="true"></i><span><strong>Become a host</strong><small>Start hosting on StayPoint</small></span></a></li>
+        <% } %>
+      <% } else if (menuCanHostAccount) { %>
+        <li><a class="dropdown-item" href="/profile/listings"><i class="fa-solid fa-building-user" aria-hidden="true"></i><span><strong>My listings</strong><small>Manage your properties</small></span></a></li>
+        <li><a class="dropdown-item" href="/listings/new"><i class="fa-solid fa-house-chimney-window" aria-hidden="true"></i><span><strong>List your property</strong><small>Create a new listing</small></span></a></li>
+        <li><a class="dropdown-item" href="/host/bookings"><i class="fa-solid fa-house-user" aria-hidden="true"></i><span><strong>Guest bookings</strong><small>Bookings for my stays</small></span></a></li>
+      <% } %>
+      <% if (menuCanHostAccount) { %>
+        <li><hr class="dropdown-divider"></li>
+        <li>
+          <form action="/profile/switch-mode" method="POST" class="account-mode-switch-form">
+            <input type="hidden" name="mode" value="<%= menuActiveAccountMode === 'host' ? 'guest' : 'host' %>">
+            <input type="hidden" name="returnTo" value="/listings">
+            <button class="dropdown-item" type="submit">
+              <i class="fa-solid <%= menuActiveAccountMode === 'host' ? 'fa-suitcase-rolling' : 'fa-house-chimney-window' %>" aria-hidden="true"></i>
+              <span>
+                <strong>Switch to <%= menuActiveAccountMode === 'host' ? 'Guest' : 'Host' %> mode</strong>
+                <small><%= menuActiveAccountMode === 'host' ? 'Explore and book stays' : 'Manage your properties' %></small>
+              </span>
+            </button>
+          </form>
+        </li>
+      <% } %>
+      <li><hr class="dropdown-divider"></li>
+      <li>
+        <a class="dropdown-item" href="/profile#tab-settings">
+          <i class="fa-solid fa-gear" aria-hidden="true"></i>
+          <span><strong>Settings</strong><small>Account, security &amp; preferences</small></span>
+        </a>
+      </li>
+      <li>
+        <button class="dropdown-item theme-menu-item" <% if (isPrimaryMenu) { %>id="themeToggle"<% } %> data-theme-toggle type="button" aria-label="Switch to dark mode" aria-pressed="false">
+          <i class="fa-solid fa-moon" aria-hidden="true"></i>
+          <span><strong class="theme-toggle-label">Dark mode</strong><small class="theme-toggle-sub">Switch appearance</small></span>
+        </button>
+      </li>
+      <li><hr class="dropdown-divider"></li>
+      <li><a class="dropdown-item profile-logout" href="/logout"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i><span><strong>Log out</strong><small>See you next time</small></span></a></li>
+    <% } else { %>
+      <li><a class="dropdown-item" href="/login"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i><span><strong>Log in</strong><small>Access your trips and account</small></span></a></li>
+      <li><a class="dropdown-item" href="/signup"><i class="fa-regular fa-user" aria-hidden="true"></i><span><strong>Sign up</strong><small>Create your StayPoint account</small></span></a></li>
+      <li><hr class="dropdown-divider"></li>
+      <li><a class="dropdown-item" href="/listings/new"><i class="fa-solid fa-house-chimney-window" aria-hidden="true"></i><span><strong>List your property</strong><small>Host travelers on StayPoint</small></span></a></li>
+      <li><hr class="dropdown-divider"></li>
+      <li>
+        <button class="dropdown-item theme-menu-item" <% if (isPrimaryMenu) { %>id="themeToggle"<% } %> data-theme-toggle type="button" aria-label="Switch to dark mode" aria-pressed="false">
+          <i class="fa-solid fa-moon" aria-hidden="true"></i>
+          <span><strong class="theme-toggle-label">Dark mode</strong><small class="theme-toggle-sub">Switch appearance</small></span>
+        </button>
+      </li>
+    <% } %>
+  </ul>
+</div>

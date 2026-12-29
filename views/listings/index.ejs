@@ -75,14 +75,7 @@
         <img src="/staypoint-logo.svg" alt="StayPoint logo" width="28" height="28" />
         <span>StayPoint</span>
       </a>
-      <button
-        type="button"
-        class="m-top-theme-btn"
-        data-mobile-theme-trigger
-        aria-label="Toggle dark mode"
-      >
-        <i class="fa-solid fa-moon" aria-hidden="true"></i>
-      </button>
+      <%- include("../includes/profile-menu.ejs", { triggerId: "mobileProfileMenuBtn", primaryMenu: false }) %>
     </div>
 
     <button

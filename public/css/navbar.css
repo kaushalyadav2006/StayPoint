@@ -1204,6 +1204,10 @@ body:has(.listings-hero) .site-navbar.show-nav-search .search-region {
     max-width: none;
     margin: 0 !important;
   }
+  body.sp-profile-route .site-navbar .search-region,
+  .site-navbar .search-region.sp-hide-mobile-search {
+    display: none !important;
+  }
   body:has(.listings-hero) .site-navbar.show-nav-search .search-region {
     display: flex;
     justify-content: center;

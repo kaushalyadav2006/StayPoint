@@ -1,6 +1,37 @@
 <% layout("/layouts/boilerplate") %>
 
 <%
+  const IST_MS = 330 * 60 * 1000;
+  const toIstYmd = (val) => {
+    if (!val) return "";
+    const dt = new Date(val);
+    if (Number.isNaN(dt.getTime())) return "";
+    const shifted = new Date(dt.getTime() + IST_MS);
+    return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}-${String(shifted.getUTCDate()).padStart(2, "0")}`;
+  };
+  const todayIstYmd = toIstYmd(new Date());
+  const formatIstShort = (val) => {
+    if (!val) return "—";
+    const dt = new Date(val);
+    if (Number.isNaN(dt.getTime())) return "—";
+    return dt.toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "Asia/Kolkata",
+    });
+  };
+  const formatIstCompact = (val) => {
+    if (!val) return "—";
+    const dt = new Date(val);
+    if (Number.isNaN(dt.getTime())) return "—";
+    return dt.toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+      timeZone: "Asia/Kolkata",
+    });
+  };
+
   const buildCancelPayload = (bookingItem) => {
     const l = bookingItem.listing || null;
     const isPaid = bookingItem.paymentStatus === "paid";
@@ -60,6 +91,17 @@
       <% bookings.forEach((booking) => { %>
         <%
           const bookingStatus = booking.status || 'pending';
+          const checkInAt = new Date(booking.startAt || booking.checkIn);
+          const checkOutAt = new Date(booking.endAt || booking.checkOut);
+          const isCompleted =
+            bookingStatus === 'confirmed' &&
+            booking.paymentStatus === 'paid' &&
+            !Number.isNaN(checkOutAt.getTime()) &&
+            Date.now() >= checkOutAt.getTime();
+          const isCheckInToday =
+            toIstYmd(checkInAt) === todayIstYmd &&
+            bookingStatus !== 'cancelled' &&
+            bookingStatus !== 'declined';
           const canCancel = typeof canGuestCancelBooking === 'function'
             ? canGuestCancelBooking(booking)
             : (bookingStatus === 'pending' || bookingStatus === 'requested') ||
@@ -71,50 +113,85 @@
               : bookingStatus === 'cancelled'
                 ? 'fa-ban'
                 : 'fa-clock';
-          const statusLabel = bookingStatus === 'confirmed'
-            ? 'Booking confirmed'
-            : bookingStatus === 'declined'
-              ? 'Declined'
-              : bookingStatus === 'cancelled'
-                ? 'Cancelled'
-                : booking.paymentStatus === 'paid'
-                  ? 'Payment processing'
-                : 'Booking requested';
+          const statusLabel = isCompleted
+            ? 'Completed'
+            : bookingStatus === 'confirmed'
+              ? 'Confirmed'
+              : bookingStatus === 'declined'
+                ? 'Declined'
+                : bookingStatus === 'cancelled'
+                  ? 'Cancelled'
+                  : booking.paymentStatus === 'paid'
+                    ? 'Payment processing'
+                    : (bookingStatus === 'held' || bookingStatus === 'awaiting_payment')
+                      ? 'Awaiting payment'
+                      : 'Pending review';
+          const statusClass = isCompleted ? 'confirmed' : bookingStatus;
           const cardImageUrl = booking.listing?.images?.[0]?.url || booking.listing?.image?.url || '';
+          const roomsCount = Math.max(1, Number(booking.roomsBooked) || 1);
+          const stayMetaText = `${roomsCount} ${roomsCount === 1 ? 'room' : 'rooms'} · ${booking.guests} ${Number(booking.guests) === 1 ? 'guest' : 'guests'}`;
+          const needsPayment = booking.paymentStatus === 'unpaid' && bookingStatus !== 'cancelled' && bookingStatus !== 'declined';
         %>
         <article class="booking-history-card <%= bookingStatus === 'cancelled' ? 'is-cancelled' : '' %>">
           <% if (booking.listing) { %>
+            <div class="booking-history-top-bar">
+              <span class="booking-status booking-status-<%= statusClass %>">
+                <i class="fa-solid <%= statusIcon %>" aria-hidden="true"></i>
+                <span><%= statusLabel %></span>
+              </span>
+              <span class="booking-created">
+                <% if (isCheckInToday) { %>
+                  <span class="sp-booking-today-chip">Check-in today</span>
+                <% } else { %>
+                  <%= bookingStatus === 'confirmed' ? 'Confirmed ' + formatIstCompact(booking.confirmedAt || booking.updatedAt || booking.createdAt) : 'Booked ' + formatIstCompact(booking.createdAt) %>
+                <% } %>
+              </span>
+            </div>
+
             <div class="booking-history-header">
               <a href="/bookings/<%= booking._id %>" class="booking-history-media">
-                <img src="<%= cardImageUrl %>" alt="<%= booking.listing.title %>" class="booking-history-image">
+                <% if (cardImageUrl) { %>
+                  <img src="<%= cardImageUrl %>" alt="<%= booking.listing.title %>" class="booking-history-image">
+                <% } else { %>
+                  <div class="booking-history-placeholder" aria-hidden="true"><i class="fa-regular fa-building"></i></div>
+                <% } %>
               </a>
               <div class="booking-history-summary">
-                <div class="booking-history-top">
-                  <span class="booking-status booking-status-<%= bookingStatus %>"><i class="fa-solid <%= statusIcon %>" aria-hidden="true"></i> <%= statusLabel %></span>
-                  <span class="booking-created"><%= bookingStatus === 'confirmed' ? 'Confirmed ' + (booking.confirmedAt || booking.updatedAt || booking.createdAt).toLocaleDateString('en-IN') : 'Booked ' + booking.createdAt.toLocaleDateString('en-IN') %></span>
-                </div>
                 <h2><a href="/bookings/<%= booking._id %>"><%= booking.listing.title %></a></h2>
                 <p class="booking-history-location">
-                  <i class="fa-solid fa-location-dot" aria-hidden="true"></i> <%= booking.listing.location %>, <%= booking.listing.country %>
-                  <% if (booking.bookingForSomeoneElse && booking.guestName) { %>
-                    <span class="sp-booking-badge-thirdparty">Booked for <%= booking.guestName %></span>
-                  <% } %>
+                  <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+                  <span><%= booking.listing.location %>, <%= booking.listing.country %></span>
                 </p>
+                <% if (booking.bookingForSomeoneElse && booking.guestName) { %>
+                  <span class="sp-booking-badge-thirdparty">Booked for <%= booking.guestName %></span>
+                <% } %>
               </div>
             </div>
+
             <div class="booking-history-main">
               <div class="booking-history-details">
-                <div class="booking-detail-item"><small>Check-in</small><strong><%= booking.checkIn.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) %></strong></div>
-                <div class="booking-detail-item"><small>Check-out</small><strong><%= booking.checkOut.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) %></strong></div>
-                <div class="booking-detail-item"><small>Guests</small><strong><%= booking.guests %></strong></div>
+                <div class="booking-detail-item"><small>Check-in</small><strong><%= formatIstShort(checkInAt) %></strong></div>
+                <div class="booking-detail-item"><small>Check-out</small><strong><%= formatIstShort(checkOutAt) %></strong></div>
+                <div class="booking-detail-item"><small>Stay</small><strong><%= stayMetaText %></strong></div>
                 <div class="booking-detail-item"><small>Total</small><strong>&#8377; <%= booking.totalAmount.toLocaleString('en-IN') %></strong></div>
               </div>
               <div class="booking-card-actions">
-                <a href="/bookings/<%= booking._id %>" class="booking-card-details-link">View details <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+                <% if (needsPayment) { %>
+                  <a href="/bookings/<%= booking._id %>" class="booking-card-details-link booking-pay-mini">
+                    <i class="fa-solid fa-lock" aria-hidden="true"></i> Pay now
+                  </a>
+                  <a href="/bookings/<%= booking._id %>" class="booking-card-details-link">View details</a>
+                <% } else { %>
+                  <a href="/bookings/<%= booking._id %>" class="booking-card-details-link is-primary-link">
+                    <span>View details</span>
+                    <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                  </a>
+                <% } %>
                 <% if (booking.paymentStatus === 'paid' || booking.paymentStatus === 'refunded') { %>
-                  <a href="/bookings/<%= booking._id %>/receipt" class="booking-card-details-link"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> <%= booking.paymentStatus === 'refunded' ? 'Refund PDF' : 'Receipt' %></a>
-                <% } else if (bookingStatus !== 'cancelled' && bookingStatus !== 'declined') { %>
-                  <a href="/bookings/<%= booking._id %>" class="booking-card-details-link booking-pay-mini"><i class="fa-solid fa-lock" aria-hidden="true"></i> Pay now</a>
+                  <a href="/bookings/<%= booking._id %>/receipt" class="booking-card-details-link">
+                    <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+                    <span><%= booking.paymentStatus === 'refunded' ? 'Refund PDF' : 'Receipt' %></span>
+                  </a>
                 <% } %>
                 <% if (canCancel) { %>
                   <form method="POST" action="/bookings/<%= booking._id %>/cancel">
@@ -131,17 +208,22 @@
             </div>
           <% } else { %>
             <div class="booking-history-main booking-removed-listing">
-              <div class="booking-history-top">
-                <span class="booking-status booking-status-<%= bookingStatus %>"><i class="fa-solid <%= statusIcon %>" aria-hidden="true"></i> <%= bookingStatus === 'cancelled' ? 'Cancelled' : 'Listing unavailable' %></span>
+              <div class="booking-history-top-bar">
+                <span class="booking-status booking-status-<%= statusClass %>"><i class="fa-solid <%= statusIcon %>" aria-hidden="true"></i> <%= bookingStatus === 'cancelled' ? 'Cancelled' : 'Listing unavailable' %></span>
+                <span class="booking-created">Booked <%= formatIstCompact(booking.createdAt) %></span>
               </div>
               <h2><a href="/bookings/<%= booking._id %>">Reservation #<%= String(booking._id).slice(-8).toUpperCase() %></a></h2>
               <p>This listing is no longer available, but your booking details remain saved.</p>
               <div class="booking-card-actions">
-                <a href="/bookings/<%= booking._id %>" class="booking-card-details-link">View details <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+                <a href="/bookings/<%= booking._id %>" class="booking-card-details-link is-primary-link">
+                  <span>View details</span>
+                  <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                </a>
                 <% if (booking.paymentStatus === 'paid' || booking.paymentStatus === 'refunded') { %>
-                  <a href="/bookings/<%= booking._id %>/receipt" class="booking-card-details-link"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> <%= booking.paymentStatus === 'refunded' ? 'Refund PDF' : 'Receipt' %></a>
-                <% } else if (bookingStatus !== 'cancelled' && bookingStatus !== 'declined') { %>
-                  <a href="/bookings/<%= booking._id %>" class="booking-card-details-link booking-pay-mini"><i class="fa-solid fa-lock" aria-hidden="true"></i> Pay now</a>
+                  <a href="/bookings/<%= booking._id %>/receipt" class="booking-card-details-link">
+                    <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+                    <span><%= booking.paymentStatus === 'refunded' ? 'Refund PDF' : 'Receipt' %></span>
+                  </a>
                 <% } %>
                 <% if (canCancel) { %>
                   <form method="POST" action="/bookings/<%= booking._id %>/cancel">

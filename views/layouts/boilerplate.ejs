@@ -24,8 +24,8 @@
       href="https://api.mapbox.com/mapbox-gl-js/v3.21.0/mapbox-gl.css"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/css/style.css?v=49" />
-    <link rel="stylesheet" href="/css/navbar.css?v=12" />
+    <link rel="stylesheet" href="/css/style.css?v=54" />
+    <link rel="stylesheet" href="/css/navbar.css?v=13" />
     <link rel="stylesheet" href="/css/filter.css?v=3" />
     <link
       rel="stylesheet"
@@ -50,8 +50,9 @@
     const isWishlistActive = activePath.startsWith("/listings/wishlist");
     const isTripsActive = activePath.startsWith("/bookings") || activePath.startsWith("/host/bookings");
     const isProfileActive = activePath.startsWith("/profile") || activePath.startsWith("/login") || activePath.startsWith("/signup");
+    const bodyClasses = [isProfilePage ? "sp-profile-route" : "", isListingsIndexPage ? "sp-explore-route" : ""].filter(Boolean).join(" ");
   %>
-  <body class="<%= isProfilePage ? 'sp-profile-route' : '' %>">
+  <body<% if (bodyClasses) { %> class="<%= bodyClasses %>"<% } %>>
     <%- include("../includes/navbar.ejs")%>
     <% if (showGlobalMobileSearch) { %>
       <div class="m-global-top-wrap">
@@ -123,11 +124,11 @@
     <script src="/js/script.js"></script>
     <script src="/js/taxInfo.js"></script>
     <script src="/js/filterScroll.js"></script>
-    <script src="/js/theme.js"></script>
+    <script src="/js/theme.js?v=2"></script>
     <% if (!isProfilePage) { %>
-      <script src="/js/mobileSearch.js?v=1"></script>
+      <script src="/js/mobileSearch.js?v=2"></script>
     <% } %>
-    <script src="/js/heroSearch.js?v=15"></script>
+    <script src="/js/heroSearch.js?v=16"></script>
     <script src="/js/flash.js"></script>
   </body>
 </html>
