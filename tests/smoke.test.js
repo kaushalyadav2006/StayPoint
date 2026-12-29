@@ -2237,7 +2237,7 @@ async function run() {
 
   // Mobile layout CSS check
   const styleCss = fs.readFileSync(
-    path.join(__dirname, "..", "public/css/style.css"),
+    path.join(__dirname, "..", "public/css/listing-forms.css"),
     "utf8",
   );
   assert(

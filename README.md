@@ -154,7 +154,9 @@ CollegeProject/
 │   ├── users/                             # Profile, bookings, booking-details, host-bookings, host-calendar, auth pages
 │   └── legal.ejs                          # Privacy policy & terms pages
 ├── public/
-│   ├── css/                               # style.css, navbar.css, filter.css, rating.css
+│   ├── css/                               # Modular page/feature stylesheets: style.css, auth.css, listing-show.css,
+│   │                                      # bookings.css, wishlist.css, listing-forms.css, profile.css, legal.css,
+│   │                                      # listing-redesign.css, mobile.css, booking-details.css, navbar.css, filter.css, rating.css
 │   └── js/                                # booking.js, bookingExtension.js, bookingCancellationPreview.js, filterScroll.js,
 │                                          # heroSearch.js, listings.js, mobileSearch.js, profile.js, taxInfo.js, theme.js, visualCalendar.js, etc.
 └── tests/
