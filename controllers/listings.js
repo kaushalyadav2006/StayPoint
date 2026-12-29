@@ -531,12 +531,6 @@ function sanitizeExtensionPct(val, fallback) {
   return Math.min(100, Math.round(n));
 }
 
-function sanitizeGuestNightlyFee(val) {
-  const n = Number(val);
-  if (!Number.isFinite(n) || n <= 0) return 0;
-  return Math.min(50000, Math.round(n));
-}
-
 function buildSanitizedListingFields(bodyListing, { totalRooms, location, country }) {
   const {
     longitude: _lng,

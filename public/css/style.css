@@ -1901,11 +1901,6 @@ html.dark-mode .site-footer {
 }
 
 /* Footer */
-.site-footer {
-  margin-top: 4rem;
-  color: #f8f3ef;
-  background: #252222;
-}
 .footer-main {
   max-width: 1240px;
   margin: 0 auto;
@@ -1975,9 +1970,6 @@ html.dark-mode .site-footer {
   text-decoration: none;
   transition: color 0.2s ease;
 }
-.footer-links-group a:hover {
-  color: #ffd0c4;
-}
 .footer-note {
   padding: 1.4rem 1.5rem;
   border-radius: 1.2rem;
@@ -2013,9 +2005,6 @@ html.dark-mode .site-footer {
   color: #ff8c8b;
   transition: transform 0.2s;
 }
-.footer-explore:hover {
-  color: #fff;
-}
 .footer-explore:hover i {
   transform: translateX(4px);
 }
@@ -2039,22 +2028,11 @@ html.dark-mode .site-footer {
   color: #aaa3a0;
   text-decoration: none;
 }
-.footer-bottom a:hover {
-  color: #fff;
-}
 .footer-bottom i {
   color: #ff7183;
   margin: 0 0.2rem;
 }
 @media (max-width: 768px) {
-  .site-footer {
-    margin-top: 2.5rem;
-  }
-  .footer-main {
-    grid-template-columns: 1fr 1fr;
-    gap: 2rem 1.5rem;
-    padding: 2.8rem 1.4rem;
-  }
   .footer-brand-block,
   .footer-note {
     grid-column: 1 / -1;
@@ -2250,16 +2228,6 @@ html.dark-mode .site-footer {
   box-shadow: 0 12px 28px rgba(45, 35, 32, 0.1);
 }
 
-.flash-success {
-  color: #15533e;
-  background: #ecfbf4;
-  border-color: #b9e8d2;
-}
-.flash-error {
-  color: #8f2936;
-  background: #fff1f1;
-  border-color: #f3c4c8;
-}
 .flash-icon {
   width: 2.15rem;
   height: 2.15rem;
@@ -2268,14 +2236,6 @@ html.dark-mode .site-footer {
   flex: 0 0 auto;
   border-radius: 0.7rem;
   font-size: 1rem;
-}
-.flash-success .flash-icon {
-  color: #16845c;
-  background: #d4f3e3;
-}
-.flash-error .flash-icon {
-  color: #d14352;
-  background: #ffe0e1;
 }
 .flash-copy {
   min-width: 0;
@@ -2306,16 +2266,6 @@ html.dark-mode .site-footer {
   background: rgba(0, 0, 0, 0.06);
 }
 
-html.dark-mode .flash-success {
-  color: #d5f6e5;
-  background: #203d35;
-  border-color: #326b57;
-}
-html.dark-mode .flash-error {
-  color: #ffd8da;
-  background: #48282e;
-  border-color: #7c3c45;
-}
 html.dark-mode .flash-success .flash-icon {
   color: #8de0b8;
   background: #285846;
@@ -2323,9 +2273,6 @@ html.dark-mode .flash-success .flash-icon {
 html.dark-mode .flash-error .flash-icon {
   color: #ff9da4;
   background: #63343d;
-}
-html.dark-mode .flash-close {
-  filter: invert(1);
 }
 
 @media (max-width: 576px) {
@@ -2392,37 +2339,6 @@ html.dark-mode .flash-close {
   z-index: -1;
 }
 
-.flash-success {
-  color: #164d3c;
-  background: linear-gradient(135deg, #f3fff9, #e4f8ef);
-  border-color: transparent;
-}
-.flash-success::before {
-  background: linear-gradient(#19a974, #69d4a3);
-}
-.flash-error {
-  color: #762d38;
-  background: linear-gradient(135deg, #fff8f8, #ffe9e9);
-  border-color: transparent;
-}
-.flash-error::before {
-  background: linear-gradient(#e34b5c, #ff9a9f);
-}
-.flash-icon {
-  width: 2.4rem;
-  height: 2.4rem;
-  border-radius: 0.85rem;
-  font-size: 1.05rem;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
-}
-.flash-copy {
-  gap: 0.1rem;
-  padding-right: 0.35rem;
-}
-.flash-copy span {
-  font-size: 0.84rem;
-  font-weight: 600;
-}
 .flash-close {
   width: 1.9rem;
   height: 1.9rem;
@@ -2498,9 +2414,6 @@ html.dark-mode .flash-close {
 }
 .flash-message::before {
   width: 3px;
-}
-.flash-message::after {
-  display: none;
 }
 .flash-success {
   color: #302927;

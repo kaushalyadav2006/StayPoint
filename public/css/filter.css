@@ -681,39 +681,8 @@ html.dark-mode .featured-menu-note {
     gap: 0.42rem;
   }
 
-  .country-control,
-  .sort-control {
-    height: 34px;
-    padding: 0.22rem 0.68rem;
-    gap: 0.36rem;
-    font-size: 0.74rem;
-  }
-
-  .country-control::after {
-    right: 0.64rem;
-  }
-
-  .country-control i,
-  .sort-control i {
-    font-size: 0.7rem;
-  }
-
-  .country-select {
-    max-width: 9rem;
-    padding-right: 1.05rem;
-    font-size: 0.74rem;
-  }
-
   .list-all-filter {
     font-size: 0.7rem;
-  }
-
-  .filter i {
-    font-size: 0.92rem;
-  }
-
-  .filter p {
-    font-size: 0.65rem;
   }
 
   .featured-menu-panel {
@@ -1054,10 +1023,6 @@ html.dark-mode .filter.active .filter-icon {
 
 html.dark-mode .filter.active::after {
   background: #ff6b81;
-}
-
-html.dark-mode .featured-gst-note {
-  color: #a1a1aa;
 }
 
 html.dark-mode .filter:focus-visible,

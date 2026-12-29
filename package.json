@@ -16,15 +16,34 @@
   "main": "app.js",
   
   "scripts": {
-    "start": "node app.js",
-    "test": "node tests/smoke.test.js",
-    "test:concurrency": "node tests/concurrency.baseline.js",
-    "test:extension": "node tests/extension.test.js",
-    "test:features": "node tests/features.test.js",
-    "test:guests": "node tests/guestManagement.test.js",
-    "test:someone-else": "node tests/bookingSomeoneElseAndReminders.test.js",
-    "test:account": "node tests/accountDeletion.test.js",
-    "test:settings": "node tests/settings.test.js"
+  
+    
+  "start": "node app.js",
+  
+    
+  "test": "node tests/smoke.test.js",
+  
+    
+  "test:concurrency": "node tests/concurrency.baseline.js",
+  
+    
+  "test:extension": "node tests/extension.test.js",
+  
+    
+  "test:features": "node tests/features.test.js",
+  
+    
+  "test:guests": "node tests/guestManagement.test.js",
+  
+    
+  "test:someone-else": "node tests/bookingSomeoneElseAndReminders.test.js",
+  
+    
+  "test:account": "node tests/accountDeletion.test.js",
+  
+    
+  "test:settings": "node tests/settings.test.js"
+  
   },
   
   "keywords": [],
@@ -48,9 +67,6 @@
   
     
   "connect-mongo": "^6.0.0",
-  
-    
-  "cookie-parser": "^1.4.7",
   
     
   "dotenv": "^17.4.2",

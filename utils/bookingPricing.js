@@ -207,23 +207,6 @@
     return Math.min(80, Math.round(n * 100) / 100);
   }
 
-  function isWeekdayIntervalIst(startAt, endAt) {
-    if (!startAt || !endAt || endAt <= startAt) return false;
-    const startDay = toIstMidnight(startAt);
-    const endDay = toIstMidnight(endAt);
-    const spanDays = Math.round((endDay.getTime() - startDay.getTime()) / MS_PER_DAY);
-    if (spanDays <= 0) {
-      const dow = toIstShiftedDate(startDay).getUTCDay();
-      return dow >= 1 && dow <= 4; // Mon-Thu
-    }
-    for (let i = 0; i < spanDays; i += 1) {
-      const d = toIstShiftedDate(new Date(startDay.getTime() + i * MS_PER_DAY));
-      const dow = d.getUTCDay();
-      if (dow < 1 || dow > 4) return false;
-    }
-    return true;
-  }
-
   /**
    * Computes single best non-stackable discount (never double-discounts).
    */
