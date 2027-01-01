@@ -618,7 +618,7 @@
 
         <% if (currUser && canReviewStay && reviewEligibleBooking) { %>
           <form action="/listings/<%= listing._id %>/reviews" method="POST" novalidate class="review-composer needs-validation">
-            <input type="hidden" name="bookingId" value="<%= reviewEligibleBooking._id %>">
+            <input type="hidden" name="review[bookingId]" value="<%= reviewEligibleBooking._id %>">
             <div class="review-composer-heading"><div class="review-avatar"><i class="fa-solid fa-pen"></i></div><div><strong>Share your verified stay review <span class="required-star" aria-hidden="true">*</span></strong><span>Your verified review helps future travellers.</span></div></div>
             <fieldset class="starability-slot">
               <input type="radio" id="no-rate" class="input-no-rate" name="review[rating]" value="1" checked aria-label="No rating."/>
@@ -698,6 +698,9 @@
   <% } %>
 </main>
 <%- include("../includes/cancel-booking-preview-dialog.ejs", { cancelDialogData: null }) %>
+
+<link href="https://api.mapbox.com/mapbox-gl-js/v3.21.0/mapbox-gl.css" rel="stylesheet" />
+<script src="https://api.mapbox.com/mapbox-gl-js/v3.21.0/mapbox-gl.js"></script>
 
 <script src="/js/map.js"></script>
 <script src="/js/listings.js?v=5"></script>

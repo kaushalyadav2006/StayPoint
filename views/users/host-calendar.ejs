@@ -57,6 +57,9 @@
         class="show-visual-calendar"
         data-availability-ranges='<%- JSON.stringify(availabilitySegments).replace(/'/g, "&#39;") %>'
         data-total-rooms="<%= totalRoomsCount %>"
+        data-checkin-input="blockCheckIn"
+        data-checkout-input="blockCheckOut"
+        data-stay-mode="standard_night"
       ></div>
 
       <div class="host-calendar-table-wrap">
@@ -77,9 +80,10 @@
               </tr>
             <% } else { %>
               <% activeBlocks.forEach((blk) => { %>
+                <% const scopeLabel = blk.blockScope === "full_day" ? "Full day" : blk.blockScope === "hourly" ? "Hourly slot" : "Date range"; %>
                 <tr>
                   <td>
-                    <strong><%= blk.reason %></strong>
+                    <strong><%= blk.reason %></strong> <small class="text-muted">&middot; <%= scopeLabel %></small>
                     <% if (blk.notes) { %><br><small><%= blk.notes %></small><% } %>
                   </td>
                   <td>
@@ -144,7 +148,7 @@
           </div>
           <div class="new-field">
             <label for="blockScope">Block type</label>
-            <select id="blockScope" name="scope" class="form-select">
+            <select id="blockScope" name="blockScope" class="form-select">
               <option value="date_range">Date range</option>
               <option value="full_day">Full day</option>
               <option value="hourly">Hourly slot</option>
@@ -239,3 +243,72 @@
   </div>
 </main>
 <script src="/js/visualCalendar.js?v=2"></script>
+<script>
+  (() => {
+    const scopeEl = document.getElementById("blockScope");
+    const checkInEl = document.getElementById("blockCheckIn");
+    const checkOutEl = document.getElementById("blockCheckOut");
+    const startTimeEl = document.getElementById("blockStartTime");
+    const endTimeEl = document.getElementById("blockEndTime");
+    const hostCalEl = document.getElementById("hostVisualCalendar");
+    if (!scopeEl || !checkInEl || !checkOutEl || !startTimeEl || !endTimeEl) return;
+
+    function syncBlockFormMode() {
+      const mode = scopeEl.value;
+      const isFullDay = mode === "full_day";
+      const isHourly = mode === "hourly";
+
+      if (isFullDay) {
+        startTimeEl.value = "00:00";
+        endTimeEl.value = "23:59";
+        startTimeEl.readOnly = true;
+        endTimeEl.readOnly = true;
+        if (checkInEl.value && (!checkOutEl.value || checkOutEl.value < checkInEl.value)) {
+          checkOutEl.value = checkInEl.value;
+        }
+      } else {
+        startTimeEl.readOnly = false;
+        endTimeEl.readOnly = false;
+        if (isHourly) {
+          if (
+            (startTimeEl.value === "14:00" && endTimeEl.value === "11:00") ||
+            (startTimeEl.value === "00:00" && endTimeEl.value === "23:59")
+          ) {
+            startTimeEl.value = "11:00";
+            endTimeEl.value = "17:00";
+          }
+          if (checkInEl.value && (!checkOutEl.value || checkOutEl.value < checkInEl.value)) {
+            checkOutEl.value = checkInEl.value;
+          }
+        } else if (startTimeEl.value === "00:00" && endTimeEl.value === "23:59") {
+          startTimeEl.value = "14:00";
+          endTimeEl.value = "11:00";
+        }
+      }
+
+      if (checkInEl.value) {
+        checkOutEl.min = checkInEl.value;
+      }
+
+      if (hostCalEl) {
+        hostCalEl.dataset.stayMode = mode === "date_range" ? "standard_night" : "custom";
+        delete hostCalEl.dataset.selectingEnd;
+        window.StayPointCalendar?.refresh(hostCalEl);
+      }
+    }
+
+    scopeEl.addEventListener("change", syncBlockFormMode);
+    checkInEl.addEventListener("change", () => {
+      if (checkInEl.value) {
+        checkOutEl.min = checkInEl.value;
+        if (
+          (scopeEl.value === "full_day" || scopeEl.value === "hourly") &&
+          (!checkOutEl.value || checkOutEl.value < checkInEl.value)
+        ) {
+          checkOutEl.value = checkInEl.value;
+        }
+      }
+    });
+    syncBlockFormMode();
+  })();
+</script>

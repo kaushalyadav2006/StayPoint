@@ -30,7 +30,7 @@
               src="<%= galleryImages[0]?.url || '' %>"
               class="card-img-top"
               alt="<%= listing.title %>"
-              data-gallery='<%- JSON.stringify(galleryImages.map((img) => img.url)) %>'
+              data-gallery='<%- JSON.stringify(galleryImages.map((img) => img.url)).replace(/'/g, "&#39;") %>'
               data-index="0"
             />
             <span class="listing-badge"><%= listing.category || 'Stay' %></span>

@@ -634,8 +634,9 @@
           <img
             src="<%= galleryImages[0]?.url || '' %>"
             class="card-img-top"
+            loading="lazy"
             alt="<%= listing.title %>"
-            data-gallery='<%- JSON.stringify(galleryImages.map((img) => img.url)) %>'
+            data-gallery='<%- JSON.stringify(galleryImages.map((img) => img.url)).replace(/'/g, "&#39;") %>'
             data-index="0"
           />
           <button
