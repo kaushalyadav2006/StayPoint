@@ -5,15 +5,25 @@ const path = require("path");
 const zlib = require("zlib");
 const ejs = require("ejs");
 const mongoose = require("mongoose");
-const { bookingSchema, listingSchema } = require("../schema.js");
+const { bookingSchema, listingSchema, reviewSchema } = require("../schema.js");
 
 if (!process.env.MAP_TOKEN) {
   process.env.MAP_TOKEN = "pk.eyJ1Ijoic21va2UiLCJhIjoic21va2UifQ.c21va2U";
 }
 
 const Booking = require("../models/booking.js");
+const BookingExtensionHold = require("../models/bookingExtensionHold.js");
+const HostBlock = require("../models/hostBlock.js");
 const Listing = require("../models/listing.js");
 const User = require("../models/user.js");
+const listingsController = require("../controllers/listings.js");
+const { computeHostAnalytics } = require("../utils/hostEarnings.js");
+const {
+  computeExtensionQuote,
+  buildPartialExtensionSuggestion,
+} = require("../utils/bookingExtensions.js");
+const { ensureBookingCheckInCredentials, verifyBookingCheckInPinAttempt } = require("../utils/checkInAccess.js");
+const { sanitizeBookingContactForViewer } = require("../utils/privacy.js");
 const {
   priceQuote,
   computeGuestCancellationDetails,
@@ -2280,6 +2290,1167 @@ async function run() {
   assert(showBookingCardHtml.includes('id="specialRequests"'));
   assert(showBookingCardHtml.includes("Discounts and Cancellation policy"));
   assert(showBookingCardHtml.includes("Select dates"));
+  assert(
+    showBookingCardHtml.includes('name="review[bookingId]"') &&
+      !showBookingCardHtml.includes('name="bookingId"'),
+    "Verified stay review form must submit review[bookingId] so Joi validateReview accepts it",
+  );
+
+  // Blocker 1: schema.js accepts bookingForSomeoneElse with optional guestEmail & normalized Indian phone,
+  // while still requiring email for self-bookings and rejecting invalid review payloads.
+  const someoneElseBlankEmail = bookingSchema.validate({
+    booking: {
+      bookingForSomeoneElse: true,
+      guestName: "Rohan Sharma",
+      guestEmail: "",
+      guestPhone: "+91 91234 56789",
+      checkIn: "2027-06-10",
+      checkOut: "2027-06-12",
+      guests: 1,
+    },
+  });
+  assert.strictEqual(
+    someoneElseBlankEmail.error,
+    undefined,
+    someoneElseBlankEmail.error?.message,
+  );
+  assert.strictEqual(someoneElseBlankEmail.value.booking.guestPhone, "9123456789");
+
+  const someoneElseInvalidEmail = bookingSchema.validate({
+    booking: {
+      bookingForSomeoneElse: "true",
+      guestName: "Rohan Sharma",
+      guestEmail: "not-an-email",
+      guestPhone: "9123456789",
+      checkIn: "2027-06-10",
+      checkOut: "2027-06-12",
+      guests: 1,
+    },
+  });
+  assert(someoneElseInvalidEmail.error, "Invalid non-empty third-party email must fail");
+
+  const selfBlankEmail = bookingSchema.validate({
+    booking: {
+      bookingForSomeoneElse: false,
+      guestName: "Self Booker",
+      guestEmail: "",
+      guestPhone: "9123456789",
+      checkIn: "2027-06-10",
+      checkOut: "2027-06-12",
+      guests: 1,
+    },
+  });
+  assert(selfBlankEmail.error, "Self booking with blank email must fail");
+
+  const validReviewPayload = reviewSchema.validate({
+    review: {
+      rating: 5,
+      comment: "Clean rooms and easy check-in.",
+      bookingId: String(new mongoose.Types.ObjectId()),
+    },
+  });
+  assert.strictEqual(validReviewPayload.error, undefined);
+
+  // Blocker 2: destroyListing deletes by resolved listing._id even when req.params.id is a slug
+  {
+    const targetListingId = new mongoose.Types.ObjectId();
+    const targetSlug = "test-villa-slug-a1b2c3d4";
+    let deletedByArg = null;
+    const origListingFindOne = Listing.findOne;
+    const origListingDelete = Listing.findByIdAndDelete;
+    const origBookingExists = Booking.exists;
+    const origExtHoldExists = BookingExtensionHold.exists;
+    const origUserUpdateMany = User.updateMany;
+    try {
+      Listing.findOne = async (q) =>
+        q?.slug === targetSlug
+          ? { _id: targetListingId, slug: targetSlug, images: [] }
+          : null;
+      Listing.findByIdAndDelete = async (idArg) => {
+        deletedByArg = idArg;
+        return { _id: targetListingId, slug: targetSlug, images: [] };
+      };
+      Booking.exists = async () => null;
+      BookingExtensionHold.exists = async () => null;
+      User.updateMany = async () => ({ modifiedCount: 0 });
+
+      const flashMessages = [];
+      let redirectedTo = "";
+      await listingsController.destroyListing(
+        {
+          params: { id: targetSlug },
+          body: {},
+          get: () => "",
+          flash: (type, msg) => flashMessages.push({ type, msg }),
+        },
+        {
+          redirect: (url) => {
+            redirectedTo = url;
+          },
+        },
+      );
+
+      assert.strictEqual(String(deletedByArg), String(targetListingId));
+      assert.strictEqual(redirectedTo, "/listings");
+      assert.strictEqual(flashMessages[0]?.type, "success");
+    } finally {
+      Listing.findOne = origListingFindOne;
+      Listing.findByIdAndDelete = origListingDelete;
+      Booking.exists = origBookingExists;
+      BookingExtensionHold.exists = origExtHoldExists;
+      User.updateMany = origUserUpdateMany;
+    }
+  }
+
+  // Blocker 3: buildSanitizedGuestVerificationView exists and JSON guest actions succeed without encryptedIdNumber leak
+  {
+    const rawBooking = {
+      _id: new mongoose.Types.ObjectId(),
+      listing: { owner: new mongoose.Types.ObjectId() },
+      guests: 2,
+      guestName: "Primary Guest",
+      guestNames: ["Primary Guest"],
+      guestDetails: [{ name: "Primary Guest", isPrimary: true }],
+      timingRequest: {
+        earlyCheckInRequested: true,
+        lateCheckOutRequested: false,
+        status: "pending",
+      },
+      checkInVerification: {
+        status: "verified",
+        submittedAt: new Date("2027-06-01T10:00:00.000Z"),
+        reviewedAt: new Date("2027-06-01T12:00:00.000Z"),
+        rejectionReason: "",
+        guestDocs: [
+          {
+            guestName: "Primary Guest",
+            idType: "aadhaar",
+            encryptedIdNumber: "SECRET_AES_CIPHER",
+            maskedIdNumber: "XXXX-XXXX-1234",
+            nationality: "Indian",
+            city: "Jaipur",
+          },
+        ],
+      },
+      save: async () => {},
+    };
+    const sanitizedView =
+      bookingController.buildSanitizedGuestVerificationView(rawBooking);
+    assert.strictEqual(sanitizedView.status, "verified");
+    assert.strictEqual(sanitizedView.submittedCount, 1);
+    assert.strictEqual(sanitizedView.guestDocs[0].maskedIdNumber, "XXXX-XXXX-1234");
+    assert.strictEqual(sanitizedView.guestDocs[0].encryptedIdNumber, undefined);
+
+    const origBookingFindById = Booking.findById;
+    try {
+      Booking.findById = () => ({
+        populate: async () => rawBooking,
+      });
+      let jsonStatus = 200;
+      let jsonBody = null;
+      await bookingController.decideBookingTimingRequest(
+        {
+          user: { _id: rawBooking.listing.owner },
+          params: { id: String(rawBooking._id) },
+          body: { decision: "approved", hostNote: "Welcome early" },
+          headers: { accept: "application/json" },
+          xhr: true,
+          flash() {},
+        },
+        {
+          status(code) {
+            jsonStatus = code;
+            return this;
+          },
+          json(payload) {
+            jsonBody = payload;
+            return this;
+          },
+          redirect() {},
+        },
+      );
+      assert.strictEqual(jsonStatus, 200);
+      assert.strictEqual(jsonBody?.ok, true);
+      assert.strictEqual(jsonBody?.verification?.status, "verified");
+      assert(!JSON.stringify(jsonBody).includes("SECRET_AES_CIPHER"));
+    } finally {
+      Booking.findById = origBookingFindById;
+    }
+  }
+
+  // Blocker 4: computeHostAnalytics serializes bookingId & listingTitle matching host-bookings.ejs links
+  {
+    const nowAnchor = new Date("2027-06-10T06:00:00.000Z");
+    const upListingId = new mongoose.Types.ObjectId();
+    const upBookingId = new mongoose.Types.ObjectId();
+    const analytics = computeHostAnalytics({
+      listings: [{ _id: upListingId, title: "Sunset Haveli", totalRooms: 2 }],
+      bookings: [
+        {
+          _id: upBookingId,
+          listing: upListingId,
+          guestName: "Ananya Roy",
+          status: "confirmed",
+          paymentStatus: "paid",
+          startAt: new Date("2027-06-12T08:30:00.000Z"),
+          endAt: new Date("2027-06-14T05:30:00.000Z"),
+          subtotal: 4000,
+          totalAmount: 4200,
+          platformCommissionAmount: 400,
+          hostNetEarnings: 3600,
+          payoutStatus: "pending",
+        },
+      ],
+      now: nowAnchor,
+    });
+    assert.strictEqual(analytics.upcomingCheckIns.length, 1);
+    assert.strictEqual(analytics.upcomingCheckIns[0].bookingId, String(upBookingId));
+    assert.strictEqual(analytics.upcomingCheckIns[0].listingTitle, "Sunset Haveli");
+    assert.strictEqual(analytics.upcomingCheckOuts[0].bookingId, String(upBookingId));
+
+    const hostBookingsHtml = await ejs.renderFile(
+      path.join(__dirname, "..", "views/users/host-bookings.ejs"),
+      {
+        layout: () => "",
+        bookings: [],
+        listings: [{ _id: upListingId, title: "Sunset Haveli" }],
+        selectedListing: null,
+        statusFilter: "",
+        hostListingsCount: 1,
+        hostAnalytics: analytics,
+      },
+    );
+    assert(hostBookingsHtml.includes(`/bookings/${upBookingId}`));
+    assert(hostBookingsHtml.includes("Sunset Haveli"));
+    assert(!hostBookingsHtml.includes("/bookings/undefined"));
+  }
+
+  // Blocker 5: HostBlock full_day saves blockScope="full_day" and overrides default 14:00/11:00 form times
+  {
+    const hostId = new mongoose.Types.ObjectId();
+    const calListingId = new mongoose.Types.ObjectId();
+    let capturedCreateDoc = null;
+
+    const origFindOneAndUpdate = Listing.findOneAndUpdate;
+    const origListingUpdateOne = Listing.updateOne;
+    const origBookingUpdateMany = Booking.updateMany;
+    const origExtUpdateMany = BookingExtensionHold.updateMany;
+    const origBookingFind = Booking.find;
+    const origExtFind = BookingExtensionHold.find;
+    const origBlockFind = HostBlock.find;
+    const origBlockCreate = HostBlock.create;
+    try {
+      Listing.findOneAndUpdate = async () => ({
+        _id: calListingId,
+        owner: hostId,
+        totalRooms: 2,
+        maxGuestsPerRoom: 2,
+      });
+      Listing.updateOne = async () => ({ acknowledged: true });
+      Booking.updateMany = async () => ({ acknowledged: true });
+      BookingExtensionHold.updateMany = async () => ({ acknowledged: true });
+      Booking.find = () => ({
+        select() {
+          return this;
+        },
+        sort() {
+          return this;
+        },
+        lean: async () => [],
+      });
+      BookingExtensionHold.find = () => ({
+        select() {
+          return this;
+        },
+        lean: async () => [],
+      });
+      HostBlock.find = () => ({
+        select() {
+          return this;
+        },
+        sort() {
+          return this;
+        },
+        lean: async () => [],
+      });
+      HostBlock.create = async (doc) => {
+        capturedCreateDoc = doc;
+        return { _id: new mongoose.Types.ObjectId(), ...doc };
+      };
+
+      let blockStatus = 0;
+      let blockPayload = null;
+      await bookingController.createHostBlock(
+        {
+          user: { _id: hostId },
+          params: { id: String(calListingId) },
+          body: {
+            blockScope: "full_day",
+            reason: "Maintenance",
+            checkIn: "2027-06-10",
+            checkOut: "2027-06-10",
+            startTime: "14:00",
+            endTime: "11:00",
+            roomsBlocked: "1",
+          },
+          query: {},
+          headers: { accept: "application/json" },
+          xhr: true,
+          flash() {},
+        },
+        {
+          status(code) {
+            blockStatus = code;
+            return this;
+          },
+          json(payload) {
+            blockPayload = payload;
+            return this;
+          },
+          redirect() {},
+        },
+      );
+
+      assert.strictEqual(blockStatus, 201);
+      assert.strictEqual(blockPayload?.ok, true);
+      assert.strictEqual(capturedCreateDoc?.blockScope, "full_day");
+      assert.strictEqual(
+        capturedCreateDoc?.startAt?.toISOString(),
+        "2027-06-09T18:30:00.000Z",
+      );
+      assert.strictEqual(
+        capturedCreateDoc?.endAt?.toISOString(),
+        "2027-06-10T18:29:00.000Z",
+      );
+      assert(hostCalHtml.includes('name="blockScope"'));
+      assert(hostCalHtml.includes("function syncBlockFormMode()"));
+    } finally {
+      Listing.findOneAndUpdate = origFindOneAndUpdate;
+      Listing.updateOne = origListingUpdateOne;
+      Booking.updateMany = origBookingUpdateMany;
+      BookingExtensionHold.updateMany = origExtUpdateMany;
+      Booking.find = origBookingFind;
+      BookingExtensionHold.find = origExtFind;
+      HostBlock.find = origBlockFind;
+      HostBlock.create = origBlockCreate;
+    }
+  }
+
+  // Batch 2A-1: createBookingPaymentOrder recomputes amountInPaise after acquireRoomHold updates dates/rooms,
+  // and verifyBookingPayment rejects invalid signatures even on replay.
+  {
+    const guestId = new mongoose.Types.ObjectId();
+    const orderListingId = new mongoose.Types.ObjectId();
+    const orderBookingId = new mongoose.Types.ObjectId();
+    let capturedOrderAmount = null;
+    const origRzpConfigured = razorpayService.isRazorpayConfigured;
+    const origRzpCreds = razorpayService.getRazorpayCredentials;
+    const origRzpCreateOrder = razorpayService.createRazorpayOrder;
+    const origRzpVerifySig = razorpayService.verifyRazorpaySignature;
+    const origBookingFindById = Booking.findById;
+    const origBookingFindByIdAndUpdate = Booking.findByIdAndUpdate;
+    const origBookingFindOne = Booking.findOne;
+    const origBookingCountDocs = Booking.countDocuments;
+    const origBookingUpdateMany = Booking.updateMany;
+    const origBookingFind = Booking.find;
+    const origExtUpdateMany = BookingExtensionHold.updateMany;
+    const origExtFind = BookingExtensionHold.find;
+    const origBlockFind = HostBlock.find;
+    const origListingFindById = Listing.findById;
+    const origListingFindOneAndUpdate = Listing.findOneAndUpdate;
+    const origListingUpdateOne = Listing.updateOne;
+    const origBookingFindOneAndUpdate = Booking.findOneAndUpdate;
+    try {
+      razorpayService.isRazorpayConfigured = () => true;
+      razorpayService.getRazorpayCredentials = () => ({ keyId: "rzp_test_smoke" });
+      razorpayService.createRazorpayOrder = async ({ amountInPaise }) => {
+        capturedOrderAmount = amountInPaise;
+        return { id: "order_updated_smoke", amount: amountInPaise, currency: "INR" };
+      };
+      razorpayService.verifyRazorpaySignature = ({ signature }) => signature === "valid_sig";
+
+      const staleBooking = {
+        _id: orderBookingId,
+        listing: { _id: orderListingId, title: "Updated Suite" },
+        guest: guestId,
+        guestName: "Smoke Booker",
+        guestEmail: "booker@example.com",
+        guestPhone: "9876543210",
+        status: "held",
+        paymentStatus: "unpaid",
+        checkIn: new Date("2027-07-10T00:00:00.000Z"),
+        checkOut: new Date("2027-07-11T00:00:00.000Z"),
+        startAt: new Date("2027-07-10T08:30:00.000Z"),
+        endAt: new Date("2027-07-11T05:30:00.000Z"),
+        roomsBooked: 1,
+        guests: 1,
+        totalAmount: 2100, // stale 1-room total
+      };
+      const listingDoc = {
+        _id: orderListingId,
+        title: "Updated Suite",
+        price: 2000,
+        totalRooms: 4,
+        maxGuestsPerRoom: 2,
+      };
+      Booking.findById = () => ({
+        populate() {
+          return this;
+        },
+        then(resolve, reject) {
+          return Promise.resolve(staleBooking).then(resolve, reject);
+        },
+      });
+      Listing.findById = async () => listingDoc;
+      Listing.findOneAndUpdate = async () => listingDoc;
+      Listing.updateOne = async () => ({ acknowledged: true });
+      Booking.updateMany = async () => ({ acknowledged: true });
+      BookingExtensionHold.updateMany = async () => ({ acknowledged: true });
+      Booking.find = () => ({
+        select() {
+          return this;
+        },
+        sort() {
+          return this;
+        },
+        lean: async () => [],
+      });
+      BookingExtensionHold.find = () => ({
+        select() {
+          return this;
+        },
+        lean: async () => [],
+      });
+      HostBlock.find = () => ({
+        select() {
+          return this;
+        },
+        sort() {
+          return this;
+        },
+        lean: async () => [],
+      });
+      Booking.findOne = () => ({
+        select: async () => null,
+      });
+      Booking.countDocuments = async () => 0;
+      Booking.findOneAndUpdate = async (_query, update) => ({
+        ...staleBooking,
+        ...(update?.$set || {}),
+      });
+      Booking.findByIdAndUpdate = async (_id, update) => ({
+        ...staleBooking,
+        ...(update?.$set || {}),
+      });
+
+      let orderStatus = 200;
+      let orderBody = null;
+      await bookingController.createBookingPaymentOrder(
+        {
+          user: { _id: guestId },
+          params: { id: String(orderBookingId) },
+          body: {
+            booking: {
+              roomsBooked: 2,
+              adults: 2,
+              guests: 2,
+              checkIn: "2027-07-10",
+              checkOut: "2027-07-12", // 2 nights * 2 rooms * 2000 = 8000 + 5% GST (400) = 8400
+            },
+          },
+        },
+        {
+          status(code) {
+            orderStatus = code;
+            return this;
+          },
+          json(payload) {
+            orderBody = payload;
+            return this;
+          },
+        },
+      );
+
+      assert.strictEqual(orderStatus, 200);
+      assert.strictEqual(orderBody?.ok, true);
+      assert.strictEqual(capturedOrderAmount, 840000);
+      assert.strictEqual(orderBody?.amount, 840000);
+
+      // Invalid signature on an already-paid booking is rejected with 400
+      staleBooking.paymentStatus = "paid";
+      staleBooking.status = "confirmed";
+      staleBooking.razorpayOrderId = "order_updated_smoke";
+      staleBooking.razorpayPaymentId = "pay_smoke_paid";
+      let verifyStatus = 200;
+      let verifyBody = null;
+      await bookingController.verifyBookingPayment(
+        {
+          user: { _id: guestId },
+          params: { id: String(orderBookingId) },
+          body: {
+            razorpay_order_id: "order_updated_smoke",
+            razorpay_payment_id: "pay_smoke_paid",
+            razorpay_signature: "forged_sig",
+          },
+        },
+        {
+          status(code) {
+            verifyStatus = code;
+            return this;
+          },
+          json(payload) {
+            verifyBody = payload;
+            return this;
+          },
+        },
+      );
+      assert.strictEqual(verifyStatus, 400);
+      assert.strictEqual(verifyBody?.ok, false);
+    } finally {
+      razorpayService.isRazorpayConfigured = origRzpConfigured;
+      razorpayService.getRazorpayCredentials = origRzpCreds;
+      razorpayService.createRazorpayOrder = origRzpCreateOrder;
+      razorpayService.verifyRazorpaySignature = origRzpVerifySig;
+      Booking.findById = origBookingFindById;
+      Booking.findByIdAndUpdate = origBookingFindByIdAndUpdate;
+      Booking.findOne = origBookingFindOne;
+      Booking.countDocuments = origBookingCountDocs;
+      Booking.updateMany = origBookingUpdateMany;
+      Booking.find = origBookingFind;
+      BookingExtensionHold.updateMany = origExtUpdateMany;
+      BookingExtensionHold.find = origExtFind;
+      HostBlock.find = origBlockFind;
+      Listing.findById = origListingFindById;
+      Listing.findOneAndUpdate = origListingFindOneAndUpdate;
+      Listing.updateOne = origListingUpdateOne;
+      Booking.findOneAndUpdate = origBookingFindOneAndUpdate;
+    }
+  }
+
+  // Batch 2A-2: Multi-room extension quote, partial suggestion, and extension capacity check
+  {
+    const multiQuote = computeExtensionQuote({
+      listing: { price: 2000, extensionPricing: { hours6Percent: 30 } },
+      booking: {
+        roomsBooked: 3,
+        startAt: new Date("2027-07-10T08:30:00.000Z"),
+      },
+      oldEndAt: new Date("2027-07-11T05:30:00.000Z"),
+      newEndAt: new Date("2027-07-11T11:30:00.000Z"), // 6h -> 30% * 2000 * 3 rooms = 1800
+      extensionType: "hours_6",
+    });
+    assert.strictEqual(multiQuote.roomsBooked, 3);
+    assert.strictEqual(multiQuote.baseSubtotal, 1800);
+    assert.strictEqual(multiQuote.totalAmount, 1890);
+
+    // Total 3 rooms; extending booking uses 2 rooms; existing 2-room booking starts at 15:00 -> partial cap before 15:00 - buffer
+    const partial = buildPartialExtensionSuggestion({
+      listing: { price: 2000, totalRooms: 3 },
+      booking: {
+        roomsBooked: 2,
+        startAt: new Date("2027-07-10T08:30:00.000Z"),
+      },
+      intervals: [
+        {
+          startAt: new Date("2027-07-11T09:30:00.000Z"), // 15:00 IST
+          endAt: new Date("2027-07-12T05:30:00.000Z"),
+          roomsBooked: 2,
+        },
+      ],
+      totalRooms: 3,
+      oldEndAt: new Date("2027-07-11T05:30:00.000Z"), // 11:00 IST
+      requestedEndAt: new Date("2027-07-12T05:30:00.000Z"),
+      bufferMs: 60 * 60 * 1000,
+    });
+    assert(partial, "Expected continuous partial extension before 14:00 IST buffer boundary");
+    assert.strictEqual(partial.endAt, "2027-07-11T08:30:00.000Z"); // 14:00 IST
+
+    // 2-room extension hold exceeding total 3 rooms against an existing 2-room booking must refund on finalize
+    const origExtFindById = BookingExtensionHold.findById;
+    const origExtFindOneAndUpdate = BookingExtensionHold.findOneAndUpdate;
+    const origExtFind = BookingExtensionHold.find;
+    const origBookingFindById = Booking.findById;
+    const origBookingFind = Booking.find;
+    const origListingFindOneAndUpdate = Listing.findOneAndUpdate;
+    const origListingUpdateOne = Listing.updateOne;
+    const origBookingUpdateMany = Booking.updateMany;
+    const origExtUpdateMany = BookingExtensionHold.updateMany;
+    const origBlockFind = HostBlock.find;
+    const origRzpRefund = razorpayService.refundRazorpayPayment;
+    let extRefundCalls = [];
+    try {
+      const extListingId = new mongoose.Types.ObjectId();
+      const extBookingId = new mongoose.Types.ObjectId();
+      const extHoldId = new mongoose.Types.ObjectId();
+      const holdObj = {
+        _id: extHoldId,
+        bookingId: extBookingId,
+        listingId: extListingId,
+        roomsBooked: 2,
+        oldEndAt: new Date("2027-08-02T05:30:00.000Z"),
+        newEndAt: new Date("2027-08-03T05:30:00.000Z"),
+        oldCheckOut: new Date("2027-08-01T18:30:00.000Z"),
+        newCheckOut: new Date("2027-08-02T18:30:00.000Z"),
+        amount: 4200,
+        subtotal: 4000,
+        gstAmount: 200,
+        status: "PAYMENT_PROCESSING",
+        razorpayOrderId: "order_ext_multi",
+      };
+      BookingExtensionHold.findById = async () => holdObj;
+      BookingExtensionHold.findOne = () => ({ select: async () => null });
+      BookingExtensionHold.findOneAndUpdate = async (_q, update) => ({
+        ...holdObj,
+        ...(update?.$set || {}),
+      });
+      Booking.findById = async () => ({
+        _id: extBookingId,
+        listing: extListingId,
+        roomsBooked: 2,
+        status: "confirmed",
+        paymentStatus: "paid",
+        endAt: holdObj.oldEndAt,
+        extensions: [],
+      });
+      Listing.findOneAndUpdate = async () => ({
+        _id: extListingId,
+        totalRooms: 3,
+        maxGuestsPerRoom: 2,
+      });
+      Listing.updateOne = async () => ({ acknowledged: true });
+      Booking.updateMany = async () => ({ acknowledged: true });
+      BookingExtensionHold.updateMany = async () => ({ acknowledged: true });
+      Booking.find = () => ({
+        select() {
+          return this;
+        },
+        lean: async () => [
+          {
+            startAt: new Date("2027-08-02T08:30:00.000Z"),
+            endAt: new Date("2027-08-03T05:30:00.000Z"),
+            roomsBooked: 2, // 2 + 2 > 3 totalRooms!
+          },
+        ],
+      });
+      BookingExtensionHold.find = () => ({
+        select() {
+          return this;
+        },
+        lean: async () => [],
+      });
+      HostBlock.find = () => ({
+        select() {
+          return this;
+        },
+        lean: async () => [],
+      });
+      razorpayService.refundRazorpayPayment = async (arg) => {
+        extRefundCalls.push(arg);
+        return { id: `rfnd_${arg.paymentId}` };
+      };
+
+      const finRes = await bookingController.finalizeExtensionHoldPayment({
+        holdId: extHoldId,
+        orderId: "order_ext_multi",
+        paymentId: "pay_ext_multi_1",
+      });
+      assert.strictEqual(finRes.ok, false);
+      assert.strictEqual(finRes.refunded, true);
+      assert.strictEqual(extRefundCalls.length, 1);
+      assert.strictEqual(extRefundCalls[0].paymentId, "pay_ext_multi_1");
+    } finally {
+      BookingExtensionHold.findById = origExtFindById;
+      BookingExtensionHold.findOneAndUpdate = origExtFindOneAndUpdate;
+      BookingExtensionHold.find = origExtFind;
+      Booking.findById = origBookingFindById;
+      Booking.find = origBookingFind;
+      Listing.findOneAndUpdate = origListingFindOneAndUpdate;
+      Listing.updateOne = origListingUpdateOne;
+      Booking.updateMany = origBookingUpdateMany;
+      BookingExtensionHold.updateMany = origExtUpdateMany;
+      HostBlock.find = origBlockFind;
+      razorpayService.refundRazorpayPayment = origRzpRefund;
+    }
+  }
+
+  // Batch 2A-3 & 2A-4: Multi-payment refunds across initial + extensions, extension confirmation email, and extended receipt PDF
+  {
+    const refundCalls = [];
+    const origRefund = razorpayService.refundRazorpayPayment;
+    try {
+      razorpayService.refundRazorpayPayment = async ({ paymentId, amountInPaise }) => {
+        refundCalls.push({ paymentId, amountInPaise });
+        return { id: `rfnd_${paymentId}` };
+      };
+      const extendedBooking = {
+        _id: new mongoose.Types.ObjectId(),
+        listing: { title: "Heritage Stay", location: "Jaipur", country: "India", price: 1000 },
+        guest: { username: "guest", email: "guest@example.com" },
+        guestName: "Smoke Guest",
+        guestEmail: "guest@example.com",
+        guestPhone: "9876543210",
+        status: "confirmed",
+        paymentStatus: "paid",
+        razorpayPaymentId: "pay_initial_1",
+        razorpayOrderId: "order_initial_1",
+        subtotal: 2000,
+        gstAmount: 230,
+        totalAmount: 2230,
+        guests: 2,
+        roomsBooked: 1,
+        startAt: new Date("2027-09-10T08:30:00.000Z"),
+        endAt: new Date("2027-09-12T05:30:00.000Z"),
+        extensions: [
+          {
+            holdId: new mongoose.Types.ObjectId(),
+            oldEndAt: new Date("2027-09-11T05:30:00.000Z"),
+            newEndAt: new Date("2027-09-11T17:30:00.000Z"),
+            durationLabel: "12 hours",
+            subtotal: 500,
+            gstAmount: 25,
+            amount: 525,
+            razorpayPaymentId: "pay_ext_1",
+          },
+          {
+            holdId: new mongoose.Types.ObjectId(),
+            oldEndAt: new Date("2027-09-11T17:30:00.000Z"),
+            newEndAt: new Date("2027-09-12T05:30:00.000Z"),
+            durationLabel: "12 hours",
+            subtotal: 500,
+            gstAmount: 25,
+            amount: 525,
+            razorpayPaymentId: "pay_ext_2",
+          },
+        ],
+      };
+
+      const extPdf = await generatePaymentReceiptPdf(extendedBooking);
+      assert(Buffer.isBuffer(extPdf) && extPdf.length > 1000);
+      const extMail = mailerService.buildBookingExtensionEmailContent(
+        extendedBooking,
+        extendedBooking.extensions[1],
+      );
+      assert(extMail.subject.includes("Stay Extension Confirmed"));
+      assert(extMail.text.includes("pay_ext_2"));
+      assert(extMail.html.includes("2,230"));
+
+      const multiRefundResult = await bookingController.processPaidBookingRefund(
+        extendedBooking,
+        "Guest cancelled",
+        { cancellationFee: 100 },
+      );
+      assert.strictEqual(multiRefundResult.refundAmount, 2130);
+      assert.deepStrictEqual(refundCalls, [
+        { paymentId: "pay_initial_1", amountInPaise: 118000 },
+        { paymentId: "pay_ext_1", amountInPaise: 52500 },
+        { paymentId: "pay_ext_2", amountInPaise: 42500 },
+      ]);
+      assert.strictEqual(extendedBooking.refundIds.length, 3);
+    } finally {
+      razorpayService.refundRazorpayPayment = origRefund;
+    }
+  }
+
+  // Batch 2B: map.js XSS fix, receipt host privacy + check-in pass redaction, host calendar sanitization, quote oracle privacy
+  {
+    const mapJsSrc = fs.readFileSync(
+      path.join(__dirname, "..", "public/js/map.js"),
+      "utf8",
+    );
+    assert(!mapJsSrc.includes(".setHTML("), "map.js must not use .setHTML()");
+    assert(mapJsSrc.includes(".setDOMContent("), "map.js must use .setDOMContent()");
+
+    const bookingForPdf = {
+      _id: new mongoose.Types.ObjectId(),
+      listing: {
+        _id: new mongoose.Types.ObjectId(),
+        title: "Privacy Villa",
+        location: "Goa",
+        country: "India",
+        owner: new mongoose.Types.ObjectId(),
+        price: 2000,
+      },
+      guest: {
+        _id: new mongoose.Types.ObjectId(),
+        username: "privguest",
+        email: "secret.guest@example.com",
+        privacySettings: { allowHostContact: false },
+      },
+      guestName: "Priv Guest",
+      guestEmail: "secret.guest@example.com",
+      guestPhone: "9876509999",
+      status: "confirmed",
+      paymentStatus: "paid",
+      guests: 1,
+      subtotal: 2000,
+      gstAmount: 100,
+      totalAmount: 2100,
+      startAt: new Date(Date.now() + 2 * 60 * 60 * 1000),
+      endAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      razorpayPaymentId: "pay_priv_1",
+    };
+    const creds = ensureBookingCheckInCredentials(bookingForPdf);
+    bookingForPdf.checkInSecret = creds.checkInSecret;
+    bookingForPdf.checkInPinHash = creds.checkInPinHash;
+
+    let capturedPdfBytes = null;
+    const origFindById = Booking.findById;
+    try {
+      Booking.findById = () => ({
+        populate() {
+          return this;
+        },
+        then(resolve, reject) {
+          return Promise.resolve(bookingForPdf).then(resolve, reject);
+        },
+      });
+      await bookingController.downloadBookingReceipt(
+        {
+          params: { id: String(bookingForPdf._id) },
+          user: { _id: bookingForPdf.listing.owner },
+          flash() {},
+        },
+        {
+          setHeader() {},
+          send(buf) {
+            capturedPdfBytes = buf;
+            return buf;
+          },
+          redirect() {},
+        },
+      );
+      assert(Buffer.isBuffer(capturedPdfBytes));
+      const uncompressedPdf = zlib
+        .inflateSync(
+          capturedPdfBytes.subarray(
+            capturedPdfBytes.indexOf("stream\n") + 7,
+            capturedPdfBytes.indexOf("\nendstream"),
+          ),
+        )
+        .toString("latin1");
+      assert(!uncompressedPdf.includes("secret.guest@example.com"));
+      assert(!uncompressedPdf.includes("9876509999"));
+      assert(!uncompressedPdf.includes("Check-in PIN:"));
+    } finally {
+      Booking.findById = origFindById;
+    }
+
+    // Host calendar JSON strips sensitive secrets & unshared contact
+    const origListFindById = Listing.findById;
+    const origCalBookingUpdateMany = Booking.updateMany;
+    const origCalExtUpdateMany = BookingExtensionHold.updateMany;
+    const origCalExtFind = BookingExtensionHold.find;
+    const origCalBlockFind = HostBlock.find;
+    const origCalBookingFind = Booking.find;
+    try {
+      Listing.findById = () => ({
+        lean: async () => ({
+          _id: bookingForPdf.listing._id,
+          owner: bookingForPdf.listing.owner,
+          totalRooms: 2,
+          bookingLockToken: "secret_lock_token",
+        }),
+      });
+      Booking.updateMany = async () => ({ acknowledged: true });
+      BookingExtensionHold.updateMany = async () => ({ acknowledged: true });
+      BookingExtensionHold.find = () => ({
+        select() {
+          return this;
+        },
+        lean: async () => [],
+      });
+      HostBlock.find = () => ({
+        select() {
+          return this;
+        },
+        sort() {
+          return this;
+        },
+        lean: async () => [],
+      });
+      Booking.find = () => ({
+        select() {
+          return this;
+        },
+        populate() {
+          return this;
+        },
+        sort() {
+          return this;
+        },
+        lean: async () => [
+          {
+            _id: bookingForPdf._id,
+            listing: bookingForPdf.listing._id,
+            guest: bookingForPdf.guest,
+            guestEmail: "secret.guest@example.com",
+            guestPhone: "9876509999",
+            status: "confirmed",
+            checkInSecret: "TOP_SECRET_CHECKIN",
+            checkInPinHash: "TOP_SECRET_HASH",
+            razorpaySignature: "TOP_SECRET_SIG",
+          },
+        ],
+      });
+      let calJson = null;
+      await bookingController.renderHostListingCalendar(
+        {
+          params: { id: String(bookingForPdf.listing._id) },
+          query: { format: "json" },
+          headers: { accept: "application/json" },
+          user: { _id: bookingForPdf.listing.owner },
+        },
+        {
+          status() {
+            return this;
+          },
+          json(payload) {
+            calJson = payload;
+            return payload;
+          },
+        },
+      );
+      const serializedCal = JSON.stringify(calJson);
+      assert(!serializedCal.includes("secret.guest@example.com"));
+      assert(!serializedCal.includes("9876509999"));
+      assert(!serializedCal.includes("TOP_SECRET_CHECKIN"));
+      assert(!serializedCal.includes("TOP_SECRET_HASH"));
+      assert(!serializedCal.includes("TOP_SECRET_SIG"));
+      assert(!serializedCal.includes("secret_lock_token"));
+    } finally {
+      Listing.findById = origListFindById;
+      Booking.updateMany = origCalBookingUpdateMany;
+      BookingExtensionHold.updateMany = origCalExtUpdateMany;
+      BookingExtensionHold.find = origCalExtFind;
+      HostBlock.find = origCalBlockFind;
+      Booking.find = origCalBookingFind;
+    }
+
+    // Unauthenticated quote request never exposes third-party-conflict oracle
+    const origQuoteListFindById = Listing.findById;
+    const origQuoteBookingUpdateMany = Booking.updateMany;
+    const origQuoteExtUpdateMany = BookingExtensionHold.updateMany;
+    const origQuoteBookingFind = Booking.find;
+    const origQuoteExtFind = BookingExtensionHold.find;
+    const origQuoteBlockFind = HostBlock.find;
+    const origQuoteUserFind = User.find;
+    let userFindCalledForAnonQuote = false;
+    try {
+      Listing.findById = () => ({
+        lean: async () => ({
+          _id: new mongoose.Types.ObjectId(),
+          totalRooms: 2,
+          maxGuestsPerRoom: 2,
+          price: 2000,
+        }),
+      });
+      Booking.updateMany = async () => ({ acknowledged: true });
+      BookingExtensionHold.updateMany = async () => ({ acknowledged: true });
+      Booking.find = () => ({
+        select() {
+          return this;
+        },
+        sort() {
+          return this;
+        },
+        lean: async () => [],
+      });
+      BookingExtensionHold.find = () => ({
+        select() {
+          return this;
+        },
+        lean: async () => [],
+      });
+      HostBlock.find = () => ({
+        select() {
+          return this;
+        },
+        sort() {
+          return this;
+        },
+        lean: async () => [],
+      });
+      User.find = () => {
+        userFindCalledForAnonQuote = true;
+        return { select: () => ({ lean: async () => [] }) };
+      };
+      let anonQuoteJson = null;
+      await bookingController.getListingBookingQuote(
+        {
+          method: "POST",
+          params: { id: String(new mongoose.Types.ObjectId()) },
+          body: {
+            checkIn: "2028-06-10",
+            checkOut: "2028-06-12",
+            bookingForSomeoneElse: "true",
+            guestPhone: "9876543210",
+            guestEmail: "target@example.com",
+            guests: "1",
+          },
+          user: null,
+        },
+        {
+          status() {
+            return this;
+          },
+          json(payload) {
+            anonQuoteJson = payload;
+            return payload;
+          },
+        },
+      );
+      assert.strictEqual(anonQuoteJson?.available, true);
+      assert.strictEqual(userFindCalledForAnonQuote, false);
+    } finally {
+      Listing.findById = origQuoteListFindById;
+      Booking.updateMany = origQuoteBookingUpdateMany;
+      BookingExtensionHold.updateMany = origQuoteExtUpdateMany;
+      Booking.find = origQuoteBookingFind;
+      BookingExtensionHold.find = origQuoteExtFind;
+      HostBlock.find = origQuoteBlockFind;
+      User.find = origQuoteUserFind;
+    }
+
+    // Check rate limiters on booking-quote and checkin PIN verification, and Multer fileSize/files limits
+    const quoteRouteGet = listingRouter.stack.find(
+      (layer) => layer.route?.path === "/:id/booking-quote" && layer.route.methods.get,
+    );
+    const quoteRoutePost = listingRouter.stack.find(
+      (layer) => layer.route?.path === "/:id/booking-quote" && layer.route.methods.post,
+    );
+    const pinRoutePost = userRouter.stack.find(
+      (layer) =>
+        layer.route?.path === "/bookings/:id/checkin/verify-pin" && layer.route.methods.post,
+    );
+    assert(quoteRouteGet?.route.stack.length >= 2, "GET /:id/booking-quote must apply quoteLimiter");
+    assert(quoteRoutePost?.route.stack.length >= 2, "POST /:id/booking-quote must apply quoteLimiter");
+    assert(
+      pinRoutePost?.route.stack.length >= 3,
+      "POST /bookings/:id/checkin/verify-pin must apply pinVerifyLimiter + auth",
+    );
+
+    const listingCreateRoute = listingRouter.stack.find(
+      (layer) => layer.route?.path === "/" && layer.route.methods.post,
+    );
+    const profileAvatarRoute = userRouter.stack.find(
+      (layer) => layer.route?.path === "/profile/avatar" && layer.route.methods.post,
+    );
+    assert(
+      listingCreateRoute?.route.stack.length >= 4,
+      "POST /listings must apply auth, Multer upload limits, and Joi validation",
+    );
+    assert(
+      profileAvatarRoute?.route.stack.length >= 3,
+      "POST /profile/avatar must apply auth and Multer upload limits",
+    );
+
+    const listingRouteSrc = fs.readFileSync(
+      path.join(__dirname, "..", "routes/listing.js"),
+      "utf8",
+    );
+    const userRouteSrc = fs.readFileSync(
+      path.join(__dirname, "..", "routes/user.js"),
+      "utf8",
+    );
+    const appSrc = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+    assert(listingRouteSrc.includes("fileSize: 10 * 1024 * 1024"));
+    assert(userRouteSrc.includes("fileSize: 5 * 1024 * 1024"));
+    assert(appSrc.includes('err?.name === "MulterError"') && appSrc.includes("LIMIT_FILE_SIZE"));
+
+    // Atomic check-in PIN wrong-attempt lockout on Mongoose model
+    let storedAttempts = 0;
+    let storedLockedUntil = null;
+    const MockBookingModel = {
+      async findOneAndUpdate(query, update) {
+        if (storedLockedUntil && storedLockedUntil > new Date()) {
+          if (query.$or) return null;
+        }
+        if (update.$inc?.checkInVerifyAttempts) {
+          storedAttempts += update.$inc.checkInVerifyAttempts;
+        }
+        return { checkInVerifyAttempts: storedAttempts };
+      },
+      async findByIdAndUpdate(_id, update) {
+        if (update.$set?.checkInVerifyLockedUntil) {
+          storedLockedUntil = update.$set.checkInVerifyLockedUntil;
+        }
+        return {};
+      },
+    };
+    const pinDoc = {
+      ...bookingForPdf,
+      checkInVerifyAttempts: 0,
+      checkInVerifyLockedUntil: null,
+      constructor: MockBookingModel,
+    };
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      const wrongPin = creds.pin === "0000" ? "9999" : "0000";
+      const pinRes = await verifyBookingCheckInPinAttempt(pinDoc, wrongPin, {
+        now: new Date(),
+      });
+      if (attempt < 5) {
+        assert.strictEqual(pinRes.statusCode, 401);
+        assert.strictEqual(pinRes.locked, false);
+      } else {
+        assert.strictEqual(pinRes.statusCode, 429);
+        assert.strictEqual(pinRes.locked, true);
+      }
+    }
+
+    // sanitizeBookingContactForViewer strips encryptedIdNumber & internal tokens & hidden leadGuestChange contact
+    const sanitizedViewerBooking = sanitizeBookingContactForViewer(
+      {
+        _id: bookingForPdf._id,
+        listing: bookingForPdf.listing,
+        guest: bookingForPdf.guest,
+        guestEmail: "secret.guest@example.com",
+        guestPhone: "9876509999",
+        status: "confirmed",
+        checkInSecret: "HIDE_SECRET",
+        checkInPinHash: "HIDE_HASH",
+        razorpaySignature: "HIDE_SIG",
+        razorpayOrderId: "HIDE_ORDER",
+        checkInVerification: {
+          status: "verified",
+          guestDocs: [
+            {
+              guestName: "Priv Guest",
+              idType: "aadhaar",
+              encryptedIdNumber: "HIDE_ENCRYPTED_ID",
+              maskedIdNumber: "XXXX-XXXX-9999",
+            },
+          ],
+        },
+        leadGuestChange: {
+          status: "pending_approval",
+          requestedName: "Next Guest",
+          requestedEmail: "next@example.com",
+          requestedPhone: "9111122222",
+        },
+      },
+      bookingForPdf.listing.owner,
+    );
+    const sanitizedJson = JSON.stringify(sanitizedViewerBooking);
+    assert(!sanitizedJson.includes("secret.guest@example.com"));
+    assert(!sanitizedJson.includes("next@example.com"));
+    assert(!sanitizedJson.includes("HIDE_SECRET"));
+    assert(!sanitizedJson.includes("HIDE_HASH"));
+    assert(!sanitizedJson.includes("HIDE_SIG"));
+    assert(!sanitizedJson.includes("HIDE_ENCRYPTED_ID"));
+    assert(sanitizedJson.includes("XXXX-XXXX-9999"));
+
+    // index.ejs & wishlist.ejs escape single quotes inside data-gallery attributes
+    const indexEjsSrc = fs.readFileSync(
+      path.join(__dirname, "..", "views/listings/index.ejs"),
+      "utf8",
+    );
+    const wishlistEjsSrc = fs.readFileSync(
+      path.join(__dirname, "..", "views/listings/wishlist.ejs"),
+      "utf8",
+    );
+    assert(indexEjsSrc.includes(`data-gallery='<%- JSON.stringify(galleryImages.map((img) => img.url)).replace(/'/g, "&#39;") %>'`));
+    assert(wishlistEjsSrc.includes(`data-gallery='<%- JSON.stringify(galleryImages.map((img) => img.url)).replace(/'/g, "&#39;") %>'`));
+  }
 
   console.log("ALL SMOKE TESTS PASSED");
 }

@@ -29,6 +29,12 @@ const bookingExtensionHoldSchema = new Schema(
       required: true,
       index: true,
     },
+    roomsBooked: {
+      type: Number,
+      default: 1,
+      min: 1,
+      max: 500,
+    },
     oldEndAt: {
       type: Date,
       required: true,

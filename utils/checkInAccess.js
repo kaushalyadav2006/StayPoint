@@ -300,8 +300,76 @@ async function verifyBookingCheckInPinAttempt(
   const expectedHash =
     booking.checkInPinHash || hashCheckInPin(booking._id, access.pin);
   const submittedHash = hashCheckInPin(booking._id, normalizedPin);
+  const BookingModel =
+    typeof booking?.constructor?.findOneAndUpdate === "function"
+      ? booking.constructor
+      : null;
+
+  if (
+    BookingModel &&
+    booking.checkInVerifyLockedUntil &&
+    new Date(booking.checkInVerifyLockedUntil).getTime() <= now.getTime()
+  ) {
+    await BookingModel.findOneAndUpdate(
+      { _id: booking._id, checkInVerifyLockedUntil: { $lte: now } },
+      {
+        $set: { checkInVerifyAttempts: 0 },
+        $unset: { checkInVerifyLockedUntil: 1 },
+      },
+    );
+    booking.checkInVerifyAttempts = 0;
+    booking.checkInVerifyLockedUntil = undefined;
+  }
 
   if (!timingSafeEqualsHex(expectedHash, submittedHash)) {
+    if (BookingModel) {
+      const incremented = await BookingModel.findOneAndUpdate(
+        {
+          _id: booking._id,
+          $or: [
+            { checkInVerifyLockedUntil: { $exists: false } },
+            { checkInVerifyLockedUntil: null },
+            { checkInVerifyLockedUntil: { $lte: now } },
+          ],
+        },
+        { $inc: { checkInVerifyAttempts: 1 } },
+        { returnDocument: "after" },
+      );
+      if (!incremented) {
+        return {
+          ok: false,
+          statusCode: 429,
+          locked: true,
+          attemptsRemaining: 0,
+          message:
+            "Too many incorrect PIN attempts. Verification is temporarily locked for 15 minutes.",
+        };
+      }
+      const nextAttempts = Math.max(1, Number(incremented.checkInVerifyAttempts) || 1);
+      const lockedUntil =
+        nextAttempts >= MAX_PIN_ATTEMPTS
+          ? new Date(now.getTime() + PIN_LOCKOUT_MS)
+          : null;
+      if (lockedUntil) {
+        await BookingModel.findByIdAndUpdate(booking._id, {
+          $set: { checkInVerifyLockedUntil: lockedUntil },
+        });
+      }
+      booking.checkInVerifyAttempts = nextAttempts;
+      if (lockedUntil) {
+        booking.checkInVerifyLockedUntil = lockedUntil;
+      }
+      return {
+        ok: false,
+        statusCode: lockedUntil ? 429 : 401,
+        locked: Boolean(lockedUntil),
+        attemptsRemaining: Math.max(0, MAX_PIN_ATTEMPTS - nextAttempts),
+        message: lockedUntil
+          ? "Too many incorrect PIN attempts. Locked for 15 minutes."
+          : "Incorrect check-in PIN.",
+      };
+    }
+
     const nextAttempts = (Number(booking.checkInVerifyAttempts) || 0) + 1;
     const lockedUntil =
       nextAttempts >= MAX_PIN_ATTEMPTS
@@ -311,7 +379,9 @@ async function verifyBookingCheckInPinAttempt(
     if (lockedUntil) {
       booking.checkInVerifyLockedUntil = lockedUntil;
     }
-    await booking.save();
+    if (typeof booking.save === "function") {
+      await booking.save();
+    }
     return {
       ok: false,
       statusCode: lockedUntil ? 429 : 401,
@@ -323,10 +393,46 @@ async function verifyBookingCheckInPinAttempt(
     };
   }
 
-  booking.checkInVerifyAttempts = 0;
-  booking.checkInVerifyLockedUntil = undefined;
-  booking.checkedInAt = booking.checkedInAt || now;
-  await booking.save();
+  if (BookingModel) {
+    const unlockedDoc = await BookingModel.findOneAndUpdate(
+      {
+        _id: booking._id,
+        $or: [
+          { checkInVerifyLockedUntil: { $exists: false } },
+          { checkInVerifyLockedUntil: null },
+          { checkInVerifyLockedUntil: { $lte: now } },
+        ],
+      },
+      {
+        $set: {
+          checkInVerifyAttempts: 0,
+          checkedInAt: booking.checkedInAt || now,
+        },
+        $unset: { checkInVerifyLockedUntil: 1 },
+      },
+      { returnDocument: "after" },
+    );
+    if (!unlockedDoc) {
+      return {
+        ok: false,
+        statusCode: 429,
+        locked: true,
+        attemptsRemaining: 0,
+        message:
+          "Too many incorrect PIN attempts. Verification is temporarily locked for 15 minutes.",
+      };
+    }
+    booking.checkInVerifyAttempts = 0;
+    booking.checkInVerifyLockedUntil = undefined;
+    booking.checkedInAt = unlockedDoc.checkedInAt || now;
+  } else {
+    booking.checkInVerifyAttempts = 0;
+    booking.checkInVerifyLockedUntil = undefined;
+    booking.checkedInAt = booking.checkedInAt || now;
+    if (typeof booking.save === "function") {
+      await booking.save();
+    }
+  }
 
   return {
     ok: true,

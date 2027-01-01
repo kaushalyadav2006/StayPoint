@@ -157,24 +157,54 @@ listingSchema.post("findOneAndDelete", async (listing) => {
   if (listing) {
     await Review.deleteMany({ _id: { $in: listing.reviews } });
     const BookingModel = mongoose.models.Booking || require("./booking.js");
+    const BookingExtensionHoldModel =
+      mongoose.models.BookingExtensionHold || require("./bookingExtensionHold.js");
+    const HostBlockModel = mongoose.models.HostBlock || require("./hostBlock.js");
+    const now = new Date();
     const istOffsetMs = 330 * 60 * 1000;
-    const istNow = new Date(Date.now() + istOffsetMs);
+    const istNow = new Date(now.getTime() + istOffsetMs);
     const todayIst = new Date(
       Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate()) -
         istOffsetMs,
     );
-    await BookingModel.deleteMany({
-      listing: listing._id,
-      status: "awaiting_payment",
-    });
-    await BookingModel.updateMany(
-      {
+    await Promise.all([
+      BookingModel.deleteMany({
         listing: listing._id,
-        status: { $in: ["pending", "requested", "confirmed"] },
-        checkOut: { $gt: todayIst },
-      },
-      { $set: { status: "cancelled" } },
-    );
+        status: "awaiting_payment",
+      }),
+      BookingModel.updateMany(
+        {
+          listing: listing._id,
+          status: { $in: ["pending", "requested", "confirmed", "held"] },
+          $or: [
+            { endAt: { $gt: now } },
+            { endAt: { $exists: false }, checkOut: { $gt: todayIst } },
+          ],
+        },
+        {
+          $set: { status: "cancelled" },
+          $unset: { holdExpiresAt: "" },
+        },
+      ),
+      BookingExtensionHoldModel.updateMany(
+        {
+          listingId: listing._id,
+          status: { $in: ["PENDING", "PAYMENT_PROCESSING"] },
+        },
+        {
+          $set: { status: "CANCELLED" },
+        },
+      ),
+      HostBlockModel.updateMany(
+        {
+          listingId: listing._id,
+          status: "ACTIVE",
+        },
+        {
+          $set: { status: "RELEASED", releasedAt: now },
+        },
+      ),
+    ]);
   }
 });
 

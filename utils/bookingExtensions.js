@@ -186,6 +186,7 @@ function computeExtensionQuote({ listing, booking, oldEndAt, newEndAt, extension
     new Date(newEndAt).getTime() - new Date(oldEndAt).getTime(),
   );
   const exactHours = durationMs / (60 * 60 * 1000);
+  const roomsBooked = Math.max(1, Math.floor(Number(booking?.roomsBooked) || 1));
   const nightlyRate = Math.max(
     1,
     Math.round(Number(listing?.price || booking?.nightlyRate || 0)),
@@ -200,7 +201,7 @@ function computeExtensionQuote({ listing, booking, oldEndAt, newEndAt, extension
       ? Number(extCfg.hours12Percent)
       : 60;
 
-  let baseSubtotal = nightlyRate;
+  let perRoomBaseSubtotal = nightlyRate;
   let pricingMode = "nightly";
   let pricingRuleLabel = "";
   let pricingFormulaDetail = "";
@@ -208,39 +209,45 @@ function computeExtensionQuote({ listing, booking, oldEndAt, newEndAt, extension
   const fmtHrs = Math.round(exactHours * 10) / 10;
 
   if (extensionType === "night_1" || Math.abs(exactHours - 24) < 0.05) {
-    baseSubtotal = Math.max(1, nightlyRate);
+    perRoomBaseSubtotal = Math.max(1, nightlyRate);
     pricingMode = "nightly";
     pricingRuleLabel = `100% of nightly rate (₹ ${nightlyRate.toLocaleString("en-IN")})`;
-    pricingFormulaDetail = `100% × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${nightlyRate.toLocaleString("en-IN")}`;
+    pricingFormulaDetail = `100% × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${perRoomBaseSubtotal.toLocaleString("en-IN")}`;
   } else if (extensionType === "hours_6" || exactHours <= 6) {
     const floorAmt = Math.round((nightlyRate * hours6Pct) / 100);
-    baseSubtotal = Math.min(nightlyRate, Math.max(1, floorAmt));
+    perRoomBaseSubtotal = Math.min(nightlyRate, Math.max(1, floorAmt));
     capApplied = floorAmt > nightlyRate;
     pricingMode = "hybrid";
     pricingRuleLabel = `${hours6Pct}% of nightly rate`;
-    pricingFormulaDetail = `${hours6Pct}% × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${baseSubtotal.toLocaleString("en-IN")}`;
+    pricingFormulaDetail = `${hours6Pct}% × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${perRoomBaseSubtotal.toLocaleString("en-IN")}`;
   } else if (extensionType === "hours_12" || exactHours <= 12) {
     const fallbackAmt = Math.round((nightlyRate * hours12Pct) / 100);
-    baseSubtotal = Math.min(nightlyRate, Math.max(1, fallbackAmt));
+    perRoomBaseSubtotal = Math.min(nightlyRate, Math.max(1, fallbackAmt));
     capApplied = fallbackAmt > nightlyRate;
     pricingMode = "hybrid";
     pricingRuleLabel = `${hours12Pct}% of nightly rate`;
-    pricingFormulaDetail = `${hours12Pct}% × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${baseSubtotal.toLocaleString("en-IN")}`;
+    pricingFormulaDetail = `${hours12Pct}% × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${perRoomBaseSubtotal.toLocaleString("en-IN")}`;
   } else if (exactHours < 24) {
     const fallbackAmt = Math.round((nightlyRate * exactHours) / 24);
-    baseSubtotal = Math.min(nightlyRate, Math.max(1, fallbackAmt));
+    perRoomBaseSubtotal = Math.min(nightlyRate, Math.max(1, fallbackAmt));
     capApplied = fallbackAmt > nightlyRate;
     pricingMode = "hybrid";
     pricingRuleLabel = capApplied
       ? "Capped at nightly rate"
       : "Pro-rata extension pricing";
-    pricingFormulaDetail = `${fmtHrs}h / 24h × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${baseSubtotal.toLocaleString("en-IN")}`;
+    pricingFormulaDetail = `${fmtHrs}h / 24h × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${perRoomBaseSubtotal.toLocaleString("en-IN")}`;
   } else {
     const fullUnits = exactHours / 24;
-    baseSubtotal = Math.max(1, Math.round(nightlyRate * fullUnits));
+    perRoomBaseSubtotal = Math.max(1, Math.round(nightlyRate * fullUnits));
     pricingMode = "nightly";
     pricingRuleLabel = `Nightly rate (₹ ${nightlyRate.toLocaleString("en-IN")}/night)`;
-    pricingFormulaDetail = `${Math.round(fullUnits * 100) / 100} nights × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${baseSubtotal.toLocaleString("en-IN")}`;
+    pricingFormulaDetail = `${Math.round(fullUnits * 100) / 100} nights × ₹${nightlyRate.toLocaleString("en-IN")}/night = ₹${perRoomBaseSubtotal.toLocaleString("en-IN")}`;
+  }
+
+  const baseSubtotal = Math.max(1, Math.round(perRoomBaseSubtotal * roomsBooked));
+  if (roomsBooked > 1) {
+    pricingRuleLabel = `${pricingRuleLabel} × ${roomsBooked} rooms`;
+    pricingFormulaDetail = `${roomsBooked} rooms × ₹${perRoomBaseSubtotal.toLocaleString("en-IN")} = ₹${baseSubtotal.toLocaleString("en-IN")}`;
   }
 
   // Compute non-stackable single best discount across cumulative stay or extension window.
@@ -286,6 +293,7 @@ function computeExtensionQuote({ listing, booking, oldEndAt, newEndAt, extension
   return {
     startAt: new Date(oldEndAt),
     endAt: new Date(newEndAt),
+    roomsBooked,
     nightlyRate,
     hourlyRateApplied: 0,
     minChargeApplied: 0,
@@ -330,8 +338,10 @@ function computeMaxContinuousExtensionEnd({
   oldEndAt,
   requestedEndAt,
   bufferMs = 0,
+  roomsNeeded = 1,
 }) {
   const rooms = Math.max(1, Math.floor(Number(totalRooms) || 1));
+  const needed = Math.max(1, Math.floor(Number(roomsNeeded) || 1));
   const startMs = oldEndAt.getTime();
   const limitMs = requestedEndAt.getTime();
   if (limitMs <= startMs) return null;
@@ -357,7 +367,11 @@ function computeMaxContinuousExtensionEnd({
     const clampedEnd = Math.min(rawEnd, limitMs);
     if (clampedEnd <= clampedStart) continue;
 
-    normalizedIntervals.push({ startMs: clampedStart, endMs: clampedEnd });
+    normalizedIntervals.push({
+      startMs: clampedStart,
+      endMs: clampedEnd,
+      roomsBooked: Math.max(1, Math.floor(Number(item?.roomsBooked) || 1)),
+    });
     boundaries.add(clampedStart);
     boundaries.add(clampedEnd);
   }
@@ -373,10 +387,10 @@ function computeMaxContinuousExtensionEnd({
     let activeCount = 0;
     for (const item of normalizedIntervals) {
       if (item.startMs < segEnd && item.endMs > segStart) {
-        activeCount += 1;
+        activeCount += item.roomsBooked;
       }
     }
-    if (activeCount >= rooms) {
+    if (activeCount + needed > rooms) {
       break;
     }
     maxEndMs = segEnd;
@@ -397,12 +411,14 @@ function buildPartialExtensionSuggestion({
   requestedEndAt,
   bufferMs,
 }) {
+  const roomsNeeded = Math.max(1, Math.floor(Number(booking?.roomsBooked) || 1));
   const partialEndAt = computeMaxContinuousExtensionEnd({
     intervals,
     totalRooms,
     oldEndAt,
     requestedEndAt,
     bufferMs,
+    roomsNeeded,
   });
   if (!partialEndAt || partialEndAt.getTime() >= requestedEndAt.getTime()) {
     return null;

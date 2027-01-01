@@ -13,7 +13,7 @@ function formatInr(amount) {
   return `Rs. ${Number(amount || 0).toLocaleString("en-IN")}`;
 }
 
-function generatePaymentReceiptPdf(booking) {
+function generatePaymentReceiptPdf(booking, { includeCheckInPass = true } = {}) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: "A4", margin: 48 });
     const chunks = [];
@@ -23,18 +23,42 @@ function generatePaymentReceiptPdf(booking) {
     doc.on("error", reject);
 
     const listing = booking.listing || {};
+    const extensions = Array.isArray(booking.extensions) ? booking.extensions : [];
+    const quote = priceQuote(booking);
     const {
       durationLabel,
-      baseSubtotal,
       discountPercent,
       discountLabel,
       discountAmount,
-      subtotal,
-      gstAmount,
-      gstLabel,
-      totalAmount,
-    } = priceQuote(booking);
+    } = quote;
+    const extSubtotalSum = extensions.reduce(
+      (sum, ext) => sum + Math.max(0, Math.round(Number(ext?.subtotal) || 0)),
+      0,
+    );
+    const extGstSum = extensions.reduce(
+      (sum, ext) => sum + Math.max(0, Math.round(Number(ext?.gstAmount) || 0)),
+      0,
+    );
+    const hasStoredExtensions = extensions.length > 0;
+    const subtotal =
+      hasStoredExtensions && Number.isFinite(Number(booking.subtotal))
+        ? Math.round(Number(booking.subtotal))
+        : quote.subtotal;
+    const gstAmount =
+      hasStoredExtensions && Number.isFinite(Number(booking.gstAmount))
+        ? Math.round(Number(booking.gstAmount))
+        : quote.gstAmount;
+    const totalAmount =
+      hasStoredExtensions && Number.isFinite(Number(booking.totalAmount))
+        ? Math.round(Number(booking.totalAmount))
+        : quote.totalAmount;
+    const initialSubtotal = Math.max(0, subtotal - extSubtotalSum);
+    const initialGstAmount = Math.max(0, gstAmount - extGstSum);
+    const baseSubtotal = quote.baseSubtotal;
+    const gstLabel = quote.gstLabel;
     const { cancellationFee, refundAmount } = computeRefundDetails(booking);
+    const hideGuestContact = booking.hostContactAllowed === false;
+    const roomsBooked = Math.max(1, Math.floor(Number(booking.roomsBooked) || 1));
     const bookingRef = formatBookingRef(booking._id);
     const paymentStatusLabel = String(booking.paymentStatus || "unpaid").toUpperCase();
     const bookingStatusLabel = String(booking.status || "pending")
@@ -148,10 +172,23 @@ function generatePaymentReceiptPdf(booking) {
       ["Location", locationText],
       ["Check-in", booking.startAt ? formatIstDisplayDateTime(booking.startAt) : formatIstDisplayDate(booking.checkIn)],
       ["Check-out", booking.endAt ? formatIstDisplayDateTime(booking.endAt) : formatIstDisplayDate(booking.checkOut)],
-      ["Duration & Guests", `${durationLabel} · ${booking.guests} ${booking.guests === 1 ? "guest" : "guests"}`],
+      [
+        "Duration & Rooms",
+        `${durationLabel} · ${roomsBooked} ${roomsBooked === 1 ? "room" : "rooms"} · ${booking.guests} ${booking.guests === 1 ? "guest" : "guests"}`,
+      ],
       ["Guest Name", booking.guestName || booking.guest?.username || "Guest"],
-      ["Registered Email", booking.guest?.email || booking.guestEmail || "-"],
-      ["Guest Phone", booking.guestPhone || "-"],
+      [
+        "Registered Email",
+        hideGuestContact
+          ? booking.hostContactHiddenReason || "Hidden by privacy settings"
+          : booking.guest?.email || booking.guestEmail || "-",
+      ],
+      [
+        "Guest Phone",
+        hideGuestContact
+          ? booking.hostContactHiddenReason || "Hidden by privacy settings"
+          : booking.guestPhone || "-",
+      ],
     ];
 
     for (const [label, value] of rows) {
@@ -203,37 +240,83 @@ function generatePaymentReceiptPdf(booking) {
       .text("Payment & Tax Breakdown (INR)", 48, y);
 
     y += 24;
-    if (discountAmount > 0) {
+    if (hasStoredExtensions) {
       doc
         .fillColor("#555555")
         .font("Helvetica")
         .fontSize(10.5)
-        .text(`Base stay (${durationLabel})`, 48, y)
-        .text(formatInr(baseSubtotal), 340, y, { align: "right", width: 207 });
-      y += 20;
+        .text("Initial stay charges", 48, y)
+        .text(formatInr(initialSubtotal), 340, y, { align: "right", width: 207 });
+      y += 18;
       doc
-        .fillColor("#167a56")
+        .fillColor("#555555")
+        .font("Helvetica")
+        .fontSize(10)
+        .text("Initial stay GST", 48, y)
+        .text(formatInr(initialGstAmount), 340, y, { align: "right", width: 207 });
+      y += 18;
+
+      extensions.forEach((ext, idx) => {
+        if (y > 670) {
+          doc.addPage();
+          y = 56;
+        }
+        const extDur = ext.durationLabel || "Stay extension";
+        const extSub = Math.round(Number(ext.subtotal) || 0);
+        const extGst = Math.round(Number(ext.gstAmount) || 0);
+        doc
+          .fillColor("#222222")
+          .font("Helvetica-Bold")
+          .fontSize(10)
+          .text(`Extension #${idx + 1} (${extDur})`, 48, y)
+          .font("Helvetica")
+          .text(formatInr(extSub + extGst), 340, y, { align: "right", width: 207 });
+        y += 15;
+        doc
+          .fillColor("#717171")
+          .font("Helvetica")
+          .fontSize(9)
+          .text(
+            `Subtotal ${formatInr(extSub)} + GST ${formatInr(extGst)}${ext.razorpayPaymentId ? ` · ${ext.razorpayPaymentId}` : ""}`,
+            48,
+            y,
+            { width: 499 },
+          );
+        y += 18;
+      });
+    } else {
+      if (discountAmount > 0) {
+        doc
+          .fillColor("#555555")
+          .font("Helvetica")
+          .fontSize(10.5)
+          .text(`Base stay (${durationLabel})`, 48, y)
+          .text(formatInr(baseSubtotal), 340, y, { align: "right", width: 207 });
+        y += 20;
+        doc
+          .fillColor("#167a56")
+          .font("Helvetica")
+          .fontSize(10.5)
+          .text(discountLabel || `Discount (${discountPercent}%)`, 48, y)
+          .text(`-${formatInr(discountAmount)}`, 340, y, { align: "right", width: 207 });
+        y += 20;
+      }
+
+      doc
+        .fillColor("#555555")
         .font("Helvetica")
         .fontSize(10.5)
-        .text(discountLabel || `Discount (${discountPercent}%)`, 48, y)
-        .text(`-${formatInr(discountAmount)}`, 340, y, { align: "right", width: 207 });
+        .text(`Stay charges (${durationLabel})`, 48, y)
+        .text(formatInr(subtotal), 340, y, { align: "right", width: 207 });
+
       y += 20;
+      doc
+        .fillColor("#555555")
+        .font("Helvetica")
+        .fontSize(10.5)
+        .text(gstLabel || "GST", 48, y)
+        .text(formatInr(gstAmount), 340, y, { align: "right", width: 207 });
     }
-
-    doc
-      .fillColor("#555555")
-      .font("Helvetica")
-      .fontSize(10.5)
-      .text(`Stay charges (${durationLabel})`, 48, y)
-      .text(formatInr(subtotal), 340, y, { align: "right", width: 207 });
-
-    y += 20;
-    doc
-      .fillColor("#555555")
-      .font("Helvetica")
-      .fontSize(10.5)
-      .text(gstLabel || "GST", 48, y)
-      .text(formatInr(gstAmount), 340, y, { align: "right", width: 207 });
 
     if (isRefunded) {
       y += 20;
@@ -279,9 +362,23 @@ function generatePaymentReceiptPdf(booking) {
       });
 
     // Razorpay Transaction Metadata
-    y += 36;
+    y += 30;
+    const extPaymentIds = extensions
+      .map((ext) => String(ext?.razorpayPaymentId || "").trim())
+      .filter(Boolean);
+    const refundList = Array.isArray(booking.refundIds) && booking.refundIds.length
+      ? booking.refundIds
+      : booking.refundId
+        ? [booking.refundId]
+        : [];
+    const extraTxLines = (extPaymentIds.length ? 1 : 0) + (refundList.length ? 2 : 0);
+    const txBoxHeight = 58 + extraTxLines * 14;
+    if (y + txBoxHeight > 730) {
+      doc.addPage();
+      y = 56;
+    }
     doc
-      .roundedRect(48, y, 499, booking.refundId ? 92 : 58, 8)
+      .roundedRect(48, y, 499, txBoxHeight, 8)
       .fillColor("#FAF7F5")
       .fill();
 
@@ -291,25 +388,42 @@ function generatePaymentReceiptPdf(booking) {
       .fontSize(9)
       .text("RAZORPAY TRANSACTION REFERENCE", 64, y + 12);
 
+    let txY = y + 28;
     doc
       .fillColor("#222222")
       .font("Helvetica")
       .fontSize(9.5)
-      .text(`Payment ID: ${booking.razorpayPaymentId || "N/A"}`, 64, y + 28)
-      .text(`Order ID: ${booking.razorpayOrderId || "N/A"}`, 64, y + 42);
+      .text(`Payment ID: ${booking.razorpayPaymentId || "N/A"}`, 64, txY);
+    txY += 14;
+    doc.text(`Order ID: ${booking.razorpayOrderId || "N/A"}`, 64, txY);
+    txY += 14;
 
-    if (booking.refundId) {
-      doc.text(`Refund ID: ${booking.refundId}`, 64, y + 56);
+    if (extPaymentIds.length) {
+      doc.text(`Extension Payment IDs: ${extPaymentIds.join(", ")}`, 64, txY, {
+        width: 467,
+      });
+      txY += 14;
+    }
+
+    if (refundList.length) {
+      doc.text(`Refund ID(s): ${refundList.join(", ")}`, 64, txY, { width: 467 });
+      txY += 14;
       doc.text(
         `Refunded On: ${formatIstDisplayDate(booking.refundedAt || booking.updatedAt || new Date())}`,
         64,
-        y + 70,
+        txY,
       );
     }
 
-    // Check-in Guide & Access Pass (unlocked only inside permitted check-in window)
-    const checkInAccess = resolveBookingCheckInAccess(booking);
-    y += booking.refundId ? 106 : 72;
+    // Check-in Guide & Access Pass (unlocked only for the booking guest inside permitted window)
+    const checkInAccess = includeCheckInPass
+      ? resolveBookingCheckInAccess(booking)
+      : { unlocked: false, state: "restricted" };
+    y += txBoxHeight + 14;
+    if (checkInAccess.unlocked && y > 650) {
+      doc.addPage();
+      y = 56;
+    }
     if (checkInAccess.unlocked && y < 650) {
       const guide = checkInAccess.guide || {};
       const guideLines = [
@@ -357,7 +471,12 @@ function generatePaymentReceiptPdf(booking) {
           }
         }
       }
-    } else if (checkInAccess.state === "locked" && y < 705) {
+      y += boxHeight;
+    } else if (checkInAccess.state === "locked") {
+      if (y > 700) {
+        doc.addPage();
+        y = 56;
+      }
       doc
         .roundedRect(48, y, 499, 40, 8)
         .fillColor("#FAF7F5")
@@ -376,9 +495,13 @@ function generatePaymentReceiptPdf(booking) {
           64,
           y + 23,
         );
+      y += 40;
     }
 
     // Footer
+    if (y > 742) {
+      doc.addPage();
+    }
     doc
       .fillColor("#9A8E89")
       .font("Helvetica")

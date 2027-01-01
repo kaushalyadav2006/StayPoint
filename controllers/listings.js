@@ -1,5 +1,6 @@
 const Listing = require("../models/listing");
 const Booking = require("../models/booking");
+const BookingExtensionHold = require("../models/bookingExtensionHold");
 const User = require("../models/user");
 const mongoose = require("mongoose");
 const mbxGeocoding = require("@mapbox/mapbox-sdk/services/geocoding");
@@ -870,11 +871,16 @@ module.exports.destroyListing = async (req, res) => {
     return res.redirect(redirectTarget);
   }
 
+  const now = new Date();
+  const todayIst = getTodayIst();
   const activePaidBooking = await Booking.exists({
     listing: listing._id,
-    status: { $in: ["pending", "requested", "confirmed"] },
+    status: { $in: ["pending", "requested", "confirmed", "held"] },
     paymentStatus: "paid",
-    checkOut: { $gt: getTodayIst() },
+    $or: [
+      { endAt: { $gt: now } },
+      { endAt: { $exists: false }, checkOut: { $gt: todayIst } },
+    ],
   });
   if (activePaidBooking) {
     req.flash(
@@ -884,7 +890,27 @@ module.exports.destroyListing = async (req, res) => {
     return res.redirect(redirectTarget);
   }
 
-  const deletedListing = await Listing.findByIdAndDelete(id);
+  const [activeHeldBooking, activeExtensionHold] = await Promise.all([
+    Booking.exists({
+      listing: listing._id,
+      status: "held",
+      holdExpiresAt: { $gt: now },
+    }),
+    BookingExtensionHold.exists({
+      listingId: listing._id,
+      status: { $in: ["PENDING", "PAYMENT_PROCESSING"] },
+      expiresAt: { $gt: now },
+    }),
+  ]);
+  if (activeHeldBooking || activeExtensionHold) {
+    req.flash(
+      "error",
+      "This listing has an active payment checkout in progress. Please try again in a few minutes.",
+    );
+    return res.redirect(redirectTarget);
+  }
+
+  const deletedListing = await Listing.findByIdAndDelete(listing._id);
   if (!deletedListing) {
     req.flash("error", "Listing you requested does not exist or was removed.");
     return res.redirect(redirectTarget);

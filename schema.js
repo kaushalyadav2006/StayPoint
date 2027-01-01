@@ -9,6 +9,21 @@ const GUEST_GENDERS = [
   "prefer-not-to-say",
 ];
 
+function normalizePhoneDigits(rawValue) {
+  let cleaned = String(rawValue || "")
+    .trim()
+    .replace(/[\s\-().]/g, "");
+  if (cleaned.startsWith("+")) {
+    cleaned = cleaned.slice(1);
+  }
+  if (/^91\d{10}$/.test(cleaned)) {
+    cleaned = cleaned.slice(2);
+  } else if (/^0\d{10}$/.test(cleaned)) {
+    cleaned = cleaned.slice(1);
+  }
+  return cleaned;
+}
+
 module.exports.listingSchema = Joi.object({
   listing: Joi.object({
     title: Joi.string().required(),
@@ -117,23 +132,52 @@ module.exports.bookingSchema = Joi.object({
     adults: Joi.number().integer().min(1).max(10000).optional(),
     children: Joi.number().integer().min(0).max(10000).optional(),
     infants: Joi.number().integer().min(0).max(10000).optional(),
-    guestEmail: Joi.string()
-      .trim()
-      .email({ tlds: { allow: true } })
-      .pattern(EMAIL_REGEX)
-      .required()
-      .messages({
-        "string.email": "Please enter a valid email address (e.g. name@example.com).",
-        "string.pattern.base": "Please enter a valid email address (e.g. name@example.com).",
-        "string.empty": "Please enter your email address.",
-      }),
+    bookingForSomeoneElse: Joi.any().optional(),
+    guestEmail: Joi.when("bookingForSomeoneElse", {
+      is: Joi.valid(true, "true", "on", "1", 1),
+      then: Joi.string()
+        .trim()
+        .lowercase()
+        .allow("", null)
+        .optional()
+        .custom((value, helpers) => {
+          if (!value) return "";
+          if (!EMAIL_REGEX.test(value)) return helpers.error("string.email");
+          return value;
+        })
+        .messages({
+          "string.email":
+            "Please enter a valid email address (e.g. name@example.com).",
+        }),
+      otherwise: Joi.string()
+        .trim()
+        .lowercase()
+        .email({ tlds: { allow: true } })
+        .pattern(EMAIL_REGEX)
+        .required()
+        .messages({
+          "string.email":
+            "Please enter a valid email address (e.g. name@example.com).",
+          "string.pattern.base":
+            "Please enter a valid email address (e.g. name@example.com).",
+          "string.empty": "Please enter your email address.",
+          "any.required": "Please enter your email address.",
+        }),
+    }),
     guestPhone: Joi.string()
       .trim()
-      .pattern(PHONE_10_DIGIT_REGEX)
       .required()
+      .custom((value, helpers) => {
+        const normalized = normalizePhoneDigits(value);
+        if (!PHONE_10_DIGIT_REGEX.test(normalized)) {
+          return helpers.error("string.pattern.base");
+        }
+        return normalized;
+      })
       .messages({
         "string.pattern.base": "Phone number must be exactly 10 digits.",
         "string.empty": "Please enter a 10-digit phone number.",
+        "any.required": "Please enter a 10-digit phone number.",
       }),
     checkIn: Joi.date().optional().messages({
       "date.base": "Please select a valid check-in date.",

@@ -267,7 +267,21 @@ app.use((req, res, next) => {
 
 // error handler (ONLY ONE)
 app.use((err, req, res, next) => {
+  if (res.headersSent) {
+    return next(err);
+  }
   let { statusCode = 500, message = "Something went wrong" } = err;
+  if (err?.name === "MulterError") {
+    statusCode = 400;
+    if (err.code === "LIMIT_FILE_SIZE") {
+      message = "Uploaded image is too large. Please keep each file under the upload limit.";
+    } else if (err.code === "LIMIT_FILE_COUNT") {
+      message = "Too many images uploaded at once.";
+    }
+  }
+  if (isProduction && statusCode >= 500) {
+    message = "Something went wrong. Please try again later.";
+  }
   const wantsJson =
     req.xhr ||
     (typeof req.get === "function" &&

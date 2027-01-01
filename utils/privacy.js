@@ -94,6 +94,31 @@ function canShareContactWithHost(booking) {
  * Strips guest contact fields unless the viewer is the booking guest
  * or the listing host of a confirmed booking where contact sharing is enabled.
  */
+function stripSensitiveInternalFields(plain, { maskLeadContact = false } = {}) {
+  delete plain.checkInSecret;
+  delete plain.checkInPinHash;
+  delete plain.razorpaySignature;
+  delete plain.razorpayOrderId;
+  if (plain.checkInVerification && Array.isArray(plain.checkInVerification.guestDocs)) {
+    plain.checkInVerification = {
+      ...plain.checkInVerification,
+      guestDocs: plain.checkInVerification.guestDocs.map((doc) => {
+        if (!doc || typeof doc !== "object") return doc;
+        const { encryptedIdNumber, ...safeDoc } = doc;
+        return safeDoc;
+      }),
+    };
+  }
+  if (maskLeadContact && plain.leadGuestChange) {
+    plain.leadGuestChange = {
+      ...plain.leadGuestChange,
+      requestedEmail: "",
+      requestedPhone: "",
+    };
+  }
+  return plain;
+}
+
 function sanitizeBookingContactForViewer(booking, viewerUserId, hostOwnerIdOverride = null) {
   if (!booking) return null;
   const plain = typeof booking.toObject === "function" ? booking.toObject() : { ...booking };
@@ -113,25 +138,28 @@ function sanitizeBookingContactForViewer(booking, viewerUserId, hostOwnerIdOverr
   );
 
   if (isBookingGuest) {
-    return {
+    return stripSensitiveInternalFields({
       ...plain,
       hostContactAllowed: true,
       hostContactHiddenReason: "",
-    };
+    });
   }
 
   if (!isListingHost) {
     const cleanGuest = guestObj
       ? { _id: guestId, username: guestObj.username }
       : guestId;
-    return {
-      ...plain,
-      guest: cleanGuest,
-      guestEmail: undefined,
-      guestPhone: undefined,
-      hostContactAllowed: false,
-      hostContactHiddenReason: "Unauthorized.",
-    };
+    return stripSensitiveInternalFields(
+      {
+        ...plain,
+        guest: cleanGuest,
+        guestEmail: undefined,
+        guestPhone: undefined,
+        hostContactAllowed: false,
+        hostContactHiddenReason: "Unauthorized.",
+      },
+      { maskLeadContact: true },
+    );
   }
 
   const shareStatus = getHostContactShareStatus(plain);
@@ -142,12 +170,12 @@ function sanitizeBookingContactForViewer(booking, viewerUserId, hostOwnerIdOverr
           username: guestObj.username,
         }
       : guestId;
-    return {
+    return stripSensitiveInternalFields({
       ...plain,
       guest: cleanGuest,
       hostContactAllowed: true,
       hostContactHiddenReason: "",
-    };
+    });
   }
 
   const cleanGuest = guestObj
@@ -157,14 +185,17 @@ function sanitizeBookingContactForViewer(booking, viewerUserId, hostOwnerIdOverr
       }
     : guestId;
 
-  return {
-    ...plain,
-    guest: cleanGuest,
-    guestEmail: "",
-    guestPhone: "",
-    hostContactAllowed: false,
-    hostContactHiddenReason: shareStatus.reason,
-  };
+  return stripSensitiveInternalFields(
+    {
+      ...plain,
+      guest: cleanGuest,
+      guestEmail: "",
+      guestPhone: "",
+      hostContactAllowed: false,
+      hostContactHiddenReason: shareStatus.reason,
+    },
+    { maskLeadContact: true },
+  );
 }
 
 module.exports = {

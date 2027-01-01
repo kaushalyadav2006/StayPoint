@@ -40,6 +40,41 @@ module.exports.paymentLimiter = rateLimit({
   },
 });
 
+module.exports.quoteLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    return res.status(429).json({
+      ok: false,
+      available: false,
+      message: "Too many quote requests. Please slow down and try again shortly.",
+    });
+  },
+});
+
+module.exports.pinVerifyLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    const message =
+      "Too many check-in PIN verification attempts. Please try again in 15 minutes.";
+    const wantsJson =
+      req.xhr ||
+      (typeof req.get === "function" &&
+        String(req.get("Accept") || "").includes("application/json")) ||
+      req.is?.("application/json");
+    if (wantsJson) {
+      return res.status(429).json({ ok: false, locked: true, message });
+    }
+    if (typeof req.flash === "function") req.flash("error", message);
+    return res.status(429).redirect(req.get("Referrer") || "/host/bookings");
+  },
+});
+
 module.exports.isloggedIn = (req, res, next) => {
   if (!req.isAuthenticated() || req.user?.isDeleted) {
     //redirectUrl save
@@ -142,7 +177,7 @@ module.exports.validateListing = (req, res, next) => {
   let { error } = listingSchema.validate(req.body);
 
   if (error) {
-    let errorMsg = error.details.map((el) => el.message);
+    let errorMsg = error.details.map((el) => el.message).join(", ");
     throw new ExpressError(400, errorMsg);
   } else {
     next();
@@ -153,7 +188,7 @@ module.exports.validateReview = (req, res, next) => {
   let { error } = reviewSchema.validate(req.body);
 
   if (error) {
-    let errorMsg = error.details.map((el) => el.message);
+    let errorMsg = error.details.map((el) => el.message).join(", ");
     throw new ExpressError(400, errorMsg);
   } else {
     next();

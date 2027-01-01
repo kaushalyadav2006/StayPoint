@@ -50,6 +50,33 @@ function computeBookingCommissionSnapshot(booking) {
   };
 }
 
+function serializeUpcomingBookingItem(
+  booking,
+  startMs,
+  endMs,
+  listingTitleById,
+) {
+  const listingId = String(booking?.listing?._id || booking?.listing || "");
+  const listingTitle =
+    booking?.listing?.title ||
+    (listingId ? listingTitleById.get(listingId) : "") ||
+    "StayPoint Listing";
+  return {
+    bookingId: String(booking?._id || ""),
+    _id: booking?._id,
+    guestName: booking?.guestName || booking?.guest?.username || "Guest",
+    listingTitle,
+    startAt: !Number.isNaN(startMs)
+      ? new Date(startMs)
+      : booking?.startAt || booking?.checkIn || null,
+    endAt: !Number.isNaN(endMs)
+      ? new Date(endMs)
+      : booking?.endAt || booking?.checkOut || null,
+    roomsBooked: Math.max(1, Math.floor(Number(booking?.roomsBooked) || 1)),
+    status: booking?.status || "confirmed",
+  };
+}
+
 function computeHostAnalytics({
   listings = [],
   bookings = [],
@@ -71,8 +98,12 @@ function computeHostAnalytics({
   const monthDurationMs = Math.max(MS_PER_HOUR, monthEndMs - monthStartMs);
 
   let totalRoomsAcrossListings = 0;
+  const listingTitleById = new Map();
   for (const l of listings) {
     totalRoomsAcrossListings += Math.max(1, Math.floor(Number(l?.totalRooms) || 1));
+    if (l?._id) {
+      listingTitleById.set(String(l._id), String(l.title || "").trim());
+    }
   }
   const totalCapacityRoomMs = totalRoomsAcrossListings * monthDurationMs;
 
@@ -131,10 +162,14 @@ function computeHostAnalytics({
       }
 
       if (!Number.isNaN(startMs) && startMs >= nowMs && startMs <= nowMs + UPCOMING_WINDOW_MS) {
-        upcomingCheckIns.push(booking);
+        upcomingCheckIns.push(
+          serializeUpcomingBookingItem(booking, startMs, endMs, listingTitleById),
+        );
       }
       if (!Number.isNaN(endMs) && endMs >= nowMs && endMs <= nowMs + UPCOMING_WINDOW_MS) {
-        upcomingCheckOuts.push(booking);
+        upcomingCheckOuts.push(
+          serializeUpcomingBookingItem(booking, startMs, endMs, listingTitleById),
+        );
       }
     }
   }

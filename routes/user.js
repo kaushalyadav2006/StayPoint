@@ -11,12 +11,19 @@ const {
   isOwner,
   authLimiter,
   paymentLimiter,
+  pinVerifyLimiter,
 } = require("../middleware.js");
 const userController = require("../controllers/user.js");
 const bookingController = require("../controllers/bookings.js");
 const multer = require("multer");
 const { storage } = require("../cloudConfig.js");
-const upload = multer({ storage });
+const upload = multer({
+  storage,
+  limits: {
+    fileSize: 5 * 1024 * 1024,
+    files: 1,
+  },
+});
 
 router
   .route("/signup")
@@ -236,6 +243,7 @@ router.get("/terms", userController.renderTermsPage);
 
 router.post(
   "/bookings/:id/checkin/verify-pin",
+  pinVerifyLimiter,
   isloggedIn,
   wrapAsync(bookingController.verifyBookingCheckInPin),
 );

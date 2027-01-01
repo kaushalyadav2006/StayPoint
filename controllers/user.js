@@ -683,37 +683,39 @@ module.exports.updateProfile = async (req, res, next) => {
     .replace(/\r\n/g, "\n")
     .trim();
 
-  if (cleanFullName && (cleanFullName.length < 2 || cleanFullName.length > 80)) {
-    req.flash("error", "Full name must be between 2 and 80 characters.");
+  const failValidation = async (message) => {
+    if (req.file?.filename) {
+      await destroyCloudinaryAsset(req.file.filename);
+    }
+    req.flash("error", message);
     return res.redirect(targetRedirect);
+  };
+
+  if (cleanFullName && (cleanFullName.length < 2 || cleanFullName.length > 80)) {
+    return failValidation("Full name must be between 2 and 80 characters.");
   }
 
   if (cleanUsername.length < 2 || cleanUsername.length > 40) {
-    req.flash("error", "Username must be between 2 and 40 characters.");
-    return res.redirect(targetRedirect);
+    return failValidation("Username must be between 2 and 40 characters.");
   }
 
   if (!ALLOWED_PROFILE_GENDERS.has(cleanGender)) {
-    req.flash("error", "Please select a valid gender option.");
-    return res.redirect(targetRedirect);
+    return failValidation("Please select a valid gender option.");
   }
 
   let parsedAge = null;
   if (rawAge !== "") {
     if (!/^\d+$/.test(rawAge)) {
-      req.flash("error", "Please enter a valid whole-number age between 1 and 120.");
-      return res.redirect(targetRedirect);
+      return failValidation("Please enter a valid whole-number age between 1 and 120.");
     }
     parsedAge = Number(rawAge);
     if (!Number.isInteger(parsedAge) || parsedAge < 1 || parsedAge > 120) {
-      req.flash("error", "Please enter a valid age between 1 and 120.");
-      return res.redirect(targetRedirect);
+      return failValidation("Please enter a valid age between 1 and 120.");
     }
   }
 
   if (cleanBio.length > 240) {
-    req.flash("error", "Bio must be 240 characters or fewer.");
-    return res.redirect(targetRedirect);
+    return failValidation("Bio must be 240 characters or fewer.");
   }
 
   const duplicateUsername = await User.findOne({
@@ -722,8 +724,7 @@ module.exports.updateProfile = async (req, res, next) => {
   }).select("_id");
 
   if (duplicateUsername) {
-    req.flash("error", "That username is already taken. Please choose another.");
-    return res.redirect(targetRedirect);
+    return failValidation("That username is already taken. Please choose another.");
   }
 
   const previousFilename = req.user.profilePicture?.filename;

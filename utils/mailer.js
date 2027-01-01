@@ -852,6 +852,163 @@ async function sendBookingConfirmationEmail(bookingIdOrDoc) {
   }
 }
 
+function buildBookingExtensionEmailContent(booking, extensionHold = null) {
+  const listing = booking.listing || {};
+  const mapUrl = getListingMapUrl(listing);
+  const bookingIdStr = String(booking._id);
+  const bookingRef = formatBookingRef(bookingIdStr);
+  const listingName = listing.title || "StayPoint Property";
+  const propertyLocation =
+    [listing.location, listing.country].filter(Boolean).join(", ") || "StayPoint";
+  const guestName = booking.guestName || booking.guest?.username || "Guest";
+  const recipientDisplayName =
+    booking.bookingForSomeoneElse && booking.guest?.username
+      ? `@${booking.guest.username}`
+      : guestName;
+
+  const latestExt =
+    extensionHold ||
+    (Array.isArray(booking.extensions) && booking.extensions.length
+      ? booking.extensions[booking.extensions.length - 1]
+      : null);
+  const oldEndLabel = formatIstDisplayDateTime(
+    latestExt?.oldEndAt || booking.endAt || booking.checkOut,
+  );
+  const newEndLabel = formatIstDisplayDateTime(
+    latestExt?.newEndAt || booking.endAt || booking.checkOut,
+  );
+  const extDurationLabel = latestExt?.durationLabel || "Stay extension";
+  const extSubtotal = Math.round(Number(latestExt?.subtotal) || 0);
+  const extGstAmount = Math.round(Number(latestExt?.gstAmount) || 0);
+  const extTotal = Math.round(
+    Number(latestExt?.amount) || extSubtotal + extGstAmount,
+  );
+  const totalAmount = Math.round(Number(booking.totalAmount) || extTotal);
+  const paymentId =
+    latestExt?.razorpayPaymentId || booking.razorpayPaymentId || "Verified";
+
+  const subject = `Stay Extension Confirmed #${bookingRef} – ${listingName}`;
+  const text = [
+    `Hi ${recipientDisplayName},`,
+    "",
+    `Your stay extension for ${listingName} is confirmed.`,
+    `Booking ID: ${bookingIdStr}`,
+    `Previous Check-out: ${oldEndLabel}`,
+    `Updated Check-out: ${newEndLabel}`,
+    `Extension Duration: +${extDurationLabel}`,
+    `Extension Subtotal: Rs. ${extSubtotal.toLocaleString("en-IN")}`,
+    `Extension GST: Rs. ${extGstAmount.toLocaleString("en-IN")}`,
+    `Extension Paid: Rs. ${extTotal.toLocaleString("en-IN")} (Payment ID: ${paymentId})`,
+    `Updated Booking Total: Rs. ${totalAmount.toLocaleString("en-IN")}`,
+    ...(mapUrl ? [`Map: ${mapUrl}`] : []),
+    "",
+    "Your updated StayPoint payment receipt PDF is attached to this email.",
+  ].join("\n");
+
+  const html = renderEmailLayout({
+    title: "Stay Extension Confirmed",
+    intro: `Hi ${recipientDisplayName}, your stay at ${listingName} has been extended. Your updated check-out time and receipt PDF are attached.`,
+    listingName,
+    propertyLocation,
+    mapUrl,
+    preheader: `Stay extended (+${extDurationLabel}) at ${listingName}. Updated check-out: ${newEndLabel}.`,
+    statusLabel: "EXTENDED & PAID",
+    statusColor: "#167a56",
+    ctaLabel: "View updated booking",
+    ctaUrl: `${STAYPOINT_BASE_URL}/bookings/${encodeURIComponent(bookingIdStr)}`,
+    footerNote: "Your updated StayPoint PDF receipt is attached to this email.",
+    metaRows: [
+      ["Booking ID", bookingIdStr],
+      ["Previous Check-out", oldEndLabel],
+      ["Updated Check-out", newEndLabel],
+      ["Extension", `+${extDurationLabel}`],
+      ["Extension Payment ID", paymentId],
+    ],
+    guestRows: getBookingGuestDetails(booking),
+    summaryRows: [
+      {
+        label: `Extension charges (+${extDurationLabel})`,
+        value: `₹ ${extSubtotal.toLocaleString("en-IN")}`,
+      },
+      {
+        label: "Extension GST",
+        value: `₹ ${extGstAmount.toLocaleString("en-IN")}`,
+      },
+      {
+        label: "Extension Paid",
+        value: `₹ ${extTotal.toLocaleString("en-IN")}`,
+      },
+      {
+        label: "Updated Booking Total",
+        value: `₹ ${totalAmount.toLocaleString("en-IN")}`,
+        isTotal: true,
+      },
+    ],
+  });
+
+  return { subject, text, html, bookingRef };
+}
+
+async function sendBookingExtensionEmail(bookingIdOrDoc, extensionHold = null) {
+  const bookingId = bookingIdOrDoc?._id || bookingIdOrDoc;
+  if (!bookingId) return { sent: false, reason: "missing-booking-id" };
+
+  const booking = await Booking.findById(bookingId)
+    .populate("listing")
+    .populate("guest", "username email phone privacySettings isDeleted");
+  if (!booking || booking.paymentStatus !== "paid") {
+    return { sent: false, reason: "booking-not-eligible" };
+  }
+
+  const recipient = String(
+    booking.guest?.email || booking.guestEmail || "",
+  ).trim();
+  if (!recipient) {
+    return { sent: false, reason: "missing-recipient" };
+  }
+
+  try {
+    const { subject, text, html, bookingRef } =
+      buildBookingExtensionEmailContent(booking, extensionHold);
+    const pdfBuffer = await generatePaymentReceiptPdf(booking);
+
+    const primaryResult = await deliverMail({
+      to: recipient,
+      subject,
+      text,
+      html,
+      attachments: [
+        {
+          filename: `StayPoint-Receipt-${bookingRef}.pdf`,
+          content: pdfBuffer,
+          contentType: "application/pdf",
+        },
+      ],
+    });
+
+    const optionalGuestCopy = String(booking.guestEmail || "").trim().toLowerCase();
+    if (
+      booking.bookingForSomeoneElse &&
+      optionalGuestCopy &&
+      optionalGuestCopy !== recipient.toLowerCase()
+    ) {
+      await deliverMail({
+        to: optionalGuestCopy,
+        subject,
+        text,
+        html,
+      }).catch((err) => {
+        console.warn("Optional third-party extension copy delivery failed:", err?.message || err);
+      });
+    }
+
+    return primaryResult;
+  } catch (err) {
+    console.error("Failed to send extension confirmation email:", err);
+    return { sent: false, error: err.message };
+  }
+}
+
 async function sendHostNewBookingEmail(bookingIdOrDoc) {
   const bookingId = bookingIdOrDoc?._id || bookingIdOrDoc;
   if (!bookingId) return { sent: false, reason: "missing-booking-id" };
@@ -1263,9 +1420,11 @@ async function sendEmailChangeOtp({ to, username, code } = {}) {
 module.exports = {
   deliverMail,
   buildBookingConfirmationEmailContent,
+  buildBookingExtensionEmailContent,
   buildHostNewBookingEmailContent,
   buildBookingStatusUpdateEmailContent,
   sendBookingConfirmationEmail,
+  sendBookingExtensionEmail,
   sendHostNewBookingEmail,
   sendBookingStatusUpdateEmail,
   sendPasswordResetEmail,

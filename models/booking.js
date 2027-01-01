@@ -288,6 +288,12 @@ const bookingSchema = new Schema(
       type: String,
       trim: true,
     },
+    refundIds: [
+      {
+        type: String,
+        trim: true,
+      },
+    ],
     cancellationFee: {
       type: Number,
       default: 0,
@@ -381,6 +387,7 @@ const bookingSchema = new Schema(
         roomReassignmentRequired: { type: Boolean, default: false },
         razorpayOrderId: { type: String, trim: true },
         razorpayPaymentId: { type: String, trim: true },
+        refundId: { type: String, trim: true },
         paidAt: { type: Date },
       },
     ],
