@@ -495,7 +495,7 @@ html.dark-mode .theme-menu-item > i {
   grid-template-columns: auto 1px auto 1px auto auto;
   align-items: center;
   width: fit-content;
-  max-width: calc(100vw - 540px);
+  max-width: 100%;
   height: 44px;
   padding: 4px 6px 4px 12px;
   border: 1px solid #e4dcd8;
@@ -1038,15 +1038,12 @@ html.dark-mode .nav-pill-sep {
     padding-inline: 24px;
   }
   .search-region {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 460px;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: min(620px, calc(100% - 540px));
-    max-width: none;
     margin: 0 !important;
     transition: top 0.35s cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -1055,6 +1052,16 @@ html.dark-mode .nav-pill-sep {
   }
   .theme-toggle {
     margin-left: auto;
+  }
+}
+@media (min-width: 1200px) {
+  .search-region {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(620px, calc(100% - 540px));
+    max-width: none;
   }
 }
 
@@ -1132,7 +1139,7 @@ html.dark-mode .signup-link:hover {
 body:has(.listings-hero) .site-navbar:not(.show-nav-search) .search-region {
   display: none !important;
 }
-@media (min-width: 768px) and (max-width: 992px) {
+@media (min-width: 768px) and (max-width: 991.98px) {
   body:has(.listings-hero)
     .site-navbar:not(.is-search-expanded)
     .search-region {
@@ -1167,7 +1174,7 @@ body:has(.listings-hero) .site-navbar.show-nav-search .search-region {
   animation: navSearchReveal 0.18s ease;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767.98px) {
   .site-navbar {
     min-height: 64px;
     padding: 8px 0;

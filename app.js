@@ -233,7 +233,9 @@ app.use(async (req, res, next) => {
   res.locals.mapToken = process.env.MAP_TOKEN || "";
   res.locals.priceQuote = priceQuote;
   res.locals.computeGuestCancellationDetails = computeGuestCancellationDetails;
-  res.locals.currentPath = req.path || "/";
+  const rawReqPath = req.path || "/";
+  res.locals.currentPath =
+    rawReqPath.length > 1 ? rawReqPath.replace(/\/+$/, "") || "/" : rawReqPath;
   res.locals.mobileSuggestedDestinations = [];
   if (
     req.method === "GET" &&

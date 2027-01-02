@@ -614,7 +614,7 @@ html.dark-mode .required-star {
   border: 1px solid #e4dad6;
   border-radius: 0.68rem;
   color: #312a28;
-  background: #fffdfb;
+  background-color: #fffdfb;
   font: inherit;
   font-size: 0.84rem;
   box-shadow: none;
@@ -1164,7 +1164,13 @@ html.dark-mode .new-field .form-control,
 html.dark-mode .new-field .form-select {
   border-color: #4a4140;
   color: #f5eeee;
-  background: #2a2525;
+  background-color: #2a2525;
+  color-scheme: dark;
+}
+html.dark-mode .new-form-section-title > span,
+html.dark-mode .photo-upload-icon {
+  background: #3a1f26;
+  color: #ff6b81;
 }
 html.dark-mode .new-field .form-control::placeholder {
   color: #9d9290;
@@ -1262,11 +1268,9 @@ html.dark-mode .new-preview-placeholder {
   .profile-overview-grid {
     grid-template-columns: 1fr;
   }
-  input:not(#heroWhereInput):not(.search-inp):not([type="date"]),
-  select:not(.country-select):not(.m-filter-select),
-  textarea,
-  .form-control,
-  .form-select {
+  .new-listing-page :is(input, select, textarea, .form-control, .form-select),
+  .edit-listing-page :is(input, select, textarea, .form-control, .form-select),
+  .host-calendar-page :is(input, select, textarea, .form-control, .form-select) {
     font-size: max(1rem, 0.86rem);
   }
 }
@@ -1888,6 +1892,16 @@ html.dark-mode .sp-wizard-steps-nav li.is-active {
   background: #33161e;
   border-color: #e11d48;
   color: #ffffff;
+}
+
+html.dark-mode .sp-wizard-steps-nav li.is-complete {
+  background: #182e25;
+  border-color: #275341;
+  color: #6ee7b7;
+}
+
+html.dark-mode .sp-wizard-gst-box small {
+  color: #b7a8ab;
 }
 
 html.dark-mode .sp-wizard-gst-box,

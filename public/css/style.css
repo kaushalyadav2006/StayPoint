@@ -1028,7 +1028,48 @@ html {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.85rem 1rem;
+}
+.hero-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0.6rem 1.25rem;
+  border: 1px solid #c22d43;
+  border-radius: 999px;
+  background: #c22d43;
+  color: #ffffff;
+  font-size: 0.86rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.14s ease;
+}
+.hero-primary:hover,
+.hero-primary:focus-visible {
+  border-color: #a82337;
+  background: #a82337;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+html.dark-mode .hero-primary {
+  border-color: #e11d48;
+  background: #e11d48;
+  color: #ffffff;
+}
+html.dark-mode .hero-primary:hover,
+html.dark-mode .hero-primary:focus-visible {
+  border-color: #f43f5e;
+  background: #f43f5e;
+  color: #ffffff;
 }
 .empty-host-link {
   color: #ff385c;
@@ -1256,7 +1297,7 @@ html.dark-mode .host-banner-icon {
   }
 }
 
-@media (min-width: 768px) and (max-width: 992px) {
+@media (min-width: 768px) and (max-width: 991.98px) {
   body:has(.listings-hero) .site-navbar {
     border-bottom: 1px solid #eee8e5;
   }
@@ -1752,7 +1793,7 @@ html.dark-mode .listings-hero {
 .dark-mode .hero-search-segment {
   border-color: #363131;
 }
-@media (max-width: 992px) {
+@media (max-width: 991.98px) {
   html.dark-mode .hero-search-bar {
     border-color: #362f2f;
     background: #231f1f;
@@ -1775,7 +1816,7 @@ html.dark-mode .listings-hero {
     color: #b7aca8;
   }
 }
-@media (max-width: 768px) {
+@media (max-width: 767.98px) {
   html.dark-mode .listings-hero {
     border: 0;
     background: transparent;
@@ -2032,7 +2073,7 @@ html.dark-mode .site-footer {
   color: #ff7183;
   margin: 0 0.2rem;
 }
-@media (max-width: 768px) {
+@media (max-width: 767.98px) {
   .footer-brand-block,
   .footer-note {
     grid-column: 1 / -1;
@@ -2135,7 +2176,7 @@ html.dark-mode .site-footer {
 .footer-bottom a:hover {
   color: #ff385c;
 }
-@media (max-width: 768px) {
+@media (max-width: 767.98px) {
   .site-footer {
     margin-top: 1.25rem;
   }
@@ -2275,7 +2316,7 @@ html.dark-mode .flash-error .flash-icon {
   background: #63343d;
 }
 
-@media (max-width: 576px) {
+@media (max-width: 575.98px) {
   .flash-stack {
     width: min(100% - 1.2rem, 760px);
     margin-top: 0.85rem;
@@ -2380,7 +2421,7 @@ html.dark-mode .flash-close {
   }
 }
 
-@media (max-width: 576px) {
+@media (max-width: 575.98px) {
   .flash-stack {
     top: 5.2rem;
     right: 0.6rem;

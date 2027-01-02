@@ -380,6 +380,14 @@ html.dark-mode body:has(.sp-bd-page) {
 .sp-bd-state-banner.is-error p {
   color: #6f2230;
 }
+.sp-bd-state-banner.is-info {
+  background: #f0f6ff;
+  border-color: #cfe0fc;
+  color: #1e4b8f;
+}
+.sp-bd-state-banner.is-info p {
+  color: #2f5492;
+}
 
 /* Desktop 2-column grid (~65% / ~35%) */
 .sp-bd-main-grid {
@@ -1175,10 +1183,60 @@ html.dark-mode .sp-bd-page {
   --sp-bd-success: #6ee7b7;
   --sp-bd-success-bg: #182e25;
 }
+html.dark-mode .sp-bd-btn-dark {
+  background: #f5eff0;
+  border-color: #f5eff0;
+  color: #1c1819;
+}
+html.dark-mode .sp-bd-btn-dark:hover {
+  background: #e2d8da;
+  border-color: #e2d8da;
+  color: #1c1819;
+}
 html.dark-mode .sp-bd-btn-outline:hover,
 html.dark-mode .sp-bd-btn-outline.is-active {
   background: #2c2627;
   border-color: #f5eff0;
+}
+html.dark-mode .sp-bd-status-badge.is-pending,
+html.dark-mode .sp-bd-status-badge.is-awaiting_payment,
+html.dark-mode .sp-bd-status-badge.is-held,
+html.dark-mode .sp-bd-pass-pill.is-locked,
+html.dark-mode .sp-bd-pass-pill.is-pending,
+html.dark-mode .sp-bd-pay-pill.is-unpaid {
+  background: #382c16;
+  color: #fbbf24;
+}
+html.dark-mode .sp-bd-status-badge.is-cancelled,
+html.dark-mode .sp-bd-status-badge.is-declined,
+html.dark-mode .sp-bd-pass-pill.is-expired,
+html.dark-mode .sp-bd-pay-pill.is-refunded,
+html.dark-mode .sp-bd-thirdparty-badge {
+  background: #3b1d23;
+  color: #fda4af;
+}
+html.dark-mode .sp-bd-state-banner.is-completed,
+html.dark-mode .sp-bd-pass-locked.is-verified,
+html.dark-mode .sp-bd-guest-role.is-primary {
+  border-color: #275341;
+}
+html.dark-mode .sp-bd-state-banner.is-cancelled,
+html.dark-mode .sp-bd-state-banner.is-error {
+  background: #3b1d23;
+  border-color: #692e36;
+  color: #fda4af;
+}
+html.dark-mode .sp-bd-state-banner.is-cancelled p,
+html.dark-mode .sp-bd-state-banner.is-error p {
+  color: #fecdd3;
+}
+html.dark-mode .sp-bd-state-banner.is-info {
+  background: #1b283b;
+  border-color: #304b70;
+  color: #93c5fd;
+}
+html.dark-mode .sp-bd-state-banner.is-info p {
+  color: #bfdbfe;
 }
 html.dark-mode .sp-bd-mobile-bar {
   background: #1c1819;

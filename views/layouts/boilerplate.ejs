@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>StayPoint</title>
+    <script>
+      try {
+        if (localStorage.getItem("staypoint-theme") === "dark") {
+          document.documentElement.classList.add("dark-mode");
+          document.documentElement.dataset.bsTheme = "dark";
+        } else {
+          document.documentElement.dataset.bsTheme = "light";
+        }
+      } catch (e) {}
+    </script>
     <meta name="theme-color" content="#ff385c" />
     <meta property="og:title" content="StayPoint" />
     <meta
@@ -47,7 +57,9 @@
     <link rel="stylesheet" href="/css/rating.css" />
   </head>
   <%
-    const activePath = typeof currentPath === "string" ? currentPath : "/";
+    const rawPath = typeof currentPath === "string" ? currentPath : "/";
+    const activePath =
+      rawPath.length > 1 ? rawPath.replace(/\/+$/, "") || "/" : rawPath;
     const isProfilePage = activePath.startsWith("/profile");
     const isListingsIndexPage = activePath === "/" || activePath === "/listings";
     const showGlobalMobileSearch = !isProfilePage && !isListingsIndexPage;

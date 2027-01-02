@@ -1704,7 +1704,9 @@ html.dark-mode .sp-btn-sm-confirm {
 }
 
 .sp-status-text.is-pending,
-.sp-status-text.is-requested {
+.sp-status-text.is-requested,
+.sp-status-text.is-held,
+.sp-status-text.is-awaiting_payment {
   border-color: rgba(180, 109, 12, 0.25);
   background: rgba(180, 109, 12, 0.09);
   color: #9e5f08;
@@ -1724,7 +1726,9 @@ html.dark-mode .sp-status-text.is-confirmed {
 }
 
 html.dark-mode .sp-status-text.is-pending,
-html.dark-mode .sp-status-text.is-requested {
+html.dark-mode .sp-status-text.is-requested,
+html.dark-mode .sp-status-text.is-held,
+html.dark-mode .sp-status-text.is-awaiting_payment {
   border-color: rgba(244, 199, 107, 0.28);
   background: rgba(244, 199, 107, 0.11);
   color: #f4c76b;
@@ -2160,6 +2164,9 @@ html.dark-mode .sp-status-text.is-declined {
   transition:
     border-color 0.16s ease,
     background-color 0.16s ease;
+}
+.sp-check-row.is-locked-row {
+  cursor: default;
 }
 
 .sp-check-row:hover {
@@ -3418,7 +3425,7 @@ html.dark-mode .my-listing-request-guest,
 html.dark-mode .my-listing-requests-header small {
   color: #aaa09d;
 }
-@media (max-width: 760px) {
+@media (max-width: 767.98px) {
   .my-listings-page {
     padding: 1rem 0 3rem;
   }
@@ -3516,7 +3523,7 @@ html.dark-mode .my-listing-requests-header small {
     width: 100%;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 767.98px) {
   .profile-summary-grid {
     grid-template-columns: 1fr;
   }

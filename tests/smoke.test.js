@@ -3452,6 +3452,109 @@ async function run() {
     assert(wishlistEjsSrc.includes(`data-gallery='<%- JSON.stringify(galleryImages.map((img) => img.url)).replace(/'/g, "&#39;") %>'`));
   }
 
+  // Batch 3: UI, Dark mode & Responsive Polish checks
+  {
+    const boilerplateHtml = await ejs.renderFile(
+      path.join(__dirname, "..", "views/layouts/boilerplate.ejs"),
+      {
+        body: "<div>Listing Index Body</div>",
+        currentPath: "/listings/",
+        currUser: null,
+        activeAccountMode: "guest",
+        canHost: false,
+        canHostAccount: false,
+        success: [],
+        error: [],
+        mobileSuggestedDestinations: [],
+      },
+    );
+    const headCloseIdx = boilerplateHtml.indexOf("</head>");
+    const headHtml = boilerplateHtml.slice(0, headCloseIdx);
+    assert(
+      headHtml.includes('localStorage.getItem("staypoint-theme") === "dark"'),
+      "Early dark-mode class initialization must live inside <head>",
+    );
+    assert(
+      headHtml.indexOf("staypoint-theme") < headHtml.indexOf('rel="stylesheet"'),
+      "Inline dark-mode initialization must execute before stylesheets",
+    );
+    assert(
+      !boilerplateHtml.includes('class="m-global-top-wrap"') &&
+        !boilerplateHtml.includes('id="mobileFullSearchModal"'),
+      "/listings/ trailing-slash path must not render duplicate global mobile search header/modal",
+    );
+
+    const bdEjsSrc = fs.readFileSync(
+      path.join(__dirname, "..", "views/users/booking-details.ejs"),
+      "utf8",
+    );
+    const backdropMatches = bdEjsSrc.match(/id="spBdQuickBackdrop"/g) || [];
+    assert.strictEqual(
+      backdropMatches.length,
+      1,
+      "booking-details.ejs must render #spBdQuickBackdrop only once",
+    );
+
+    const bdCss = fs.readFileSync(
+      path.join(__dirname, "..", "public/css/booking-details.css"),
+      "utf8",
+    );
+    assert(
+      bdCss.includes("html.dark-mode .sp-bd-btn-dark") &&
+        bdCss.includes("color: #1c1819;"),
+      "booking-details.css must fix .sp-bd-btn-dark text contrast in dark mode",
+    );
+    assert(bdCss.includes(".sp-bd-state-banner.is-info"));
+
+    const bookingsCss = fs.readFileSync(
+      path.join(__dirname, "..", "public/css/bookings.css"),
+      "utf8",
+    );
+    assert(
+      /html\.dark-mode \.booking-card-details-link\s*\{[^}]*background:\s*#241f20/s.test(
+        bookingsCss.slice(bookingsCss.indexOf(".booking-history-card.is-cancelled")),
+      ),
+      "bookings.css must set dark background on desktop .booking-card-details-link",
+    );
+
+    const redesignCss = fs.readFileSync(
+      path.join(__dirname, "..", "public/css/listing-redesign.css"),
+      "utf8",
+    );
+    assert(
+      redesignCss.includes("--sp-ink: #f5eff0;") &&
+        redesignCss.includes("--sp-line-soft: #352d2f;"),
+      "listing-redesign.css must override --sp-ink and --sp-line-soft in dark mode",
+    );
+    assert(redesignCss.includes(".sp-estimate-label-stack"));
+
+    const styleCss = fs.readFileSync(
+      path.join(__dirname, "..", "public/css/style.css"),
+      "utf8",
+    );
+    assert(styleCss.includes(".hero-primary {"), "style.css must define .hero-primary");
+
+    for (const cssFile of [
+      "style.css",
+      "navbar.css",
+      "filter.css",
+      "bookings.css",
+      "wishlist.css",
+      "auth.css",
+      "legal.css",
+      "profile.css",
+    ]) {
+      const cssSrc = fs.readFileSync(
+        path.join(__dirname, "..", "public/css", cssFile),
+        "utf8",
+      );
+      assert(
+        !/max-width:\s*(768px|992px|576px|760px)/.test(cssSrc),
+        `${cssFile} must use .98px upper bounds (no exact 768px/992px/576px/760px collisions)`,
+      );
+    }
+  }
+
   console.log("ALL SMOKE TESTS PASSED");
 }
 

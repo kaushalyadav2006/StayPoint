@@ -1782,6 +1782,15 @@ body:has(.sp-redesign-page) {
   font-size: 0.8rem;
   color: #665b5d;
 }
+.sp-estimate-label-stack {
+  display: grid;
+  gap: 2px;
+}
+.sp-estimate-sub {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--sp-soft);
+}
 .sp-cancellation-row strong {
   color: var(--sp-ink);
   font-weight: 700;
@@ -2108,6 +2117,12 @@ html.dark-mode .booking-change-dates-hint {
 
 /* Dark mode */
 html.dark-mode {
+  --sp-ink: #f5eff0;
+  --sp-soft: #b7a8ab;
+  --sp-line: #3f3537;
+  --sp-line-soft: #352d2f;
+  --sp-white: #1c1819;
+
   body:has(.sp-redesign-page),
   .sp-redesign-page,
   .sp-booking-card,
@@ -2121,6 +2136,30 @@ html.dark-mode {
     background: #1c1819;
     color: #f5eff0;
     border-color: #3f3537;
+  }
+  .sp-grouped-picker-box,
+  .sp-dates-split-box {
+    background: #1c1819;
+    border-color: #3f3537;
+  }
+  .sp-grouped-picker-box:focus-within {
+    border-color: #f5eff0;
+  }
+  .sp-grouped-picker-box .sp-grouped-guests {
+    border-top-color: #352d2f;
+  }
+  .sp-existing-stay-line,
+  .sp-redesign-page .booking-cancellation-policy {
+    background: #241f20;
+    border-color: #3f3537;
+    color: #b7a8ab;
+  }
+  .sp-redesign-page .booking-cancellation-policy p {
+    border-top-color: #3f3537;
+    color: #b7a8ab;
+  }
+  .sp-booking-form .sp-select-control {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%23f5eff0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
   .sp-show-header h1,
   .sp-host-summary-row h2,
@@ -2827,7 +2866,16 @@ html.dark-mode .sp-estimate-box {
 }
 html.dark-mode .sp-cancellation-head,
 html.dark-mode .sp-cancellation-summary,
-html.dark-mode .sp-cancellation-row strong {
+html.dark-mode .sp-estimate-label-stack {
+  display: grid;
+  gap: 2px;
+}
+.sp-estimate-sub {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--sp-soft);
+}
+.sp-cancellation-row strong {
   color: #f5eff0;
 }
 html.dark-mode .sp-cancellation-body {

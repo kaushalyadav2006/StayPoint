@@ -389,7 +389,7 @@ html.dark-mode .bookings-empty-icon {
   color: #fff;
   background: #dc2626;
 }
-@media (max-width: 768px) {
+@media (max-width: 767.98px) {
   body:has(.bookings-page) {
     background: #fdfbf9;
   }
@@ -417,6 +417,18 @@ html.dark-mode .bookings-empty-icon {
   .bookings-hero .section-kicker,
   .bookings-hero p {
     display: none;
+  }
+  .host-calendar-page .bookings-hero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .host-calendar-page .bookings-hero p {
+    display: block;
+    font-size: 0.78rem;
+  }
+  .host-calendar-top-links {
+    width: 100%;
+    flex-wrap: wrap;
   }
   .bookings-hero h1 {
     font-size: 1.2rem;
@@ -600,7 +612,48 @@ html.dark-mode .booking-history-card.is-cancelled {
   background: #231b1c;
 }
 html.dark-mode .booking-card-details-link {
-  color: #e4e4e7;
+  border-color: #3f3537;
+  background: #241f20;
+  color: #f5eff0;
+}
+html.dark-mode .booking-card-details-link:hover {
+  border-color: #f5eff0;
+  background: #2e2729;
+  color: #ffffff;
+}
+html.dark-mode .booking-card-details-link.is-primary-link {
+  border-color: #c22d43;
+  background: #c22d43;
+  color: #ffffff;
+}
+html.dark-mode .booking-card-details-link.is-primary-link:hover {
+  border-color: #a82337;
+  background: #a82337;
+  color: #ffffff;
+}
+html.dark-mode .booking-card-details-link.booking-pay-mini {
+  border-color: #ff385c;
+  background: #2a181d;
+  color: #fda4af;
+}
+html.dark-mode .booking-history-placeholder {
+  background: #1c1819;
+  color: #b7a8ab;
+}
+html.dark-mode .sp-booking-today-chip {
+  background: #182e25;
+  color: #6ee7b7;
+}
+html.dark-mode .booking-history-details small {
+  color: #b7a8ab;
+}
+.host-upcoming-empty {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  color: #71686b;
+}
+html.dark-mode .host-upcoming-empty {
+  color: #b7a8ab;
 }
 html.dark-mode .cancel-booking-btn {
   border-color: #703239;
@@ -886,7 +939,7 @@ html.dark-mode .decline-booking-btn {
   color: #ffb1b8;
   background: #3a1f23;
 }
-@media (max-width: 768px) {
+@media (max-width: 767.98px) {
   .host-bookings-toolbar {
     margin: 0.7rem 0 0.55rem;
   }
@@ -2313,7 +2366,10 @@ html.dark-mode .booking-extension-option-btn.is-active {
   font-weight: 600;
 }
 .booking-pay-mini {
-  color: #ff385c !important;
+  color: #ff385c;
+}
+.booking-card-details-link.booking-pay-mini {
+  color: #ffffff;
 }
 html.dark-mode .booking-topbar-back {
   border-color: #3d3335;
@@ -2438,7 +2494,7 @@ html.dark-mode .booking-detail-status-pill.booking-status-awaiting_payment {
     position: static;
   }
 }
-@media (max-width: 768px) {
+@media (max-width: 767.98px) {
   .booking-details-page {
     padding: 0.75rem 0 2.5rem;
   }

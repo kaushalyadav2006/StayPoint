@@ -1729,7 +1729,21 @@ html.dark-mode .show-card-footer {
 html.dark-mode .review-composer textarea {
   border-color: #4a4140;
   color: #f1ece9;
-  background: #2a2525;
+  background-color: #2a2525;
+}
+html.dark-mode .review-submit-btn {
+  color: #1c1819;
+  background: #f5eff0;
+}
+html.dark-mode .review-submit-btn i {
+  color: #c22d43;
+}
+html.dark-mode .review-submit-btn:hover {
+  color: #ffffff;
+  background: #ff385c;
+}
+html.dark-mode .review-submit-btn:hover i {
+  color: #ffffff;
 }
 html.dark-mode .show-guest-demographics-heading h3,
 html.dark-mode .show-guest-accordion-summary,

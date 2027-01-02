@@ -1,7 +1,10 @@
 (() => {
   const root = document.documentElement;
   const toggles = Array.from(new Set(document.querySelectorAll("[data-theme-toggle], #themeToggle")));
-  const savedTheme = localStorage.getItem("staypoint-theme");
+  let savedTheme = null;
+  try {
+    savedTheme = localStorage.getItem("staypoint-theme");
+  } catch {}
   if (savedTheme === "dark") {
     root.classList.add("dark-mode");
     root.dataset.bsTheme = "dark";
@@ -27,7 +30,9 @@
   toggles.forEach((toggle) => {
     toggle.addEventListener("click", () => {
       root.classList.toggle("dark-mode");
-      localStorage.setItem("staypoint-theme", root.classList.contains("dark-mode") ? "dark" : "light");
+      try {
+        localStorage.setItem("staypoint-theme", root.classList.contains("dark-mode") ? "dark" : "light");
+      } catch {}
       syncToggles();
     });
   });
