@@ -268,6 +268,10 @@ module.exports.requestRecoveryOtp = async (req, res) => {
         code,
       });
       if (!delivery.sent) {
+        console.error(
+          "Account recovery OTP was not sent:",
+          delivery.reason || delivery.error || "unknown delivery failure",
+        );
         clearRecoveryOtp(user);
         await user.save();
         delete req.session.recoveryFlow;
