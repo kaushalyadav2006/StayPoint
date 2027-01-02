@@ -1828,16 +1828,75 @@ async function run() {
       "utf8",
     ),
   );
+  const requestRecoveryHtml = forgotTemplate({
+    layout: () => "",
+    recoveryStep: "request",
+    recoveryFlow: null,
+    maskedRecoveryEmail: "",
+    resendCooldownSeconds: 0,
+    verifiedAccount: null,
+    openPasswordForm: false,
+    recoverySuccess: null,
+  });
+  assert(requestRecoveryHtml.includes("Recover your access"));
+  assert(
+    requestRecoveryHtml.includes(
+      "Enter your registered email. We&#39;ll send a code to help you get back in.",
+    ) ||
+      requestRecoveryHtml.includes(
+        "Enter your registered email. We'll send a code to help you get back in.",
+      ),
+  );
+  assert(!requestRecoveryHtml.includes("auth-mode-tabs"));
+  assert(!requestRecoveryHtml.includes("Forgot username"));
+  assert(
+    !requestRecoveryHtml.includes(
+      "Verify your registered email to recover your username or set a fresh password.",
+    ),
+  );
+
   const otpRecoveryHtml = forgotTemplate({
     layout: () => "",
-    mode: "password",
-    recoveredAccount: null,
-    recoveryFlow: { mode: "password", email: "traveler@example.com" },
+    recoveryStep: "verify",
+    recoveryFlow: { email: "traveler@example.com" },
     maskedRecoveryEmail: "t*******@example.com",
+    resendCooldownSeconds: 45,
+    verifiedAccount: null,
+    openPasswordForm: false,
+    recoverySuccess: null,
   });
   assert(otpRecoveryHtml.includes("/forgot/verify-otp"));
   assert(otpRecoveryHtml.includes("t*******@example.com"));
-  assert(otpRecoveryHtml.includes("Verify &amp; reset password"));
+  assert(otpRecoveryHtml.includes("Verify code"));
+  assert(otpRecoveryHtml.includes("Resend code in 45s"));
+
+  const verifiedRecoveryHtml = forgotTemplate({
+    layout: () => "",
+    recoveryStep: "verified",
+    recoveryFlow: null,
+    maskedRecoveryEmail: "",
+    resendCooldownSeconds: 0,
+    verifiedAccount: { username: "staytraveler" },
+    openPasswordForm: false,
+    recoverySuccess: null,
+  });
+  assert(verifiedRecoveryHtml.includes("@staytraveler"));
+  assert(verifiedRecoveryHtml.includes("Set new password"));
+  assert(verifiedRecoveryHtml.includes("Back to log in"));
+  assert(verifiedRecoveryHtml.includes('id="recoveryResetPasswordPanel" class="auth-reset-panel" hidden'));
+
+  const completeRecoveryHtml = forgotTemplate({
+    layout: () => "",
+    recoveryStep: "complete",
+    recoveryFlow: null,
+    maskedRecoveryEmail: "",
+    resendCooldownSeconds: 0,
+    verifiedAccount: null,
+    openPasswordForm: false,
+    recoverySuccess: { username: "staytraveler" },
+  });
+  assert(completeRecoveryHtml.includes("Password updated"));
+  assert(completeRecoveryHtml.includes("/login?username=staytraveler"));
 
   const signupTemplate = ejs.compile(
     fs.readFileSync(
@@ -3552,6 +3611,261 @@ async function run() {
         !/max-width:\s*(768px|992px|576px|760px)/.test(cssSrc),
         `${cssFile} must use .98px upper bounds (no exact 768px/992px/576px/760px collisions)`,
       );
+    }
+  }
+
+  // Batch 4: Unified Account Recovery flow & security tests
+  {
+    assert(userRoutes.includes("POST /forgot/reset-password"));
+    assert(userRoutes.includes("POST /forgot/restart"));
+
+    const originalEnvSecret = process.env.SECRET;
+    process.env.SECRET = process.env.SECRET || "smoke-recovery-secret";
+    const originalMethods = {
+      findOne: User.findOne,
+      findOneAndUpdate: User.findOneAndUpdate,
+      sendRecoveryOtpEmail: mailerService.sendRecoveryOtpEmail,
+    };
+
+    try {
+      let dbUser = null;
+      let sentMailCount = 0;
+      let lastSentCode = "";
+      let lastPasswordSet = "";
+
+      User.findOne = (query = {}) => {
+        const matchEmail = (candidateEmail) => {
+          if (!dbUser || dbUser.isDeleted) return false;
+          if (query.email instanceof RegExp) {
+            return query.email.test(dbUser.email);
+          }
+          if (typeof query.email === "string") {
+            return dbUser.email === query.email;
+          }
+          if (query.resetPasswordTokenHash) {
+            return (
+              dbUser.resetPasswordTokenHash === query.resetPasswordTokenHash &&
+              dbUser.resetPasswordExpiresAt &&
+              dbUser.resetPasswordExpiresAt > new Date()
+            );
+          }
+          return Boolean(candidateEmail);
+        };
+        const result = matchEmail(dbUser?.email) ? dbUser : null;
+        return {
+          select: async () => result,
+          then: (resolve, reject) => Promise.resolve(result).then(resolve, reject),
+        };
+      };
+
+      User.findOneAndUpdate = async (filter, update) => {
+        if (!dbUser || dbUser.isDeleted) return null;
+        if (filter._id && String(filter._id) !== String(dbUser._id)) return null;
+        if (filter.recoveryOtpHash && filter.recoveryOtpHash !== dbUser.recoveryOtpHash) {
+          return null;
+        }
+        if (filter.recoveryOtpExpiresAt?.$gt && !(dbUser.recoveryOtpExpiresAt > filter.recoveryOtpExpiresAt.$gt)) {
+          return null;
+        }
+        if (filter.recoveryOtpAttempts?.$lt && !(dbUser.recoveryOtpAttempts < filter.recoveryOtpAttempts.$lt)) {
+          return null;
+        }
+        if (filter.resetPasswordTokenHash && filter.resetPasswordTokenHash !== dbUser.resetPasswordTokenHash) {
+          return null;
+        }
+        if (filter.resetPasswordExpiresAt?.$gt && !(dbUser.resetPasswordExpiresAt > filter.resetPasswordExpiresAt.$gt)) {
+          return null;
+        }
+        if (update.$inc?.recoveryOtpAttempts) {
+          dbUser.recoveryOtpAttempts += update.$inc.recoveryOtpAttempts;
+        }
+        if (update.$unset) {
+          for (const key of Object.keys(update.$unset)) {
+            dbUser[key] = undefined;
+          }
+        }
+        if (update.$set) {
+          Object.assign(dbUser, update.$set);
+        }
+        return dbUser;
+      };
+
+      mailerService.sendRecoveryOtpEmail = async ({ code }) => {
+        sentMailCount += 1;
+        lastSentCode = code;
+        return { sent: true, messageId: "mock-id" };
+      };
+
+      const makeRes = () => ({
+        redirectedTo: null,
+        renderedView: null,
+        renderedLocals: null,
+        redirect(target) {
+          this.redirectedTo = target;
+          return this;
+        },
+        render(view, locals) {
+          this.renderedView = view;
+          this.renderedLocals = locals;
+          return this;
+        },
+      });
+
+      const runWithFlash = async (handler, req) => {
+        const flashes = [];
+        req.flash = (type, msg) => flashes.push({ type, msg });
+        const res = makeRes();
+        await handler(req, res);
+        return { res, flashes };
+      };
+
+      // Non-enumeration: unregistered email returns identical neutral message and reveals no username
+      const unregSession = {};
+      const unregReqRes = await runWithFlash(userController.requestRecoveryOtp, {
+        body: { email: "nobody@example.com" },
+        session: unregSession,
+      });
+      assert.strictEqual(unregReqRes.res.redirectedTo, "/forgot");
+      assert.strictEqual(
+        unregReqRes.flashes[0].msg,
+        "If an account exists for this email, we've sent a code.",
+      );
+      assert.strictEqual(sentMailCount, 0);
+
+      // Cooldown enforced on server for unregistered session resend too
+      const unregResendRes = await runWithFlash(userController.requestRecoveryOtp, {
+        body: { action: "resend" },
+        session: unregSession,
+      });
+      assert.strictEqual(unregResendRes.flashes[0].type, "error");
+      assert(unregResendRes.flashes[0].msg.includes("Please wait"));
+
+      // Registered user flow
+      dbUser = {
+        _id: new mongoose.Types.ObjectId(),
+        username: "secret_traveler",
+        email: "secret@example.com",
+        isDeleted: false,
+        recoveryOtpAttempts: 0,
+        async save() {
+          return this;
+        },
+        async setPassword(pw) {
+          lastPasswordSet = pw;
+        },
+      };
+
+      const regSession = {};
+      const regReqRes = await runWithFlash(userController.requestRecoveryOtp, {
+        body: { email: "secret@example.com" },
+        session: regSession,
+      });
+      assert.strictEqual(
+        regReqRes.flashes[0].msg,
+        "If an account exists for this email, we've sent a code.",
+      );
+      assert.strictEqual(sentMailCount, 1);
+      assert(/^\d{6}$/.test(lastSentCode));
+
+      // Verify step must NOT expose username before OTP verification
+      const verifyPageRes = await runWithFlash(userController.renderForgotForm, {
+        session: regSession,
+      });
+      assert.strictEqual(verifyPageRes.res.renderedLocals.recoveryStep, "verify");
+      assert.strictEqual(verifyPageRes.res.renderedLocals.verifiedAccount, null);
+      assert(verifyPageRes.res.renderedLocals.resendCooldownSeconds > 0);
+
+      // Wrong OTP decrements remaining attempts & denies verification
+      const wrongCode = lastSentCode === "000000" ? "111111" : "000000";
+      const wrongRes = await runWithFlash(userController.verifyRecoveryOtp, {
+        body: { otp: wrongCode },
+        session: regSession,
+      });
+      assert.strictEqual(dbUser.recoveryOtpAttempts, 1);
+      assert(wrongRes.flashes[0].msg.includes("4 attempts remaining"));
+      assert(!regSession.recoveryVerified);
+
+      // Expired OTP rejected & invalidated
+      dbUser.recoveryOtpExpiresAt = new Date(Date.now() - 1000);
+      const expiredRes = await runWithFlash(userController.verifyRecoveryOtp, {
+        body: { otp: lastSentCode },
+        session: regSession,
+      });
+      assert(expiredRes.flashes[0].msg.includes("expired"));
+      assert.strictEqual(dbUser.recoveryOtpHash, undefined);
+      assert.strictEqual(regSession.recoveryFlow, undefined);
+
+      // Request fresh code after cooldown expires & verify single-use
+      dbUser.recoveryOtpSentAt = new Date(Date.now() - 65 * 1000);
+      await runWithFlash(userController.requestRecoveryOtp, {
+        body: { email: "secret@example.com" },
+        session: regSession,
+      });
+      const validCode = lastSentCode;
+
+      const verifyOk = await runWithFlash(userController.verifyRecoveryOtp, {
+        body: { otp: validCode },
+        session: regSession,
+      });
+      assert.strictEqual(verifyOk.res.redirectedTo, "/forgot");
+      assert(regSession.recoveryVerified?.token);
+      assert.strictEqual(dbUser.recoveryOtpHash, undefined);
+
+      // Verified view exposes username with password form closed initially
+      const verifiedView = await runWithFlash(userController.renderForgotForm, {
+        session: regSession,
+      });
+      assert.strictEqual(verifiedView.res.renderedLocals.recoveryStep, "verified");
+      assert.strictEqual(
+        verifiedView.res.renderedLocals.verifiedAccount.username,
+        "secret_traveler",
+      );
+
+      // Code works only once: re-verifying same OTP fails even with spoofed recoveryFlow
+      const replaySession = {
+        recoveryFlow: { email: "secret@example.com", cooldownUntil: Date.now() + 60000 },
+      };
+      const replayRes = await runWithFlash(userController.verifyRecoveryOtp, {
+        body: { otp: validCode },
+        session: replaySession,
+      });
+      assert(replayRes.flashes[0].msg.includes("invalid or expired"));
+
+      // Reset password via unified route & verify single-use token
+      const savedToken = regSession.recoveryVerified.token;
+      const resetOk = await runWithFlash(userController.resetPasswordWithToken, {
+        body: { password: "NewPassword@2027", confirmPassword: "NewPassword@2027" },
+        params: {},
+        session: regSession,
+      });
+      assert.strictEqual(lastPasswordSet, "NewPassword@2027");
+      assert.strictEqual(resetOk.res.redirectedTo, "/forgot");
+      assert.strictEqual(dbUser.resetPasswordTokenHash, undefined);
+      assert.strictEqual(regSession.recoveryVerified, undefined);
+
+      // Complete view renders success & login link
+      const completeView = await runWithFlash(userController.renderForgotForm, {
+        session: regSession,
+      });
+      assert.strictEqual(completeView.res.renderedLocals.recoveryStep, "complete");
+      assert.strictEqual(
+        completeView.res.renderedLocals.recoverySuccess.username,
+        "secret_traveler",
+      );
+
+      // Reset token works only once
+      const replayReset = await runWithFlash(userController.resetPasswordWithToken, {
+        body: { password: "OtherPassword@2027", confirmPassword: "OtherPassword@2027" },
+        params: { token: savedToken },
+        session: {},
+      });
+      assert.strictEqual(replayReset.flashes[0].type, "error");
+    } finally {
+      User.findOne = originalMethods.findOne;
+      User.findOneAndUpdate = originalMethods.findOneAndUpdate;
+      mailerService.sendRecoveryOtpEmail = originalMethods.sendRecoveryOtpEmail;
+      if (originalEnvSecret === undefined) delete process.env.SECRET;
+      else process.env.SECRET = originalEnvSecret;
     }
   }
 

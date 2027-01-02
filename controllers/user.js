@@ -205,6 +205,13 @@ function isRecoveryOtpMatch(code, storedHash) {
   );
 }
 
+const RECOVERY_OTP_TTL_MS = 10 * 60 * 1000;
+const RECOVERY_COOLDOWN_MS = 60 * 1000;
+const RECOVERY_MAX_ATTEMPTS = 5;
+const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
+const NEUTRAL_RECOVERY_NOTICE =
+  "If an account exists for this email, we've sent a code.";
+
 function clearRecoveryOtp(user) {
   user.recoveryOtpHash = undefined;
   user.recoveryOtpExpiresAt = undefined;
@@ -218,48 +225,160 @@ function maskRecoveryEmail(email) {
   return `${visible}${"*".repeat(Math.max(2, localPart.length - 1))}@${domain}`;
 }
 
-module.exports.renderForgotForm = (req, res) => {
-  const mode = req.query.mode === "username" ? "username" : "password";
-  const recoveredAccount = req.session?.recoveredAccount || null;
-  const recoveryFlow = req.session?.recoveryFlow || null;
-  if (req.session?.recoveredAccount) {
-    delete req.session.recoveredAccount;
+function getCooldownRemainingSeconds(cooldownUntil) {
+  const targetMs = Number(cooldownUntil) || 0;
+  if (targetMs <= Date.now()) return 0;
+  return Math.max(1, Math.ceil((targetMs - Date.now()) / 1000));
+}
+
+async function findActiveVerifiedRecoveryUser(rawToken) {
+  const token = String(rawToken || "").trim();
+  if (!token) return null;
+  return User.findOne({
+    resetPasswordTokenHash: hashResetToken(token),
+    resetPasswordExpiresAt: { $gt: new Date() },
+    isDeleted: { $ne: true },
+  }).select("username");
+}
+
+function clearRecoverySessionState(req) {
+  if (!req.session) return;
+  delete req.session.recoveryFlow;
+  delete req.session.recoveryVerified;
+  delete req.session.recoveryOpenPasswordForm;
+  delete req.session.recoverySuccess;
+  delete req.session.recoveredAccount;
+}
+
+module.exports.renderForgotForm = async (req, res) => {
+  const recoverySuccess = req.session?.recoverySuccess || null;
+  if (recoverySuccess) {
+    delete req.session.recoverySuccess;
+    return res.render("users/forgot", {
+      recoveryStep: "complete",
+      recoverySuccess,
+      recoveryFlow: null,
+      maskedRecoveryEmail: "",
+      resendCooldownSeconds: 0,
+      verifiedAccount: null,
+      openPasswordForm: false,
+    });
   }
-  res.render("users/forgot", {
-    mode,
-    recoveredAccount,
-    recoveryFlow,
-    maskedRecoveryEmail: maskRecoveryEmail(recoveryFlow?.email),
+
+  const verifiedToken = req.session?.recoveryVerified?.token;
+  if (verifiedToken) {
+    const verifiedUser = await findActiveVerifiedRecoveryUser(verifiedToken);
+    if (verifiedUser) {
+      const openPasswordForm = Boolean(req.session?.recoveryOpenPasswordForm);
+      delete req.session.recoveryOpenPasswordForm;
+      return res.render("users/forgot", {
+        recoveryStep: "verified",
+        verifiedAccount: { username: verifiedUser.username },
+        openPasswordForm,
+        recoveryFlow: null,
+        maskedRecoveryEmail: "",
+        resendCooldownSeconds: 0,
+        recoverySuccess: null,
+      });
+    }
+    delete req.session.recoveryVerified;
+    delete req.session.recoveryOpenPasswordForm;
+    req.flash(
+      "error",
+      "Your verification session has expired. Please request a new code.",
+    );
+    return res.redirect("/forgot");
+  }
+
+  const recoveryFlow = req.session?.recoveryFlow || null;
+  if (recoveryFlow?.email) {
+    return res.render("users/forgot", {
+      recoveryStep: "verify",
+      recoveryFlow,
+      maskedRecoveryEmail: maskRecoveryEmail(recoveryFlow.email),
+      resendCooldownSeconds: getCooldownRemainingSeconds(
+        recoveryFlow.cooldownUntil,
+      ),
+      verifiedAccount: null,
+      openPasswordForm: false,
+      recoverySuccess: null,
+    });
+  }
+
+  return res.render("users/forgot", {
+    recoveryStep: "request",
+    recoveryFlow: null,
+    maskedRecoveryEmail: "",
+    resendCooldownSeconds: 0,
+    verifiedAccount: null,
+    openPasswordForm: false,
+    recoverySuccess: null,
   });
 };
 
+module.exports.restartRecoveryFlow = (req, res) => {
+  clearRecoverySessionState(req);
+  return res.redirect("/forgot");
+};
+
 module.exports.requestRecoveryOtp = async (req, res) => {
-  const cleanEmail = String(req.body?.email || "").trim().toLowerCase();
-  const mode = req.body?.mode === "username" ? "username" : "password";
-  const redirectPath = `/forgot?mode=${mode}`;
+  const isResend = req.body?.action === "resend";
+  const existingFlow = req.session?.recoveryFlow || null;
+  const rawEmail = isResend && existingFlow?.email ? existingFlow.email : req.body?.email;
+  const cleanEmail = String(rawEmail || "").trim().toLowerCase();
 
   if (!EMAIL_REGEX.test(cleanEmail)) {
     req.flash("error", "Please enter a valid email address.");
-    return res.redirect(redirectPath);
+    return res.redirect("/forgot");
   }
 
-  req.session.recoveryFlow = { email: cleanEmail, mode };
+  const now = new Date();
+  const nowMs = now.getTime();
+  const sessionCooldownRemaining =
+    existingFlow?.email === cleanEmail
+      ? getCooldownRemainingSeconds(existingFlow.cooldownUntil)
+      : 0;
+
+  if (sessionCooldownRemaining > 0) {
+    if (isResend) {
+      req.flash(
+        "error",
+        `Please wait ${sessionCooldownRemaining} second${sessionCooldownRemaining === 1 ? "" : "s"} before requesting a new code.`,
+      );
+      return res.redirect("/forgot");
+    }
+    req.flash("success", NEUTRAL_RECOVERY_NOTICE);
+    return res.redirect("/forgot");
+  }
+
+  if (req.session) {
+    delete req.session.recoveryVerified;
+    delete req.session.recoveryOpenPasswordForm;
+    delete req.session.recoverySuccess;
+  }
+
   const user = await User.findOne({
     email: new RegExp(`^${escapeRegex(cleanEmail)}$`, "i"),
     isDeleted: { $ne: true },
   });
-  const now = new Date();
-  const cooldownMs = 60 * 1000;
+
+  let nextCooldownUntil = nowMs + RECOVERY_COOLDOWN_MS;
 
   if (user) {
     const lastSentAt = user.recoveryOtpSentAt
       ? new Date(user.recoveryOtpSentAt).getTime()
       : 0;
-    if (now.getTime() - lastSentAt >= cooldownMs) {
+    const withinUserCooldown = nowMs - lastSentAt < RECOVERY_COOLDOWN_MS;
+
+    if (withinUserCooldown) {
+      nextCooldownUntil = lastSentAt + RECOVERY_COOLDOWN_MS;
+    } else {
       const code = String(crypto.randomInt(100000, 1000000));
       user.recoveryOtpHash = hashRecoveryOtp(code);
-      user.recoveryOtpExpiresAt = new Date(now.getTime() + 10 * 60 * 1000);
+      user.recoveryOtpExpiresAt = new Date(nowMs + RECOVERY_OTP_TTL_MS);
       user.recoveryOtpAttempts = 0;
+      user.resetPasswordTokenHash = undefined;
+      user.resetPasswordExpiresAt = undefined;
       await user.save();
 
       const delivery = await mailerService.sendRecoveryOtpEmail({
@@ -273,150 +392,243 @@ module.exports.requestRecoveryOtp = async (req, res) => {
           delivery.reason || delivery.error || "unknown delivery failure",
         );
         clearRecoveryOtp(user);
+        user.recoveryOtpSentAt = undefined;
         await user.save();
-        delete req.session.recoveryFlow;
-        req.flash(
-          "error",
-          "We could not send the verification email. Please check the email service configuration and try again.",
-        );
-        return res.redirect(redirectPath);
+      } else {
+        user.recoveryOtpSentAt = now;
+        await user.save();
       }
-
-      user.recoveryOtpSentAt = now;
-      await user.save();
     }
   }
 
-  req.flash(
-    "success",
-    "If an account exists for that email, a verification code has been sent. The code expires in 10 minutes.",
-  );
-  return res.redirect(`${redirectPath}&step=verify`);
+  if (req.session) {
+    req.session.recoveryFlow = {
+      email: cleanEmail,
+      cooldownUntil: nextCooldownUntil,
+      unverifiedAttempts: 0,
+    };
+  }
+  req.flash("success", NEUTRAL_RECOVERY_NOTICE);
+  return res.redirect("/forgot");
 };
 
 module.exports.verifyRecoveryOtp = async (req, res) => {
   const flow = req.session?.recoveryFlow;
-  const mode = flow?.mode === "username" ? "username" : "password";
-  const redirectPath = `/forgot?mode=${mode}`;
   if (!flow?.email || !EMAIL_REGEX.test(flow.email)) {
-    req.flash("error", "Request a new verification code to continue.");
-    return res.redirect(redirectPath);
+    req.flash("error", "Request a verification code to continue.");
+    return res.redirect("/forgot");
   }
 
   const code = String(req.body?.otp || "").trim();
   if (!/^\d{6}$/.test(code)) {
     req.flash("error", "Enter the 6-digit verification code.");
-    return res.redirect(`${redirectPath}&step=verify`);
+    return res.redirect("/forgot");
   }
 
+  const now = new Date();
   const user = await User.findOne({
     email: new RegExp(`^${escapeRegex(flow.email)}$`, "i"),
+    isDeleted: { $ne: true },
   });
-  const expiresAt = user?.recoveryOtpExpiresAt
+
+  if (!user) {
+    const nextUnverifiedAttempts = (Number(flow.unverifiedAttempts) || 0) + 1;
+    const attemptsRemaining = Math.max(
+      0,
+      RECOVERY_MAX_ATTEMPTS - nextUnverifiedAttempts,
+    );
+    if (attemptsRemaining === 0) {
+      delete req.session.recoveryFlow;
+      req.flash(
+        "error",
+        "Too many incorrect codes. Please request a new verification code.",
+      );
+      return res.redirect("/forgot");
+    }
+    req.session.recoveryFlow = {
+      ...flow,
+      unverifiedAttempts: nextUnverifiedAttempts,
+    };
+    req.flash(
+      "error",
+      `That code is incorrect. ${attemptsRemaining} attempt${attemptsRemaining === 1 ? "" : "s"} remaining.`,
+    );
+    return res.redirect("/forgot");
+  }
+
+  const expiresAt = user.recoveryOtpExpiresAt
     ? new Date(user.recoveryOtpExpiresAt).getTime()
     : 0;
   if (
-    !user ||
     !user.recoveryOtpHash ||
-    expiresAt <= Date.now() ||
-    user.recoveryOtpAttempts >= 5
+    expiresAt <= now.getTime() ||
+    user.recoveryOtpAttempts >= RECOVERY_MAX_ATTEMPTS
   ) {
-    if (user?.recoveryOtpHash) {
+    if (user.recoveryOtpHash) {
       clearRecoveryOtp(user);
       await user.save();
     }
+    delete req.session.recoveryFlow;
     req.flash("error", "That code is invalid or expired. Request a new code.");
-    return res.redirect(redirectPath);
+    return res.redirect("/forgot");
   }
 
   if (!isRecoveryOtpMatch(code, user.recoveryOtpHash)) {
-    user.recoveryOtpAttempts += 1;
-    const attemptsRemaining = Math.max(0, 5 - user.recoveryOtpAttempts);
-    if (attemptsRemaining === 0) clearRecoveryOtp(user);
-    await user.save();
+    const updatedUser = await User.findOneAndUpdate(
+      {
+        _id: user._id,
+        recoveryOtpHash: user.recoveryOtpHash,
+        recoveryOtpExpiresAt: { $gt: now },
+        recoveryOtpAttempts: { $lt: RECOVERY_MAX_ATTEMPTS },
+      },
+      { $inc: { recoveryOtpAttempts: 1 } },
+      { new: true },
+    );
+    if (!updatedUser) {
+      delete req.session.recoveryFlow;
+      req.flash("error", "That code is invalid or expired. Request a new code.");
+      return res.redirect("/forgot");
+    }
+
+    const attemptsRemaining = Math.max(
+      0,
+      RECOVERY_MAX_ATTEMPTS - updatedUser.recoveryOtpAttempts,
+    );
+    if (attemptsRemaining === 0) {
+      clearRecoveryOtp(updatedUser);
+      await updatedUser.save();
+      delete req.session.recoveryFlow;
+      req.flash(
+        "error",
+        "Too many incorrect codes. Please request a new verification code.",
+      );
+      return res.redirect("/forgot");
+    }
+
     req.flash(
       "error",
-      attemptsRemaining
-        ? `That code is incorrect. ${attemptsRemaining} attempt${attemptsRemaining === 1 ? "" : "s"} remaining.`
-        : "Too many incorrect codes. Request a new verification code.",
+      `That code is incorrect. ${attemptsRemaining} attempt${attemptsRemaining === 1 ? "" : "s"} remaining.`,
     );
-    return res.redirect(
-      attemptsRemaining ? `${redirectPath}&step=verify` : redirectPath,
-    );
-  }
-
-  clearRecoveryOtp(user);
-  user.recoveryOtpSentAt = undefined;
-  await user.save();
-  delete req.session.recoveryFlow;
-
-  if (mode === "username") {
-    req.session.recoveredAccount = {
-      username: user.username,
-      email: user.email,
-    };
-    req.flash("success", "Your username has been verified.");
-    return res.redirect("/forgot?mode=username");
+    return res.redirect("/forgot");
   }
 
   const rawToken = crypto.randomBytes(24).toString("hex");
-  user.resetPasswordTokenHash = hashResetToken(rawToken);
-  user.resetPasswordExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
-  await user.save();
-  return res.redirect(`/reset-password/${rawToken}`);
+  const verifiedUser = await User.findOneAndUpdate(
+    {
+      _id: user._id,
+      recoveryOtpHash: user.recoveryOtpHash,
+      recoveryOtpExpiresAt: { $gt: now },
+      recoveryOtpAttempts: { $lt: RECOVERY_MAX_ATTEMPTS },
+    },
+    {
+      $unset: {
+        recoveryOtpHash: "",
+        recoveryOtpExpiresAt: "",
+        recoveryOtpSentAt: "",
+      },
+      $set: {
+        recoveryOtpAttempts: 0,
+        resetPasswordTokenHash: hashResetToken(rawToken),
+        resetPasswordExpiresAt: new Date(now.getTime() + RESET_TOKEN_TTL_MS),
+      },
+    },
+    { new: true },
+  );
+
+  if (!verifiedUser) {
+    delete req.session.recoveryFlow;
+    req.flash("error", "That code is invalid or expired. Request a new code.");
+    return res.redirect("/forgot");
+  }
+
+  delete req.session.recoveryFlow;
+  delete req.session.recoveryOpenPasswordForm;
+  delete req.session.recoverySuccess;
+  req.session.recoveryVerified = { token: rawToken };
+  return res.redirect("/forgot");
 };
 
 module.exports.renderResetPasswordForm = async (req, res) => {
   const token = String(req.params.token || "").trim();
-  const user = token
-    ? await User.findOne({
-        resetPasswordTokenHash: hashResetToken(token),
-        resetPasswordExpiresAt: { $gt: new Date() },
-      }).select("username")
-    : null;
+  const user = await findActiveVerifiedRecoveryUser(token);
 
   if (!user) {
     req.flash("error", "That password reset link is invalid or has expired.");
-    return res.redirect("/forgot?mode=password");
+    return res.redirect("/forgot");
   }
 
   res.render("users/reset-password", { token, accountLabel: user.username });
 };
 
 module.exports.resetPasswordWithToken = async (req, res) => {
-  const token = String(req.params.token || "").trim();
+  const paramToken = String(req.params?.token || "").trim();
+  const sessionToken = String(req.session?.recoveryVerified?.token || "").trim();
+  const token = paramToken || sessionToken;
+  const isUnifiedForgotRoute = !paramToken;
   const newPassword = String(req.body?.password || "");
   const confirmPassword = String(req.body?.confirmPassword || "");
 
-  const user = token
-    ? await User.findOne({
-        resetPasswordTokenHash: hashResetToken(token),
-        resetPasswordExpiresAt: { $gt: new Date() },
-      })
-    : null;
+  const invalidTokenRedirect = () => {
+    if (isUnifiedForgotRoute) {
+      delete req.session.recoveryVerified;
+      delete req.session.recoveryOpenPasswordForm;
+    }
+    req.flash(
+      "error",
+      "Your verification session is invalid or has expired. Request a new code.",
+    );
+    return res.redirect("/forgot");
+  };
 
-  if (!user) {
-    req.flash("error", "That password reset link is invalid or has expired.");
-    return res.redirect("/forgot?mode=password");
+  const activeUser = await findActiveVerifiedRecoveryUser(token);
+  if (!activeUser) {
+    return invalidTokenRedirect();
   }
 
-  if (newPassword.length < 6) {
-    req.flash("error", "Password must be at least 6 characters long.");
-    return res.redirect(`/reset-password/${token}`);
+  if (newPassword.length < 8) {
+    if (isUnifiedForgotRoute) req.session.recoveryOpenPasswordForm = true;
+    req.flash("error", "Password must be at least 8 characters long.");
+    return res.redirect(
+      isUnifiedForgotRoute ? "/forgot" : `/reset-password/${token}`,
+    );
   }
 
   if (newPassword !== confirmPassword) {
+    if (isUnifiedForgotRoute) req.session.recoveryOpenPasswordForm = true;
     req.flash("error", "Passwords do not match.");
-    return res.redirect(`/reset-password/${token}`);
+    return res.redirect(
+      isUnifiedForgotRoute ? "/forgot" : `/reset-password/${token}`,
+    );
   }
 
-  await user.setPassword(newPassword);
-  user.resetPasswordTokenHash = undefined;
-  user.resetPasswordExpiresAt = undefined;
-  await user.save();
+  const claimedUser = await User.findOneAndUpdate(
+    {
+      _id: activeUser._id,
+      resetPasswordTokenHash: hashResetToken(token),
+      resetPasswordExpiresAt: { $gt: new Date() },
+      isDeleted: { $ne: true },
+    },
+    {
+      $unset: {
+        resetPasswordTokenHash: "",
+        resetPasswordExpiresAt: "",
+      },
+    },
+    { new: true },
+  );
 
-  req.flash("success", "Your password has been reset! Log in with your new password.");
-  return res.redirect("/login");
+  if (!claimedUser) {
+    return invalidTokenRedirect();
+  }
+
+  await claimedUser.setPassword(newPassword);
+  await claimedUser.save();
+
+  delete req.session.recoveryFlow;
+  delete req.session.recoveryVerified;
+  delete req.session.recoveryOpenPasswordForm;
+  req.session.recoverySuccess = { username: claimedUser.username };
+  return res.redirect("/forgot");
 };
 
 module.exports.renderProfile = async (req, res) => {

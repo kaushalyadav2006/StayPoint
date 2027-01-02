@@ -10,6 +10,8 @@ const {
   isGuest,
   isOwner,
   authLimiter,
+  recoveryRequestLimiter,
+  recoveryVerifyLimiter,
   paymentLimiter,
   pinVerifyLimiter,
 } = require("../middleware.js");
@@ -45,21 +47,27 @@ router
     userController.afterLoginMsg,
   );
 
-router.get("/forgot", userController.renderForgotForm);
+router.get("/forgot", wrapAsync(userController.renderForgotForm));
 router.post(
   "/forgot/request-otp",
-  authLimiter,
+  recoveryRequestLimiter,
   wrapAsync(userController.requestRecoveryOtp),
 );
 router.post(
   "/forgot/verify-otp",
-  authLimiter,
+  recoveryVerifyLimiter,
   wrapAsync(userController.verifyRecoveryOtp),
 );
+router.post(
+  "/forgot/reset-password",
+  recoveryVerifyLimiter,
+  wrapAsync(userController.resetPasswordWithToken),
+);
+router.post("/forgot/restart", userController.restartRecoveryFlow);
 router
   .route("/reset-password/:token")
   .get(wrapAsync(userController.renderResetPasswordForm))
-  .post(authLimiter, wrapAsync(userController.resetPasswordWithToken));
+  .post(recoveryVerifyLimiter, wrapAsync(userController.resetPasswordWithToken));
 
 router.get("/logout", userController.logout);
 router.get("/profile", isloggedIn, wrapAsync(userController.renderProfile));

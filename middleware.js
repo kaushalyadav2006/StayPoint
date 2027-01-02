@@ -27,6 +27,38 @@ module.exports.authLimiter = rateLimit({
   },
 });
 
+module.exports.recoveryRequestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 8,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    const message =
+      "Too many verification code requests. Please wait 15 minutes and try again.";
+    if (typeof req.flash === "function") {
+      req.flash("error", message);
+      return res.status(429).redirect("/forgot");
+    }
+    return res.status(429).json({ ok: false, message });
+  },
+});
+
+module.exports.recoveryVerifyLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    const message =
+      "Too many verification attempts. Please wait 15 minutes and try again.";
+    if (typeof req.flash === "function") {
+      req.flash("error", message);
+      return res.status(429).redirect("/forgot");
+    }
+    return res.status(429).json({ ok: false, message });
+  },
+});
+
 module.exports.paymentLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 40,

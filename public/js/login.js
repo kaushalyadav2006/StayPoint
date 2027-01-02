@@ -6,6 +6,7 @@
       const visible = input.type === "text";
       input.type = visible ? "password" : "text";
       toggle.setAttribute("aria-label", visible ? "Show password" : "Hide password");
+      toggle.setAttribute("aria-pressed", visible ? "false" : "true");
       const icon = toggle.querySelector("i");
       if (icon) {
         icon.className = visible ? "fa-regular fa-eye" : "fa-regular fa-eye-slash";
@@ -76,23 +77,51 @@
     confirmResetInput.closest("form")?.addEventListener("submit", syncPasswordMatch, true);
   }
 
-  const recoveryTabs = [...document.querySelectorAll("[data-recovery-tab]")];
-  const recoveryPanels = [...document.querySelectorAll("[data-recovery-panel]")];
-  if (recoveryTabs.length && recoveryPanels.length) {
-    const activateRecoveryTab = (targetMode) => {
-      recoveryTabs.forEach((tab) => {
-        const isActive = tab.dataset.recoveryTab === targetMode;
-        tab.classList.toggle("is-active", isActive);
-        tab.setAttribute("aria-selected", String(isActive));
-      });
-      recoveryPanels.forEach((panel) => {
-        panel.hidden = panel.dataset.recoveryPanel !== targetMode;
-      });
+  const otpInput = document.getElementById("recoveryOtp");
+  if (otpInput) {
+    otpInput.addEventListener("input", () => {
+      const cleanOtp = otpInput.value.replace(/\s+/g, "").slice(0, 6);
+      if (otpInput.value !== cleanOtp) {
+        otpInput.value = cleanOtp;
+      }
+    });
+  }
+
+  const resendRecoveryBtn = document.getElementById("resendRecoveryBtn");
+  if (resendRecoveryBtn) {
+    let remaining = Math.max(
+      0,
+      Number.parseInt(resendRecoveryBtn.dataset.cooldown || "0", 10) || 0,
+    );
+    const syncResendButton = () => {
+      if (remaining > 0) {
+        resendRecoveryBtn.disabled = true;
+        resendRecoveryBtn.textContent = `Resend code in ${remaining}s`;
+      } else {
+        resendRecoveryBtn.disabled = false;
+        resendRecoveryBtn.textContent = "Send a new code";
+      }
     };
-    recoveryTabs.forEach((tab) => {
-      tab.addEventListener("click", () => {
-        activateRecoveryTab(tab.dataset.recoveryTab);
-      });
+    syncResendButton();
+    if (remaining > 0) {
+      const timer = window.setInterval(() => {
+        remaining = Math.max(0, remaining - 1);
+        syncResendButton();
+        if (remaining <= 0) {
+          window.clearInterval(timer);
+        }
+      }, 1000);
+    }
+  }
+
+  const openSetPasswordBtn = document.getElementById("openSetPasswordBtn");
+  const recoveryResetPanel = document.getElementById("recoveryResetPasswordPanel");
+  if (openSetPasswordBtn && recoveryResetPanel) {
+    openSetPasswordBtn.addEventListener("click", () => {
+      recoveryResetPanel.hidden = false;
+      openSetPasswordBtn.setAttribute("aria-expanded", "true");
+      openSetPasswordBtn.hidden = true;
+      newResetInput?.focus();
     });
   }
 })();
